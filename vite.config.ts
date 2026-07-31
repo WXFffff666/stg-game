@@ -12,10 +12,10 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'manifest.json'],
+      includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'manifest.json'],
       manifest: false,
       workbox: {
-        globPatterns: ['**/*.{js,css,html,ico,svg,json}'],
+        globPatterns: ['**/*.{js,css,html,ico,svg,png,json}'],
         navigateFallback: 'index.html',
         // 仅预缓存同源资源，不拦截第三方脚本（避免 CF Insights / 插件导致 SW 报错）
       },

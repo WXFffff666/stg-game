@@ -26,17 +26,28 @@ export function startLoadingScreen(): void {
   const draw = (): void => {
     ctx.fillStyle = '#050515';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
+    // 发光圆粒：lighter 合成 + 双层圆（柔和光晕 + 亮核）
+    ctx.globalCompositeOperation = 'lighter';
     for (const s of stars) {
       s.y += s.speed * 0.016;
       if (s.y > canvas.height + 5) {
         s.y = -5;
         s.x = Math.random() * canvas.width;
       }
-      ctx.globalAlpha = s.alpha;
+      // 柔和光晕
+      ctx.globalAlpha = s.alpha * 0.22;
       ctx.fillStyle = '#ffffff';
-      ctx.fillRect(s.x, s.y, s.size, s.size);
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size * 3, 0, Math.PI * 2);
+      ctx.fill();
+      // 亮核
+      ctx.globalAlpha = s.alpha;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+      ctx.fill();
     }
     ctx.globalAlpha = 1;
+    ctx.globalCompositeOperation = 'source-over';
     if (!(window as StgWindow)._loadingDone) requestAnimationFrame(draw);
   };
   draw();
@@ -44,10 +55,13 @@ export function startLoadingScreen(): void {
   const bar = document.getElementById('loading-bar');
   const text = document.getElementById('loading-text');
   let progress = 0;
+  let target = 0;
   const messages = ['加载核心引擎...', '初始化战斗系统...', '加载武器模块...', '准备就绪!'];
   const interval = window.setInterval(() => {
-    progress += Math.random() * 15 + 5;
-    if (progress > 95) progress = 95;
+    // 目标以 5-15% 步进推进，显示值按缓动逼近目标 → 无跳变
+    target += Math.random() * 10 + 5;
+    if (target > 95) target = 95;
+    progress += (target - progress) * 0.3;
     if (bar) bar.style.width = `${progress}%`;
     if (text) text.textContent = messages[Math.min(Math.floor(progress / 25), messages.length - 1)];
     if ((window as StgWindow)._loadingDone) {

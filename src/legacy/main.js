@@ -27,9 +27,7 @@
   let bossKillsThisRun = 0;
 
   // 波次间商店状态
-  let waveShopLastWave = 0;
-  let waveShopCurrentItems = [];
-  let waveShopRefreshCount = 0;
+let waveShopLastWave = 0;
 
   // Codex discovery tracking
   let discoveredEnemyTypes = null; // Set, initialized on game start
@@ -306,6 +304,8 @@
     // Set version display
     var versionEl = document.getElementById('version-info');
     if (versionEl) versionEl.textContent = 'v' + (cfg.VERSION || '1.0.0');
+    var menuVersionEl = document.getElementById('menu-version-info');
+    if (menuVersionEl) menuVersionEl.textContent = 'v' + (cfg.VERSION || '1.0.0');
 
     // Start render loop (always running for menus)
     game.start();
@@ -828,31 +828,6 @@
     });
   }
 
-  // ============ CHARACTER SELECT ============
-  function showCharacterSelect() {
-    ui.hideAllScreens();
-    const container = document.getElementById('char-select');
-    container.innerHTML = '';
-
-    const factions = cfg.FACTIONS;
-    for (const [id, faction] of Object.entries(factions)) {
-      const card = document.createElement('div');
-      card.className = 'char-card';
-      card.innerHTML = `
-        <div class="icon">${faction.icon}</div>
-        <div class="name" style="color:${faction.color}">${faction.name}</div>
-        <div class="desc">${faction.description}</div>
-      `;
-      card.addEventListener('click', () => {
-        selectedFaction = id;
-        showTalentScreen();
-      });
-      container.appendChild(card);
-    }
-
-    document.getElementById('char-select-screen').style.display = 'flex';
-  }
-
   // ============ IN-RUN SHOP SYSTEM (Comprehensive A1-A8) ============
   let inRunGold = 0;
   window._getInRunGold = function() { return inRunGold; };
@@ -1082,6 +1057,13 @@
     var pool = (cfg.WAVE_SHOP_CONFIG && cfg.WAVE_SHOP_CONFIG.items) ? cfg.WAVE_SHOP_CONFIG.items.filter(function(i) {
       return i.category === 'consumable';
     }) : cfg.SHOP.items;
+    // 融合剂 (catalystFire/catalystVoid) 只定义在 cfg.SHOP.items (无 category), 补入刷新池使其可被商店刷出
+    if (cfg.WAVE_SHOP_CONFIG && cfg.WAVE_SHOP_CONFIG.items && cfg.SHOP && cfg.SHOP.items) {
+      for (var ci = 0; ci < cfg.SHOP.items.length; ci++) {
+        var catItem = cfg.SHOP.items[ci];
+        if (catItem.id === 'catalystFire' || catItem.id === 'catalystVoid') pool.push(catItem);
+      }
+    }
     _shuffle(pool);
     return pool.slice(0, count);
   }
@@ -1113,7 +1095,7 @@
       if (lvl >= 1 && lvl < maxLvl) candidates.push(wid);
     });
     if (candidates.length === 0) {
-      ui.showToast('没有可升级的武器！', '#ffaa00');
+      ui.showToast('没有可升级的武器！', 2000, '#ffaa00');
       return false;
     }
     var pick = candidates[Math.floor(Math.random() * candidates.length)];
@@ -1128,7 +1110,7 @@
     }
     var wCfg = GAME_CONFIG.WEAPONS[pick];
     var label = upgradeCfg && upgradeCfg.descriptions ? upgradeCfg.descriptions[newLvl] : ('Lv' + newLvl);
-    ui.showToast('⬆️ ' + (wCfg ? wCfg.name : pick) + ' → ' + label, '#ffdd00');
+    ui.showToast('⬆️ ' + (wCfg ? wCfg.name : pick) + ' → ' + label, 2000, '#ffdd00');
     if (window.ui) window.ui._markWeaponBarDirty();
     return true;
   }
@@ -1141,7 +1123,7 @@
       if (skill && !skill.fused && !skill.ultimate) candidates.push(skillId);
     });
     if (candidates.length === 0) {
-      ui.showToast('没有可升级的技能/被动！', '#ffaa00');
+      ui.showToast('没有可升级的技能/被动！', 2000, '#ffaa00');
       return false;
     }
     var pick = candidates[Math.floor(Math.random() * candidates.length)];
@@ -1150,7 +1132,7 @@
     if (skill && skill.type === 'passive') {
       skillManager.player.applyStatModifiers(skill.effects);
     }
-    ui.showToast('📖 ' + (skill ? skill.name : pick) + ' Lv.' + skillManager.learnedSkills.get(pick), '#ffaa44');
+    ui.showToast('📖 ' + (skill ? skill.name : pick) + ' Lv.' + skillManager.learnedSkills.get(pick), 2000, '#ffaa44');
     return true;
   }
 
@@ -1167,11 +1149,11 @@
         if (skillManager) {
           skillManager._pendingLevelUps = (skillManager._pendingLevelUps || 0) + 1;
           skillManager._showLevelUpChoices();
-          ui.showToast('🎴 获得技能选择！', '#ff44ff');
+          ui.showToast('🎴 获得技能选择！', 2000, '#ff44ff');
         }
         return true;
       default:
-        ui.showToast('获得: ' + (cfg.name || cfg.id), '#ffdd00');
+        ui.showToast('获得: ' + (cfg.name || cfg.id), 2000, '#ffdd00');
         return true;
     }
   }
@@ -1409,21 +1391,18 @@
     if (!document.getElementById('shop-reroll-btn')) {
       var header = shopEl.querySelector('.shop-header');
       if (header) {
-        // Add inflation display
+        // Add inflation display (styled via #shop-inflation-display in CSS)
         var inflEl = document.createElement('div');
         inflEl.id = 'shop-inflation-display';
-        inflEl.style.cssText = 'font-size:12px;color:#ffaa00;margin-top:4px;';
         header.appendChild(inflEl);
       }
-      // Add action row (reroll + close)
+      // Add action row (reroll + close) — styled via #shop-action-row in CSS
       var actionRow = document.createElement('div');
       actionRow.id = 'shop-action-row';
-      actionRow.style.cssText = 'display:flex;gap:12px;align-items:center;justify-content:center;margin-top:4px;';
       var rerollBtn = document.createElement('button');
       rerollBtn.id = 'shop-reroll-btn';
       rerollBtn.className = 'menu-btn';
       rerollBtn.textContent = '🔄 重刷新 (20💰)';
-      rerollBtn.style.cssText = 'width:auto;padding:10px 20px;font-size:13px;';
       rerollBtn.addEventListener('click', function() { _rerollShop(); });
       var closeBtn = document.getElementById('btn-close-shop');
       if (closeBtn) {
@@ -1437,22 +1416,19 @@
         }
       }
     }
-    // Add continue/skip buttons for wave shop mode
+    // Add continue/skip buttons for wave shop mode — styled via #shop-wave-buttons in CSS
     if (!document.getElementById('shop-wave-buttons')) {
       var waveBtns = document.createElement('div');
       waveBtns.id = 'shop-wave-buttons';
-      waveBtns.style.cssText = 'display:none;flex-direction:column;gap:8px;align-items:center;margin-top:16px;';
       var contBtn = document.createElement('button');
       contBtn.id = 'shop-wave-continue';
       contBtn.className = 'menu-btn highlight';
       contBtn.textContent = '▶ 继续下一波';
-      contBtn.style.cssText = 'width:200px;';
       contBtn.addEventListener('click', function() { _waveShopContinue(); });
       var skipBtn = document.createElement('button');
       skipBtn.id = 'shop-wave-skip';
       skipBtn.className = 'menu-btn';
       skipBtn.textContent = '⏭ 跳过';
-      skipBtn.style.cssText = 'width:200px;padding:8px;font-size:13px;';
       skipBtn.addEventListener('click', function() { _waveShopContinue(); });
       waveBtns.appendChild(contBtn);
       waveBtns.appendChild(skipBtn);
@@ -1466,7 +1442,7 @@
     var state = window._shopState;
     var cost = state.rerollCost;
     if (inRunGold < cost) {
-      ui.showToast('金币不足！需要 ' + cost + ' 💰', '#ff4444');
+      ui.showToast('金币不足！需要 ' + cost + ' 💰', 2000, '#ff4444');
       return;
     }
     inRunGold -= cost;
@@ -1495,7 +1471,7 @@
     } else {
       // Lock — max 2 locked items
       if (state.lockedIndices.length >= 2) {
-        ui.showToast('最多锁定 2 个物品！', '#ffaa00');
+        ui.showToast('最多锁定 2 个物品！', 2000, '#ffaa00');
         return;
       }
       item.locked = true;
@@ -1513,7 +1489,6 @@
       waveSpawner.waveShopLastWave = 0; // Reset so wave shop shows again next time
     }
     if (window._isWaveShopOpen !== undefined) window._isWaveShopOpen = false;
-    ui.hideWaveShop();
   }
 
   // Purchase a shop item by index
@@ -1523,7 +1498,7 @@
     if (!item || item.sold) return;
     var price = item.price;
     if (inRunGold < price) {
-      ui.showToast('金币不足！', '#ff4444');
+      ui.showToast('金币不足！', 2000, '#ff4444');
       return;
     }
 
@@ -1545,11 +1520,8 @@
         success = _purchaseMysteryItem(item);
         break;
       default:
-        // Fallback: try wave shop purchase
-        if (item.config && item.config.id) {
-          purchaseWaveShopItem(item.config.id);
-          return;
-        }
+        // Unknown item type — nothing to purchase
+        break;
     }
 
     if (success) {
@@ -1572,7 +1544,7 @@
 
     if (curLevel >= 1) {
       if (curLevel >= maxLvl) {
-        ui.showToast('武器已达最高等级！', '#ffaa00');
+        ui.showToast('武器已达最高等级！', 2000, '#ffaa00');
         return false;
       }
       sm.weaponLevels.set(weaponId, curLevel + 1);
@@ -1596,14 +1568,14 @@
       }
       var lvlLabel = (GAME_CONFIG.WEAPON_UPGRADE && GAME_CONFIG.WEAPON_UPGRADE.descriptions)
         ? GAME_CONFIG.WEAPON_UPGRADE.descriptions[curLevel + 1] : ('Lv' + (curLevel + 1));
-      ui.showToast('⬆️ ' + (item.config.name || weaponId) + ' → ' + lvlLabel, '#ffdd00');
+      ui.showToast('⬆️ ' + (item.config.name || weaponId) + ' → ' + lvlLabel, 2000, '#ffdd00');
       if (window.ui) window.ui._markWeaponBarDirty();
       return true;
     }
 
     var slotIdx = weaponManager._findEmptySlot ? weaponManager._findEmptySlot() : -1;
     if (slotIdx < 0) {
-      ui.showToast('武器槽已满！先卸载或购买「武器槽+1」', '#ff4444');
+      ui.showToast('武器槽已满！先卸载或购买「武器槽+1」', 2000, '#ff4444');
       return false;
     }
     weaponManager.addWeaponToSlot(weaponId, slotIdx);
@@ -1613,7 +1585,7 @@
         weaponManager.weaponSlots[slotIdx].level = 1;
       }
     }
-    ui.showToast('获得武器: ' + (item.config.name || weaponId), '#44ddff');
+    ui.showToast('获得武器: ' + (item.config.name || weaponId), 2000, '#44ddff');
     if (window.CodexProgressManager) CodexProgressManager.discoverWeapon(weaponId);
     if (window.ui) window.ui._markWeaponBarDirty();
     return true;
@@ -1624,13 +1596,23 @@
     var cfg = item.config || item;
     var itemId = cfg.id || '';
     var name = cfg.name || cfg.description || itemId;
+    switch (itemId) {
+      case 'catalystFire':
+      case 'catalystVoid':
+        // 融合剂: 购买直接计入 skillManager 融合材料计数 (不走背包), 金币在 _purchaseShopItem 统一扣除
+        if (!skillManager || typeof skillManager.addCatalyst !== 'function') return false;
+        item.id = itemId; // 商店物品 id 带 consumable_ 前缀, 归一化为催化剂 id
+        skillManager.addCatalyst(item.id, 1);
+        ui.showToast('🧪 获得 ' + name + ' (融合材料)', 2000, '#cc88ff');
+        return true;
+    }
     _addInRunConsumable({
       id: itemId,
       name: name,
       icon: cfg.icon || '📦',
       useEffect: cfg.useEffect,
     });
-    ui.showToast('📦 获得 ' + name + ' (背包 I 使用)', '#44ddff');
+    ui.showToast('📦 获得 ' + name + ' (背包 I 使用)', 2000, '#44ddff');
     return true;
   }
 
@@ -1646,13 +1628,13 @@
       var slotLevel = inRunUpgrades[upgradeId] || 0;
       var slotItem = IN_RUN_SHOP_ITEMS.find(function(i) { return i.id === upgradeId; });
       if (!slotItem || slotLevel >= getInRunItemMaxLevel(slotItem)) {
-        ui.showToast('已满级！', '#ffaa00');
+        ui.showToast('已满级！', 2000, '#ffaa00');
         return false;
       }
       if (upgradeId === 'weaponSlot') {
         if (!skillManager) return false;
         if (skillManager.weaponSlotsUnlocked >= getWeaponSlotCap()) {
-          ui.showToast('武器槽已达上限!', '#ff4444');
+          ui.showToast('武器槽已达上限!', 2000, '#ff4444');
           return false;
         }
         tryExpandWeaponSlots(skillManager.weaponSlotsUnlocked + 1);
@@ -1660,14 +1642,14 @@
         skillManager.weaponSlotsUnlocked++;
         if (weaponManager) weaponManager.maxWeaponSlots = skillManager.weaponSlotsUnlocked;
         inRunUpgrades[upgradeId] = slotLevel + 1;
-        ui.showToast('🔫 武器槽 +1 (共' + skillManager.weaponSlotsUnlocked + '/' + skillManager.MAX_WEAPON_SLOTS + '槽)', '#ffdd44');
+        ui.showToast('🔫 武器槽 +1 (共' + skillManager.weaponSlotsUnlocked + '/' + skillManager.MAX_WEAPON_SLOTS + '槽)', 2000, '#ffdd44');
         if (window.ui) window.ui._markWeaponBarDirty();
         return true;
       }
       if (upgradeId === 'passiveSlot') {
         if (!skillManager) return false;
         if (skillManager.passiveSlotsUnlocked >= getPassiveSlotCap()) {
-          ui.showToast('被动槽已达上限!', '#ff4444');
+          ui.showToast('被动槽已达上限!', 2000, '#ff4444');
           return false;
         }
         tryExpandPassiveSlots(skillManager.passiveSlotsUnlocked + 1);
@@ -1675,18 +1657,18 @@
         skillManager.passiveSlotsUnlocked++;
         if (weaponManager) weaponManager.maxPassiveSlots = skillManager.passiveSlotsUnlocked;
         inRunUpgrades[upgradeId] = slotLevel + 1;
-        ui.showToast('🛡️ 被动槽 +1 (共' + skillManager.passiveSlotsUnlocked + '/' + skillManager.MAX_PASSIVE_SLOTS + '槽)', '#44ddff');
+        ui.showToast('🛡️ 被动槽 +1 (共' + skillManager.passiveSlotsUnlocked + '/' + skillManager.MAX_PASSIVE_SLOTS + '槽)', 2000, '#44ddff');
         return true;
       }
     }
 
     var level = (inRunUpgrades[upgradeId] || 0);
-    if (level >= getEffectiveMaxLevel(itemCfg.maxLevel || 10)) { ui.showToast('已满级！', '#ffaa00'); return false; }
+    if (level >= getEffectiveMaxLevel(itemCfg.maxLevel || 10)) { ui.showToast('已满级！', 2000, '#ffaa00'); return false; }
     inRunUpgrades[upgradeId] = level + 1;
     if (itemCfg.effect) {
       playerEntity.applyStatModifiers([itemCfg.effect(level + 1)]);
     }
-    ui.showToast(itemCfg.name + ' Lv.' + (level + 1), '#ffdd00');
+    ui.showToast(itemCfg.name + ' Lv.' + (level + 1), 2000, '#ffdd00');
     return true;
   }
 
@@ -1699,22 +1681,22 @@
           var slot = weaponManager._findEmptySlot ? weaponManager._findEmptySlot() : -1;
           if (slot >= 0) {
             weaponManager.addWeaponToSlot(wpns[0].id, slot);
-            ui.showToast('🎁 ' + wpns[0].name + '!', '#ff44ff');
-          } else { ui.showToast('武器槽已满！', '#ff4444'); return false; }
+            ui.showToast('🎁 ' + wpns[0].name + '!', 2000, '#ff44ff');
+          } else { ui.showToast('武器槽已满！', 2000, '#ff4444'); return false; }
         }
         return true;
       case 'mystery_skill':
         if (skillManager) {
           skillManager._pendingLevelUps = (skillManager._pendingLevelUps || 0) + 1;
           skillManager._showLevelUpChoices();
-          ui.showToast('🎁 获得技能选择！', '#ff44ff');
+          ui.showToast('🎁 获得技能选择！', 2000, '#ff44ff');
         }
         return true;
       case 'mystery_fusion':
         if (skillManager) { skillManager.addFusionCore(1); }
         if (!window._fusionCores) window._fusionCores = 0;
         window._fusionCores++;
-        ui.showToast('🔮 融合核心 +1', '#aa66ff');
+        ui.showToast('🔮 融合核心 +1', 2000, '#aa66ff');
         return true;
       case 'mystery_shield':
         _addInRunConsumable({
@@ -1723,18 +1705,18 @@
           icon: cfg.icon || '🛡️',
           useEffect: { shield: 80, shieldDuration: 90000 },
         });
-        ui.showToast('📦 获得临时护盾 (背包 I 使用)', '#4488ff');
+        ui.showToast('📦 获得临时护盾 (背包 I 使用)', 2000, '#4488ff');
         return true;
       case 'mystery_damage':
         if (playerEntity) playerEntity.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: 0.08 }]);
-        ui.showToast('💪 攻击力+8%', '#ff8800');
+        ui.showToast('💪 攻击力+8%', 2000, '#ff8800');
         return true;
       case 'mystery_speed':
         if (playerEntity) playerEntity.applyStatModifiers([{ stat: 'attackSpeed', op: 'multiply', value: -0.08 }]);
-        ui.showToast('💨 射速+8%', '#88ffff');
+        ui.showToast('💨 射速+8%', 2000, '#88ffff');
         return true;
       default:
-        ui.showToast('使用: ' + (cfg.name || '神秘物品'), '#ffdd00');
+        ui.showToast('使用: ' + (cfg.name || '神秘物品'), 2000, '#ffdd00');
         return true;
     }
   }
@@ -1749,7 +1731,7 @@
     var weaponCfg = cfg.WEAPONS[slot.weaponId];
     if (!weaponCfg) return;
     if (weaponCfg.id === 'normal') {
-      ui.showToast('无法出售默认武器！', '#ff4444');
+      ui.showToast('无法出售默认武器！', 2000, '#ff4444');
       return;
     }
     // Refund: 50% of base price + 25% of upgrade investment
@@ -1758,7 +1740,7 @@
     var refund = Math.floor(basePrice * 0.5 + (slot.level - 1) * 20 * 0.25);
     weaponManager.removeWeaponFromSlot(slotIndex);
     addInRunGold(refund);
-    ui.showToast('出售 ' + (weaponCfg.name || slot.weaponId) + ' +' + refund + '💰', '#ffaa00');
+    ui.showToast('出售 ' + (weaponCfg.name || slot.weaponId) + ' +' + refund + '💰', 2000, '#ffaa00');
     if (window.audio) window.audio.playPickup();
   };
 
@@ -1767,7 +1749,7 @@
     // Backpack sell — just refund a fixed amount
     var refund = 15;
     addInRunGold(refund);
-    ui.showToast('出售道具 +' + refund + '💰', '#ffaa00');
+    ui.showToast('出售道具 +' + refund + '💰', 2000, '#ffaa00');
   };
 
   // Render shop items in DOM
@@ -1783,13 +1765,15 @@
     if (inflEl) {
       var inflPct = Math.floor((getInflationMultiplier() - 1) * 100);
       inflEl.textContent = '📈 通胀: +' + inflPct + '% (每分+8%)';
+      inflEl.classList.toggle('high', inflPct >= 40);
     }
 
-    // Update reroll button
+    // Update reroll button (disabled when gold cannot cover reroll cost)
     var rerollBtn = document.getElementById('shop-reroll-btn');
     if (rerollBtn) {
-      rerollBtn.textContent = '🔄 重刷新 (' + state.rerollCost + '💰)';
-      rerollBtn.disabled = false;
+      var canReroll = inRunGold >= state.rerollCost;
+      rerollBtn.textContent = '🔄 重刷新 (' + state.rerollCost + '💰)' + (canReroll ? '' : ' · 金币不足');
+      rerollBtn.disabled = !canReroll;
     }
 
     // Update title for wave shop
@@ -1802,7 +1786,9 @@
     var waveBtns = document.getElementById('shop-wave-buttons');
     if (waveBtns) waveBtns.style.display = state.waveShopMode ? 'flex' : 'none';
     var actionRow = document.getElementById('shop-action-row');
-    if (actionRow) actionRow.style.display = state.waveShopMode ? 'flex' : 'flex';
+    if (actionRow) actionRow.style.display = 'flex';
+
+    var inflated = getInflationMultiplier() > 1.001;
 
     container.innerHTML = '';
 
@@ -1813,8 +1799,7 @@
       var cfg = item.config;
 
       var div = document.createElement('div');
-      div.className = 'shop-item' + (item.sold ? '' : '') + (item.locked ? '' : '');
-      div.style.cssText = item.locked ? 'border-color:#44aaff;box-shadow:0 0 8px rgba(68,170,255,0.3);' : '';
+      div.className = 'shop-item' + (item.locked ? ' locked' : '');
 
       var typeLabel = item.type === 'weapon' ? '🔫武器' : item.type === 'consumable' ? '💊消耗品' : item.type === 'upgrade' ? '⬆️强化' : item.type === 'loot' ? '📦宝箱' : '❓神秘';
       var name = cfg.name || (cfg.id || '?');
@@ -1824,8 +1809,6 @@
       }
       var desc = cfg.description || cfg.desc || '';
       var icon = cfg.icon || '📦';
-      var rarityClass = '';
-      if (cfg.rarity) rarityClass = ' rarity-' + cfg.rarity;
 
       var lockIcon = item.locked ? '🔒' : '🔓';
       var lockTitle = item.locked ? '解锁此物品' : '锁定此物品（最多2个）';
@@ -1833,16 +1816,16 @@
       div.innerHTML =
         '<div class="shop-item-icon">' + icon + '</div>' +
         '<div class="shop-item-info">' +
-          '<div class="shop-item-name">' + name + ' <span style="font-size:10px;color:#888;">' + typeLabel + '</span></div>' +
+          '<div class="shop-item-name">' + name + ' <span class="shop-item-type">' + typeLabel + '</span></div>' +
           '<div class="shop-item-desc">' + desc + '</div>' +
         '</div>' +
-        '<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end;">' +
+        '<div class="shop-item-actions">' +
           (!item.sold
-            ? '<button class="shop-lock-btn" data-lock-idx="' + i + '" title="' + lockTitle + '" style="background:none;border:none;cursor:pointer;font-size:16px;padding:0;color:' + (item.locked ? '#44aaff' : '#666') + ';">' + lockIcon + '</button>'
+            ? '<button class="shop-lock-btn' + (item.locked ? ' locked' : ' unlocked') + '" data-lock-idx="' + i + '" title="' + lockTitle + '" aria-label="' + lockTitle + '">' + lockIcon + '</button>'
             : '') +
           (item.sold
-            ? '<span style="color:#44dd44;font-size:12px;">✓ 已购买</span>'
-            : '<button class="shop-item-btn" data-item-idx="' + i + '" ' + (canAfford ? '' : 'disabled') + ' style="min-width:80px;">💰 ' + item.price + '</button>'
+            ? '<span class="shop-item-sold">✓ 已购买</span>'
+            : '<button class="shop-item-btn' + (inflated ? ' inflated' : '') + '" data-item-idx="' + i + '" ' + (canAfford ? '' : 'disabled') + '>💰 ' + item.price + '</button>'
           ) +
         '</div>';
 
@@ -1886,10 +1869,10 @@
       div.className = 'shop-item';
       div.innerHTML =
         '<div class="shop-item-icon">' + shopItem.icon + '</div>' +
-        '<div class="shop-item-info"><div class="shop-item-name">' + shopItem.name + ' <span style="font-size:10px;color:#888;">⬆️强化</span></div>' +
+        '<div class="shop-item-info"><div class="shop-item-name">' + shopItem.name + ' <span class="shop-item-type">⬆️强化</span></div>' +
         '<div class="shop-item-level">' + formatShopLevelText(level, shopItem.maxLevel) + '</div>' +
         '<div class="shop-item-desc">' + shopItem.desc + '</div></div>' +
-        '<button class="shop-item-btn shop-upgrade-btn" ' + (isMax || !canAfford ? 'disabled' : '') + ' style="min-width:80px;">' +
+        '<button class="shop-item-btn shop-upgrade-btn" ' + (isMax || !canAfford ? 'disabled' : '') + '>' +
         (isMax ? '已满级' : '💰 ' + cost) + '</button>';
       if (!isMax && canAfford) {
         div.querySelector('.shop-upgrade-btn').addEventListener('click', function() {
@@ -2021,150 +2004,6 @@
 
   function addInRunGold(amount) {
     inRunGold += Math.floor(amount);
-  }
-
-  // ============ WAVE SHOP (波次间商店) — Updated for A4 ============
-  function getRandomShopItems(count) {
-    var allItems = cfg.SHOP.items;
-    var shuffled = allItems.slice().sort(function() { return 0.5 - Math.random(); });
-    return shuffled.slice(0, count);
-  }
-
-  function showWaveShop() {
-    var wave = waveSpawner ? waveSpawner.waveNumber : 0;
-    // A4: Wave shop triggers on waveInterval (default 5) waves
-    if (wave % cfg.SHOP.waveInterval !== 0 || wave === waveShopLastWave) return;
-
-    waveShopLastWave = wave;
-    waveShopRefreshCount = 0;
-    waveShopCurrentItems = getRandomShopItems(cfg.SHOP.displayCount);
-    // A7: Create inflated copies for display
-    var displayItems = waveShopCurrentItems.map(function(item) {
-      var inflated = Object.assign({}, item);
-      inflated.cost = applyInflation(item.cost);
-      return inflated;
-    });
-
-    window._isWaveShopOpen = true;
-    game.pause();
-    var po = document.getElementById('pause-overlay');
-    if (po) po.style.display = 'none';
-    ui.showWaveShop(displayItems, inRunGold, purchaseWaveShopItem, refreshWaveShopItems, hideWaveShop);
-  }
-
-  function hideWaveShop() {
-    window._isWaveShopOpen = false;
-    ui.hideWaveShop();
-    game.resume();
-  }
-
-  function refreshWaveShopItems() {
-    var cost = applyInflation(cfg.SHOP.refreshCost);
-    if (inRunGold < cost) {
-      ui.showToast('金币不足！', '#ff4444');
-      return;
-    }
-    inRunGold -= cost;
-    waveShopRefreshCount++;
-    waveShopCurrentItems = getRandomShopItems(cfg.SHOP.displayCount);
-    // A7: Create inflated copies for display
-    var displayItems = waveShopCurrentItems.map(function(item) {
-      var inflated = Object.assign({}, item);
-      inflated.cost = applyInflation(item.cost);
-      return inflated;
-    });
-    ui.showWaveShop(displayItems, inRunGold, purchaseWaveShopItem, refreshWaveShopItems, hideWaveShop);
-  }
-
-  function purchaseWaveShopItem(itemId) {
-    var item = null;
-    for (var i = 0; i < cfg.SHOP.items.length; i++) {
-      if (cfg.SHOP.items[i].id === itemId) { item = cfg.SHOP.items[i]; break; }
-    }
-    if (!item) return;
-    // A7: Apply inflation to wave shop prices
-    var cost = applyInflation(item.cost);
-    if (inRunGold < cost) {
-      ui.showToast('金币不足！', '#ff4444');
-      return;
-    }
-
-    inRunGold -= cost;
-
-    switch (item.id) {
-      // Consumables: store to inventory for backpack use
-      case 'healthSmall':
-      case 'healthMedium':
-      case 'healthLarge':
-      case 'healthMega':
-      case 'tempShield':
-        _addInRunConsumable(item);
-        ui.showToast('📦 获得 ' + (item.name || item.id) + ' (可在背包使用)', '#44ddff');
-        break;
-      // Fusion cores: direct add
-      case 'fusionCore':
-        if (skillManager && typeof skillManager.addFusionCore === 'function') {
-          skillManager.addFusionCore(1);
-        }
-        break;
-      // Permanent buffs: immediate
-      case 'attackBoost':
-        if (playerEntity) {
-          playerEntity.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: 0.15 }]);
-        }
-        ui.showToast('攻击力+15%', '#ff8800');
-        break;
-      case 'speedBoost':
-        if (playerEntity) {
-          playerEntity.applyStatModifiers([{ stat: 'speed', op: 'multiply', value: 0.10 }]);
-        }
-        ui.showToast('移动速度+10%', '#88ffff');
-        break;
-      // Slot expansions: direct apply
-      case 'weaponSlot':
-        if (!skillManager) { ui.showToast('系统未就绪', '#ff4444'); break; }
-        if (skillManager.weaponSlotsUnlocked >= getWeaponSlotCap()) {
-          ui.showToast('武器槽已达上限!', '#ff4444'); break;
-        }
-        tryExpandWeaponSlots(skillManager.weaponSlotsUnlocked + 1);
-        skillManager.MAX_WEAPON_SLOTS = Math.max(skillManager.MAX_WEAPON_SLOTS + 1, skillManager.weaponSlotsUnlocked + 1);
-        skillManager.weaponSlotsUnlocked++;
-        if (weaponManager) weaponManager.maxWeaponSlots = skillManager.weaponSlotsUnlocked;
-        ui.showToast('🔫 武器槽+1 (共' + skillManager.weaponSlotsUnlocked + '槽)', '#ffdd44');
-        break;
-      case 'passiveSlot':
-        if (!skillManager) { ui.showToast('系统未就绪', '#ff4444'); break; }
-        if (skillManager.passiveSlotsUnlocked >= getPassiveSlotCap()) {
-          ui.showToast('被动槽已达上限!', '#ff4444'); break;
-        }
-        tryExpandPassiveSlots(skillManager.passiveSlotsUnlocked + 1);
-        skillManager.MAX_PASSIVE_SLOTS = Math.max(skillManager.MAX_PASSIVE_SLOTS + 1, skillManager.passiveSlotsUnlocked + 1);
-        skillManager.passiveSlotsUnlocked++;
-        if (weaponManager) weaponManager.maxPassiveSlots = skillManager.passiveSlotsUnlocked;
-        ui.showToast('🛡️ 被动槽+1 (共' + skillManager.passiveSlotsUnlocked + '槽)', '#dd88ff');
-        break;
-      // Weapon crate: direct open
-      case 'weaponCrate':
-        if (skillManager && typeof skillManager._openWeaponCrate === 'function') {
-          skillManager._openWeaponCrate();
-        } else {
-          ui.showToast('📦 获得新武器！', '#44ddff');
-        }
-        break;
-    }
-
-    for (var j = 0; j < waveShopCurrentItems.length; j++) {
-      if (waveShopCurrentItems[j].id === itemId) {
-        waveShopCurrentItems.splice(j, 1);
-        break;
-      }
-    }
-
-    if (waveShopCurrentItems.length > 0) {
-      ui.showWaveShop(waveShopCurrentItems, inRunGold, purchaseWaveShopItem, refreshWaveShopItems, hideWaveShop);
-    } else {
-      hideWaveShop();
-    }
   }
 
   // A4: Auto-pop wave shop popup (called from enemies.js _completeWave)
@@ -2581,8 +2420,6 @@
 
     // Reset wave shop
     waveShopLastWave = 0;
-    waveShopCurrentItems = [];
-    waveShopRefreshCount = 0;
     window._isWaveShopOpen = false;
     if (window._shopState) {
       window._shopState.open = false;
@@ -3075,42 +2912,6 @@
     document.getElementById('challenge-screen').style.display = 'flex';
   }
 
-  // ============ LEADERBOARD ============
-  function showLeaderboard() {
-    ui.hideAllScreens();
-    const lb = window.LeaderboardManager.getLeaderboard();
-    const container = document.getElementById('lb-list');
-    container.innerHTML = '';
-
-    if (lb.length === 0) {
-      container.innerHTML = '<div style="text-align:center;padding:20px;color:#888;">暂无记录</div>';
-    } else {
-      lb.forEach((entry, i) => {
-        const div = document.createElement('div');
-        div.className = 'lb-entry';
-        let rankDisplay = '';
-        if (i === 0) rankDisplay = '🥇';
-        else if (i === 1) rankDisplay = '🥈';
-        else if (i === 2) rankDisplay = '🥉';
-        else rankDisplay = `#${i + 1}`;
-        div.innerHTML = `
-          <span class="rank">${rankDisplay}</span>
-          <span>${entry.name}</span>
-          <span class="score">${formatScore(entry.score)}</span>
-        `;
-        container.appendChild(div);
-      });
-    }
-
-    document.getElementById('leaderboard').style.display = 'flex';
-  }
-
-  function formatScore(score) {
-    if (score >= 1000000) return (score / 1000000).toFixed(1) + 'M';
-    if (score >= 1000) return (score / 1000).toFixed(1) + 'K';
-    return score.toString();
-  }
-
   // ============ GAME LOOP OVERRIDE ============
   // Override game._update to add game logic
   const originalUpdate = game._update.bind(game);
@@ -3180,6 +2981,9 @@
         var hp50 = Math.pow(cfg.ENDLESS_MODE.postWave50HpScale || 1.05, wavesBeyond50);
         game.hpMultiplier = (game.hpMultiplier || 1) * hp50;
       }
+      // hpMultiplier 复合增长封顶：防止无限波次下 HP → Infinity。
+      // 上限 500（约 wave 60+ 才会触顶），1-30 波完全不受影响。
+      game.hpMultiplier = Math.min(game.hpMultiplier, 500);
     }
 
     // G4: Endless mode — process enemy modifiers (regen/volatile)
@@ -3464,8 +3268,7 @@
               }
               if (window.audio) window.audio.playPickup();
             }
-            item.active = false;
-            game.removeEntity(item);
+            item._deactivate();
           }
           continue;
         }
@@ -3521,11 +3324,13 @@
   /**
    * C6: Overkill damage splash - damage spills to nearby enemies.
    */
-  function handleOverkillSplash(enemy, damage, chainDepth) {
+  function handleOverkillSplash(enemy, damage, chainDepth, preDamageHp) {
     chainDepth = chainDepth || 0;
     if (chainDepth >= 3) return; // Limit chain depth
     
-    var overkill = damage - enemy.hp;
+    // overkill 只算溢出部分:用受伤前的 HP(preDamageHp)计算。
+    // 敌人死亡后 enemy.hp 已归 0/负,直接相减会把整段伤害当溢出,导致溅射膨胀。
+    var overkill = (typeof preDamageHp === 'number') ? (damage - preDamageHp) : (damage - enemy.hp);
     if (overkill <= 0) return;
     
     // Blue ripple wave from kill position
@@ -3553,15 +3358,16 @@
     
     for (var j = 0; j < splashCount; j++) {
       var target = nearby[j].enemy;
+      var targetPreHp = target.hp;
       var splashAlive = target.takeDamage(splashDamage);
       window.ParticleSystem.damageNumber(target.x, target.y - target.size / 2, splashDamage, '#4488ff');
       window.ParticleSystem.spark(target.x, target.y);
       
       // Chain: if overkill kills this target too, splash further
       if (!splashAlive) {
-        var overkill2 = splashDamage - target.hp;
+        var overkill2 = splashDamage - targetPreHp;
         if (overkill2 > 0) {
-          handleOverkillSplash(target, splashDamage, chainDepth + 1);
+          handleOverkillSplash(target, splashDamage, chainDepth + 1, targetPreHp);
         }
       }
     }
@@ -3576,30 +3382,35 @@
       colors: ['#4488ff', '#66aaff', '#88ccff'],
       size: 3, gravity: -20
     });
-    // Expanding ring
-    var ring = {
-      x: x, y: y, radius: 5, maxRadius: 60, active: true,
-      category: 'particle', drawLayer: 6, lifetime: 0.4, _age: 0,
-      _color: '#4488ff',
-      update: function(dt) {
-        this._age += dt;
-        this.radius += this.maxRadius * 3.5 * dt;
-        if (this._age >= this.lifetime) {
-          this.active = false;
-          if (window.game) window.game.removeEntity(this);
+    // Expanding ring (pooled: reused from game.particlePool, returned on death)
+    var ring = game.getFromPool(game.particlePool, function() { return new window.Particle(); });
+    ring.init(x, y, { speed: 0, life: 400, size: 1, colors: ['#4488ff'] });
+    ring.radius = 5;
+    ring.maxRadius = 60;
+    ring.lifetime = 0.4;
+    ring._age = 0;
+    ring._color = '#4488ff';
+    ring._customUpdate = function(dt) {
+      this._age += dt;
+      this.radius += this.maxRadius * 3.5 * dt;
+      if (this._age >= this.lifetime) {
+        this.active = false;
+        if (window.game) {
+          window.game.returnToPool(window.game.particlePool, this, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+          window.game.removeEntity(this);
         }
-      },
-      draw: function(ctx) {
-        var alpha = 1 - this._age / this.lifetime;
-        ctx.save();
-        ctx.globalAlpha = alpha * 0.5;
-        ctx.strokeStyle = this._color;
-        ctx.lineWidth = 2 * alpha;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
       }
+    };
+    ring._customDraw = function(ctx) {
+      var alpha = 1 - this._age / this.lifetime;
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.5;
+      ctx.strokeStyle = this._color;
+      ctx.lineWidth = 2 * alpha;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     };
     game.addEntity(ring);
   }
@@ -3834,7 +3645,7 @@
     if (typeof preDamageHp === 'number' && preDamageHp > 0) {
       var overkill = damage - preDamageHp;
       if (overkill > 0) {
-        handleOverkillSplash(enemy, damage, 0);
+        handleOverkillSplash(enemy, damage, 0, preDamageHp);
       }
     }
 
@@ -3966,7 +3777,9 @@
     if (window._returnGuideXpMultiplier && window._returnGuideXpMultiplier > 1) {
       xpGain = Math.floor(xpGain * window._returnGuideXpMultiplier);
     }
-    if (skillManager) skillManager.addXp(xpGain);
+    // Direct XP grant only in auto-collect mode. When AUTO_COLLECT_GOLD_XP is
+    // false, XP orbs are dropped instead and grant XP on pickup — one source only.
+    if (skillManager && cfg.BALANCE.AUTO_COLLECT_GOLD_XP) skillManager.addXp(xpGain);
 
     // Gold (in-run currency) — spawn physical gold coins
     var goldGain;
@@ -3995,7 +3808,7 @@
             angle = Math.random() * Math.PI * 2;
             speed = 50 + Math.random() * 80;
           }
-          var coin = new GoldCoin(enemy.x, enemy.y, cv, Math.cos(angle) * speed, Math.sin(angle) * speed - 100);
+          var coin = window.createGoldCoin(enemy.x, enemy.y, cv, Math.cos(angle) * speed, Math.sin(angle) * speed - 100);
           if (game.addEntity) game.addEntity(coin);
         }
       } else {
@@ -4010,7 +3823,7 @@
           var orbVal = oi < orbCount - 1 ? xpOrbValue : xpGain - xpOrbValue * (orbCount - 1);
           var oAngle = Math.random() * Math.PI * 2;
           var oSpeed = 40 + Math.random() * 60;
-          var orb = new XPOrb(enemy.x, enemy.y, orbVal, Math.cos(oAngle) * oSpeed, Math.sin(oAngle) * oSpeed - 80);
+          var orb = window.createXPOrb(enemy.x, enemy.y, orbVal, Math.cos(oAngle) * oSpeed, Math.sin(oAngle) * oSpeed - 80);
           if (game.addEntity) game.addEntity(orb);
         }
       }
@@ -4229,6 +4042,8 @@
     }
 
     if (!alive) {
+      // Fire onLethalDamage conditional trigger (once per lethal hit, before revive/death resolution)
+      if (skillManager && skillManager.onLethalDamage) skillManager.onLethalDamage();
       // Check revive
       if (playerEntity.stats.reviveCount && playerEntity.stats.reviveCount > 0) {
         playerEntity.stats.reviveCount--;
@@ -4273,68 +4088,6 @@
 
     if (playerEntity && playerEntity.onPickup) playerEntity.onPickup();
     onTutorialItemPickup();
-  }
-
-  // ============ HUD ============
-  function updateHUD() {
-    if (!playerEntity) return;
-
-    const hpPct = Math.max(0, (playerEntity.hp / playerEntity.maxHp) * 100);
-    document.getElementById('hp-fill').style.width = hpPct + '%';
-    document.getElementById('hp-text').textContent = 
-      Math.ceil(playerEntity.hp) + '/' + playerEntity.maxHp +
-      (playerEntity.shield > 0 ? ' 🛡️' + Math.ceil(playerEntity.shield) : '');
-
-    document.getElementById('score-text').textContent = formatScore(game.score);
-    
-    if (skillManager) {
-      document.getElementById('level-text').textContent = skillManager.level;
-      const xpNeeded = skillManager.xpNeeded;
-      const xpPct = xpNeeded > 0 ? Math.min(100, (skillManager.xp / xpNeeded) * 100) : 0;
-      document.getElementById('xp-fill').style.width = xpPct + '%';
-    }
-
-    document.getElementById('kills-text').textContent = game.kills;
-
-    // Time display: delegated to UIManager.updateTime() — single source of truth
-
-    // Gold display
-    document.getElementById('gold-text').textContent = inRunGold;
-
-    // Combo display with multiplier (C5)
-    const comboEl = document.getElementById('combo-text');
-    if (game.combo >= 5) {
-      var _comboMult = Math.min(3, 1 + game.combo * cfg.BALANCE.COMBO_MULTIPLIER);
-      comboEl.textContent = game.combo + ' COMBO! x' + _comboMult.toFixed(2);
-      comboEl.className = 'combo-text active';
-    } else {
-      comboEl.className = 'combo-text';
-    }
-
-    // Boss HP bar (DOM-based)
-    var boss = null;
-    if (game.enemies) {
-      for (var bi = 0; bi < game.enemies.length; bi++) {
-        if (game.enemies[bi].active && game.enemies[bi].isBoss) {
-          boss = game.enemies[bi];
-          break;
-        }
-      }
-    }
-    if (boss) {
-      ui.updateBossHP(boss.bossName || 'BOSS', boss.hp, boss.maxHp, true);
-    } else {
-      ui.updateBossHP('', 0, 0, false);
-    }
-
-    // Wave announcement
-    if (waveSpawner) {
-      var currentWave = waveSpawner.waveNumber || 0;
-      if (currentWave > 0 && currentWave !== ui._lastWaveNumber) {
-        ui._lastWaveNumber = currentWave;
-        ui.showWaveAnnouncement(currentWave);
-      }
-    }
   }
 
   // ============ STARTUP ============

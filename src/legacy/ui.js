@@ -6,6 +6,22 @@
  * Reads game state from window.game, reads config from GAME_CONFIG
  */
 
+// Pre-index skill configs by id once (lazy). Avoids an O(skills) linear scan
+// per slot per HUD update when 60+ skills are learned.
+var _skillCfgMap = null;
+function _getSkillCfgMap() {
+  if (_skillCfgMap) return _skillCfgMap;
+  _skillCfgMap = new Map();
+  var skills = (typeof window !== 'undefined' && window.GAME_CONFIG) ? window.GAME_CONFIG.SKILLS : null;
+  if (skills) {
+    for (var i = 0; i < skills.length; i++) {
+      var s = skills[i];
+      if (s && s.id != null) _skillCfgMap.set(s.id, s);
+    }
+  }
+  return _skillCfgMap;
+}
+
 class UIManager {
   _getUiOverlay() {
     var el = document.getElementById('ui-overlay');
@@ -32,6 +48,9 @@ class UIManager {
     this.elKillsText = gid('kills-text');
     this.elTimeText = gid('time-text');
     this.elComboText = gid('combo-text');
+    this.elGoldText = gid('gold-text');
+    this.elWeaponGrid = gid('weapon-grid');
+    this.elWeaponPassiveRow = gid('weapon-passive-row');
 
     // HUD - Wave display
     this.elWaveDisplay = gid('wave-display');
@@ -54,9 +73,6 @@ class UIManager {
 
     // HUD - Weapon bar
     this.elWeaponBar = gid('weapon-bar');
-
-    // HUD - Pause button (手机端)
-    this.elHudPauseBtn = gid('hud-pause-btn');
 
     // HUD - Buff bar
     this.elBuffBar = gid('buff-bar');
@@ -95,7 +111,6 @@ class UIManager {
     this.elSkillChoices = gid('skill-choices');
     this.elGameOver = gid('game-over');
     this.elFinalScore = gid('final-score');
-    this.elGameStats = gid('game-stats');
     this.elSettlementStats = gid('settlement-stats');
     this.elBtnRestart = gid('btn-restart');
     this.elBtnMenu = gid('btn-menu');
@@ -306,16 +321,31 @@ class UIManager {
 
     if (masterVol) masterVol.addEventListener('input', () => {
       if (window.audio) window.audio.masterVolume = masterVol.value / 100;
+      if (window.SettingsManager) SettingsManager.update({ masterVolume: masterVol.value / 100 });
     });
     if (sfxVol) sfxVol.addEventListener('input', () => {
       if (window.audio) window.audio.sfxVolume = sfxVol.value / 100;
+      if (window.SettingsManager) SettingsManager.update({ sfxVolume: sfxVol.value / 100 });
     });
     if (musicVol) musicVol.addEventListener('input', () => {
       if (window.audio) window.audio.bgmVolume = musicVol.value / 100;
+      if (window.SettingsManager) SettingsManager.update({ musicVolume: musicVol.value / 100 });
     });
     if (screenShake) screenShake.addEventListener('change', () => {
       if (window.game) window.game.screenShakeEnabled = screenShake.checked;
     });
+
+    // 启动回填音量 slider(与 SettingsManager 持久化值一致)
+    if (window.SettingsManager && typeof SettingsManager.load === 'function') {
+      try {
+        var savedSettings = SettingsManager.load();
+        if (savedSettings) {
+          if (masterVol) masterVol.value = Math.round(Math.max(0, Math.min(1, Number(savedSettings.masterVolume) || 0)) * 100);
+          if (sfxVol) sfxVol.value = Math.round(Math.max(0, Math.min(1, Number(savedSettings.sfxVolume) || 0)) * 100);
+          if (musicVol) musicVol.value = Math.round(Math.max(0, Math.min(1, Number(savedSettings.musicVolume) || 0)) * 100);
+        }
+      } catch (e) { /* 回填失败则保持 HTML 默认值 */ }
+    }
 
     // Effects quality select
     const effectsQuality = document.getElementById('effects-quality');
@@ -379,18 +409,6 @@ class UIManager {
         }
       }
     });
-
-    // 暂停按钮点击事件 (手机端)
-    const pauseBtn = document.getElementById('hud-pause-btn');
-    if (pauseBtn) {
-      pauseBtn.addEventListener('click', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (game && game.scene === GAME_CONFIG.SCENES.GAMEPLAY) {
-          if (this.onPauseToggle) this.onPauseToggle();
-        }
-      });
-    }
 
     // Delegate click on skill choices (dynamic content)
     if (this.elSkillChoices) {
@@ -721,34 +739,52 @@ class UIManager {
   _renderTalentTree() {
     var container = document.getElementById('talent-tree');
     if (!container) return;
-    container.innerHTML = '';
 
     var cfg = GAME_CONFIG.TALENTS;
     var branchId = this._activeBranch;
     var branchCfg = cfg[branchId];
     if (!branchCfg || !branchCfg.layers) return;
 
-    var self = this;
-    var branchColor = branchCfg.color || '#ffdd00';
-    var tm = this._talentMgr;
-    var isUltimateBranch = branchId === 'faction_ultimate';
-    var totalLayers = branchCfg.layers.length;
-
-    // Build layer status data
-    var layerData = [];
-    for (var l = 0; l < totalLayers; l++) {
-      var layer = branchCfg.layers[l];
-      var layerMap = tm.getSelectedInLayer(branchId, l);
-      var layerPoints = tm.getLayerTotalPoints(branchId, l);
-      var layerLocked = l > 0 && !tm.isLayerUnlocked(branchId, l);
-
-      layerData.push({ layer: layer, layerMap: layerMap, layerPoints: layerPoints, layerLocked: layerLocked, isUltimate: (l === totalLayers - 1) });
+    // Cache per-branch DOM once; node clicks only refresh affected state
+    // instead of rebuilding the whole tree via innerHTML.
+    if (!this._talentTreeCache) this._talentTreeCache = {};
+    var cached = this._talentTreeCache[branchId];
+    if (!cached) {
+      cached = this._buildTalentTree(branchId);
+      this._talentTreeCache[branchId] = cached;
     }
 
-    // Render each layer
+    // Attach the cached branch DOM only when the visible branch changes.
+    if (container.firstChild !== cached.root) {
+      container.innerHTML = '';
+      container.appendChild(cached.root);
+    }
+
+    this._updateTalentTreeStates();
+  }
+
+  /**
+   * Build a branch's talent-tree DOM once and keep references to every
+   * dynamic element (labels, status, progress, nodes, connectors) so that
+   * subsequent clicks can update only the affected layers' state.
+   * @private
+   */
+  _buildTalentTree(branchId) {
+    var cfg = GAME_CONFIG.TALENTS;
+    var branchCfg = cfg[branchId];
+    var self = this;
+    var branchColor = branchCfg.color || '#ffdd00';
+    var totalLayers = branchCfg.layers.length;
+
+    var root = document.createElement('div');
+    // Branch color token inherited by every node/connector/progress element.
+    root.style.setProperty('--branch-color', branchColor);
+    var layerStates = [];
+    var connectors = [];
+
     for (var l = 0; l < totalLayers; l++) {
-      var ld = layerData[l];
-      var layer = ld.layer;
+      var layer = branchCfg.layers[l];
+      var isUltimate = (l === totalLayers - 1);
 
       // === Layer container ===
       var layerDiv = document.createElement('div');
@@ -756,114 +792,79 @@ class UIManager {
 
       // Layer header
       var header = document.createElement('div');
-      header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;width:100%;margin-bottom:6px;';
+      header.className = 'talent-layer-header';
 
       // Layer label
-      var labelText = ld.isUltimate ? ('&#9733; 第' + (l + 1) + '层 · 终极天赋') : ('第' + (l + 1) + '层');
-      var labelColor = ld.layerLocked ? '#555' : (ld.selectedId ? branchColor : '#aaa');
+      var labelText = isUltimate ? ('★ 第' + (l + 1) + '层 · 终极天赋') : ('第' + (l + 1) + '层');
       var label = document.createElement('div');
-      label.style.cssText = 'font-size:12px;font-weight:bold;color:' + labelColor + ';';
-      label.innerHTML = labelText;
+      label.className = 'talent-layer-label';
+      label.textContent = labelText;
       header.appendChild(label);
 
       // Selection status
       var statusText = document.createElement('div');
-      statusText.style.cssText = 'font-size:11px;';
-      if (ld.layerPoints > 0) {
-        statusText.style.color = branchColor;
-        statusText.textContent = '已投入 ' + ld.layerPoints + ' 点';
-      } else if (ld.layerLocked) {
-        statusText.style.color = '#555';
-        statusText.textContent = '🔒 需先点上一层';
-      } else {
-        statusText.style.color = '#888';
-        statusText.textContent = '可重复加点';
-      }
+      statusText.className = 'talent-layer-status';
       header.appendChild(statusText);
 
       layerDiv.appendChild(header);
 
       // Progress bar (binary: filled if selected, empty otherwise)
       var progressBar = document.createElement('div');
-      progressBar.style.cssText = 'height:3px;background:rgba(255,255,255,0.06);border-radius:2px;margin-bottom:8px;overflow:hidden;width:100%;';
+      progressBar.className = 'talent-layer-progress';
       var progressFill = document.createElement('div');
-      progressFill.style.cssText = 'height:100%;width:' + (ld.layerPoints > 0 ? '100' : '0') + '%;background:' + branchColor + ';border-radius:2px;transition:width 0.4s ease;';
+      progressFill.className = 'talent-layer-progress-fill';
       progressBar.appendChild(progressFill);
       layerDiv.appendChild(progressBar);
 
       // Talent nodes row
       var nodesRow = document.createElement('div');
-      nodesRow.style.cssText = 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap;width:100%;';
+      nodesRow.className = 'talent-nodes-row';
+      var nodeStates = [];
 
       for (var t = 0; t < layer.length; t++) {
         var talent = layer[t];
-        var stack = tm.getTalentStack(branchId, l, talent.id);
-        var isSelected = stack > 0;
-        var nodeLocked = ld.layerLocked;
-        var canSelectNow = !nodeLocked && tm.remaining > 0 && tm.canSelect(branchId, l, talent.id);
 
         var node = document.createElement('div');
         node.className = 'talent-node';
-        node.style.setProperty('--branch-color', branchColor);
-
-        // Visual state
-        if (isSelected) {
-          node.classList.add('selected');
-          node.style.borderColor = branchColor;
-          node.style.boxShadow = '0 0 8px ' + branchColor;
-        } else if (ld.isUltimate && !nodeLocked) {
-          // Ultimate talent highlight
-          node.style.borderColor = '#ffaa00';
-          node.style.boxShadow = '0 0 6px rgba(255,170,0,0.3)';
-        } else if (canSelectNow) {
-          node.style.borderColor = branchColor;
-          node.style.opacity = '0.85';
-          node.style.cursor = 'pointer';
-        } else if (nodeLocked) {
-          node.classList.add('locked');
-        }
 
         // Icon
         var icon = document.createElement('div');
         icon.className = 'talent-node-icon';
-        icon.textContent = talent.icon || (ld.isUltimate ? '👑' : '⭐');
-        if (nodeLocked) icon.style.opacity = '0.3';
+        icon.textContent = talent.icon || (isUltimate ? '👑' : '⭐');
+        node.appendChild(icon);
 
         // Name
         var name = document.createElement('div');
         name.className = 'talent-node-name';
         name.textContent = talent.name;
+        node.appendChild(name);
 
-        // Description (hover)
+        // Description (hover tooltip)
         var desc = document.createElement('div');
         desc.className = 'talent-node-desc';
         desc.textContent = talent.description;
-
-        node.appendChild(icon);
-        node.appendChild(name);
         node.appendChild(desc);
 
-        // Stack count badge
-        if (stack > 0) {
-          var stackBadge = document.createElement('div');
-          stackBadge.style.cssText = 'position:absolute;top:2px;right:3px;min-width:14px;height:14px;padding:0 3px;border-radius:8px;background:' + branchColor + ';color:#000;font-size:9px;font-weight:bold;line-height:14px;text-align:center;';
-          stackBadge.textContent = '×' + stack;
-          node.appendChild(stackBadge);
-        }
+        // Stack count badge (kept hidden until a stack is gained)
+        var stackBadge = document.createElement('div');
+        stackBadge.className = 'talent-node-stack';
+        node.appendChild(stackBadge);
 
-        // Lock overlay for locked layers
-        if (nodeLocked) {
-          var lockIcon = document.createElement('div');
-          lockIcon.style.cssText = 'position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);font-size:16px;opacity:0.7;';
-          lockIcon.textContent = '🔒';
-          node.appendChild(lockIcon);
-        }
+        // Lock overlay for locked layers (kept hidden until locked)
+        var lockIcon = document.createElement('div');
+        lockIcon.className = 'talent-node-lock';
+        lockIcon.textContent = '🔒';
+        node.appendChild(lockIcon);
 
-        // Click handler
+        nodeStates.push({
+          node: node, icon: icon, stackBadge: stackBadge, lockIcon: lockIcon
+        });
+
+        // Click handler: only refresh state, never rebuild the tree
         (function(bid, lIdx, tId) {
           node.addEventListener('click', function() {
             if (self._talentMgr.select(bid, lIdx, tId)) {
-              self._renderTalentTree();
+              self._updateTalentTreeStates();
               self._updateTalentPointsDisplay();
             }
           });
@@ -873,14 +874,110 @@ class UIManager {
       }
 
       layerDiv.appendChild(nodesRow);
-      container.appendChild(layerDiv);
+      root.appendChild(layerDiv);
+
+      layerStates.push({
+        label: label, statusText: statusText, progressFill: progressFill,
+        nodes: nodeStates
+      });
+
+      // Connector line between layers (styled entirely by CSS; locked state
+      // toggles the .unlocked class, never inline styles)
+      if (l < totalLayers - 1) {
+        var connector = document.createElement('div');
+        connector.className = 'talent-connector';
+        root.appendChild(connector);
+        connectors.push(connector);
+      }
+    }
+
+    return {
+      root: root,
+      layerStates: layerStates,
+      connectors: connectors
+    };
+  }
+
+  /**
+   * Incrementally update the cached talent-tree DOM from the current
+   * TalentManager state (selection, stacking, layer lock/unlock).
+   * @private
+   */
+  _updateTalentTreeStates() {
+    var cache = this._talentTreeCache;
+    var branchId = this._activeBranch;
+    if (!cache || !cache[branchId]) { this._renderTalentTree(); return; }
+
+    var cfg = GAME_CONFIG.TALENTS;
+    var branchCfg = cfg[branchId];
+    var tm = this._talentMgr;
+    if (!tm || !branchCfg) return;
+
+    var entry = cache[branchId];
+    var totalLayers = branchCfg.layers.length;
+
+    for (var l = 0; l < totalLayers; l++) {
+      var layer = branchCfg.layers[l];
+      var ls = entry.layerStates[l];
+      var layerPoints = tm.getLayerTotalPoints(branchId, l);
+      var layerLocked = l > 0 && !tm.isLayerUnlocked(branchId, l);
+
+      // Layer label color
+      ls.label.classList.toggle('locked', layerLocked);
+
+      // Selection status
+      ls.statusText.classList.remove('has-points', 'locked');
+      if (layerPoints > 0) {
+        ls.statusText.classList.add('has-points');
+        ls.statusText.textContent = '已投入 ' + layerPoints + ' 点';
+      } else if (layerLocked) {
+        ls.statusText.classList.add('locked');
+        ls.statusText.textContent = '🔒 需先点上一层';
+      } else {
+        ls.statusText.textContent = '可重复加点';
+      }
+
+      // Progress bar (binary: filled if selected, empty otherwise)
+      ls.progressFill.classList.toggle('filled', layerPoints > 0);
+
+      // Talent nodes
+      for (var t = 0; t < layer.length; t++) {
+        var talent = layer[t];
+        var ns = ls.nodes[t];
+        var stack = tm.getTalentStack(branchId, l, talent.id);
+        var isSelected = stack > 0;
+        var nodeLocked = layerLocked;
+        var canSelectNow = !nodeLocked && tm.remaining > 0 && tm.canSelect(branchId, l, talent.id);
+
+        var node = ns.node;
+        node.classList.remove('selected', 'locked', 'can-select', 'ultimate');
+
+        // Visual state (all styling lives in CSS classes + --branch-color)
+        if (isSelected) {
+          node.classList.add('selected');
+        } else if (nodeLocked) {
+          node.classList.add('locked');
+        } else if (canSelectNow) {
+          node.classList.add('can-select');
+        }
+        if (l === totalLayers - 1 && !nodeLocked) {
+          node.classList.add('ultimate');
+        }
+
+        // Stack badge / lock overlay
+        if (stack > 0) {
+          ns.stackBadge.textContent = '×' + stack;
+          ns.stackBadge.classList.add('visible');
+        } else {
+          ns.stackBadge.classList.remove('visible');
+        }
+        ns.lockIcon.classList.toggle('visible', nodeLocked);
+      }
 
       // Connector line between layers
       if (l < totalLayers - 1) {
-        var connector = document.createElement('div');
-        var nextLocked = layerData[l + 1].layerLocked;
-        connector.style.cssText = 'width:2px;height:12px;background:' + (nextLocked ? 'rgba(255,255,255,0.1)' : branchColor) + ';margin:2px auto;border-radius:1px;transition:background 0.3s;';
-        container.appendChild(connector);
+        var nextLocked = !tm.isLayerUnlocked(branchId, l + 1);
+        entry.connectors[l].classList.toggle('unlocked', !nextLocked);
       }
     }
   }
@@ -944,12 +1041,26 @@ class UIManager {
   //  HUD Updates (called each frame or on change)
   // ====================================================================
 
-  updateHP(current, max) {
+  updateHP(current, max, shield) {
     const safeMax = Math.max(1, max);
     const safeCur = Math.max(0, Math.min(current, safeMax));
     const pct = safeCur / safeMax * 100;
-    if (this.elHpFill) this.elHpFill.style.width = pct + '%';
-    if (this.elHpText) this.elHpText.textContent = Math.floor(safeCur) + '/' + Math.floor(safeMax);
+    if (this.elHpFill) {
+      this.elHpFill.style.width = pct + '%';
+      // Damage feedback: brief bar shake when HP drops
+      if (this._lastHp !== undefined && safeCur < this._lastHp) {
+        this.elHpFill.classList.remove('hp-damage');
+        void this.elHpFill.offsetWidth;
+        this.elHpFill.classList.add('hp-damage');
+        var hpEl = this.elHpFill;
+        if (this._hpDamageTimer) clearTimeout(this._hpDamageTimer);
+        this._hpDamageTimer = setTimeout(function () { hpEl.classList.remove('hp-damage'); }, 300);
+      }
+      this._lastHp = safeCur;
+    }
+    let hpText = Math.floor(safeCur) + '/' + Math.floor(safeMax);
+    if (shield > 0) hpText += ' 🛡️' + Math.ceil(shield);
+    if (this.elHpText) this.elHpText.textContent = hpText;
   }
 
   updateScore(score) {
@@ -958,6 +1069,13 @@ class UIManager {
 
   updateLevel(level) {
     if (this.elLevelText) this.elLevelText.textContent = level;
+    // Level-up feedback: pulse the XP bar
+    if (this.elXpFill && this._lastLevel !== undefined && level > this._lastLevel) {
+      this.elXpFill.classList.remove('xp-pulse');
+      void this.elXpFill.offsetWidth;
+      this.elXpFill.classList.add('xp-pulse');
+    }
+    this._lastLevel = level;
   }
 
   updateXP(current, needed) {
@@ -987,10 +1105,23 @@ class UIManager {
     }
 
     if (combo > 1) {
-      this.elComboText.textContent = combo + ' COMBO!';
+      let comboText = combo + ' COMBO!';
+      if (combo >= 5) {
+        const mult = Math.min(3, 1 + combo * (GAME_CONFIG.BALANCE.COMBO_MULTIPLIER || 0));
+        comboText = combo + ' COMBO! x' + mult.toFixed(2);
+      }
+      this.elComboText.textContent = comboText;
       this.elComboText.className = 'combo-text active';
+      // Scale-pop on each new combo tick (not on repeats)
+      if (combo !== this._lastCombo) {
+        this.elComboText.classList.remove('combo-pop');
+        void this.elComboText.offsetWidth;
+        this.elComboText.classList.add('combo-pop');
+        this._lastCombo = combo;
+      }
     } else if (combo <= 1) {
       // Combo just ended — schedule fade out
+      this._lastCombo = combo;
       this._comboFadeTimer = setTimeout(() => {
         if (this.elComboText) {
           this.elComboText.className = 'combo-text';
@@ -1116,7 +1247,8 @@ class UIManager {
     if (this.elBossHpFill) {
       this.elBossHpFill.style.width = pct + '%';
       // Color segments: green(>75%), yellow(50-75%), orange(25-50%), red+flash(<25%)
-      this.elBossHpFill.className = 'hud-boss-hp-fill';
+      // Use classList toggles so other classes (glow/stripe) are never wiped
+      this.elBossHpFill.classList.remove('boss-red', 'boss-orange', 'boss-yellow');
       if (pct <= 25) {
         this.elBossHpFill.classList.add('boss-red');
       } else if (pct <= 50) {
@@ -1138,7 +1270,8 @@ class UIManager {
    */
   updateHPColor(hpPct) {
     if (!this.elHpFill) return;
-    this.elHpFill.className = 'hud-hp-fill';
+    // classList toggles (not className replace) so hp-damage shake survives
+    this.elHpFill.classList.remove('hp-red', 'hp-yellow');
     if (hpPct <= 25) {
       this.elHpFill.classList.add('hp-red');
     } else if (hpPct <= 50) {
@@ -1182,6 +1315,8 @@ class UIManager {
       var slot = rowEl.children[i];
       slot.className = 'hud-skill-slot';
       if (isPassive) slot.style.opacity = '0.85';
+      // Ready state: focus ring + pulse while active skill is off cooldown
+      if (!isPassive && sk.cooldownPct <= 0) slot.classList.add('skill-ready');
 
       var icon = slot.querySelector('.skill-icon');
       if (!icon) {
@@ -1193,12 +1328,7 @@ class UIManager {
       var ic = sk.icon || '✨';
       if (icon.textContent !== ic) icon.textContent = ic;
 
-      var skCfg = null;
-      if (window.GAME_CONFIG && window.GAME_CONFIG.SKILLS) {
-        for (var si = 0; si < window.GAME_CONFIG.SKILLS.length; si++) {
-          if (window.GAME_CONFIG.SKILLS[si].id === sk.id) { skCfg = window.GAME_CONFIG.SKILLS[si]; break; }
-        }
-      }
+      var skCfg = _getSkillCfgMap().get(sk.id) || null;
       if (skCfg) {
         var autoTag = (!isPassive && skCfg.type === 'active') ? ' [自动]' : '';
         slot.title = skCfg.name + autoTag + '\n' + (skCfg.description || '');
@@ -1277,7 +1407,7 @@ class UIManager {
     this._weaponBarDirty = false;
     this._weaponBarCache = cacheKey;
 
-    var grid = document.getElementById('weapon-grid');
+    var grid = this.elWeaponGrid;
     if (!grid) return;
 
     var fusionGlowSlots = this._getFusionGlowSlots();
@@ -1312,8 +1442,13 @@ class UIManager {
       slot.dataset.slotIdx = String(i);
 
       if (w && w.id) {
+        // Rarity border by weapon level milestones (Lv3 / Lv5 / Lv8)
+        var rarityClass = '';
+        if (w.level >= 8) rarityClass = ' rarity-3';
+        else if (w.level >= 5) rarityClass = ' rarity-2';
+        else if (w.level >= 3) rarityClass = ' rarity-1';
         var wantClass = 'hud-weapon-slot' +
-          (fusionGlowSlots.indexOf(i) !== -1 ? ' fusion-glow' : '');
+          (fusionGlowSlots.indexOf(i) !== -1 ? ' fusion-glow' : '') + rarityClass;
         if (slot.className !== wantClass) slot.className = wantClass;
         slot.dataset.weaponId = w.id;
 
@@ -1362,7 +1497,7 @@ class UIManager {
       }
     }
 
-    var passiveRow = document.getElementById('weapon-passive-row');
+    var passiveRow = this.elWeaponPassiveRow;
     if (!passiveRow) return;
 
     if (passiveSlots && passiveSlots.length > 0) {
@@ -1459,7 +1594,7 @@ class UIManager {
       this.updateLevel(skillManager.level);
       this.updateXP(skillManager.xp || 0, skillManager.xpNeeded || 100);
     }
-    var goldEl = document.getElementById('gold-text');
+    var goldEl = this.elGoldText;
     if (goldEl && typeof window._getInRunGold === 'function') {
       goldEl.textContent = window._getInRunGold();
     }
@@ -1475,7 +1610,7 @@ class UIManager {
 
     // HP with color logic
     var hpPct = p.maxHp > 0 ? Math.max(0, (p.hp / p.maxHp) * 100) : 0;
-    this.updateHP(p.hp, p.maxHp);
+    this.updateHP(p.hp, p.maxHp, p.shield || 0);
     this.updateHPColor(hpPct);
 
     // Score, Level, XP, Kills, Time, Combo
@@ -1492,7 +1627,7 @@ class UIManager {
     this.updateCombo(game.combo);
 
     // Gold
-    var goldEl = document.getElementById('gold-text');
+    var goldEl = this.elGoldText;
     if (goldEl && typeof window._getInRunGold === 'function') {
       goldEl.textContent = window._getInRunGold();
     }
@@ -1540,17 +1675,11 @@ class UIManager {
       var activeSkills = [];
       var passiveSkills = [];
       var learnedSkills = skillManager.learnedSkills || new Map();
-      var cfg = GAME_CONFIG;
       var skillIds = Array.from(learnedSkills.keys());
       for (var s = 0; s < skillIds.length; s++) {
         var skillId = skillIds[s];
         var stackCount = learnedSkills.get(skillId) || 1;
-        var skillCfg = null;
-        if (cfg.SKILLS) {
-          for (var sk = 0; sk < cfg.SKILLS.length; sk++) {
-            if (cfg.SKILLS[sk].id === skillId) { skillCfg = cfg.SKILLS[sk]; break; }
-          }
-        }
+        var skillCfg = _getSkillCfgMap().get(skillId) || null;
         if (!skillCfg) continue;
         var skillData = {
           id: skillId,
@@ -1788,23 +1917,9 @@ class UIManager {
       div.className = 'buff-icon' + (item.isDebuff ? ' debuff' : '');
       div.title = item.type + ' (' + Math.ceil(item.pct * 100) + '%)';
 
-      var canvas = div.querySelector('canvas');
-      var cctx = canvas.getContext('2d');
-      cctx.clearRect(0, 0, 32, 32);
-
-      cctx.beginPath();
-      cctx.arc(16, 16, 13, 0, Math.PI * 2);
-      cctx.strokeStyle = item.isDebuff ? 'rgba(255,68,68,0.25)' : 'rgba(68,255,68,0.25)';
-      cctx.lineWidth = 2;
-      cctx.stroke();
-
-      if (item.pct > 0) {
-        cctx.beginPath();
-        cctx.arc(16, 16, 13, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * item.pct);
-        cctx.strokeStyle = item.isDebuff ? '#ff4444' : '#44ff44';
-        cctx.lineWidth = 2;
-        cctx.stroke();
-      }
+      // CSS conic-gradient ring (replaces per-frame canvas ring drawing)
+      div.style.setProperty('--ring-pct', Math.round(item.pct * 100) + '%');
+      div.style.setProperty('--ring-color', item.isDebuff ? '#ff4444' : '#44ff44');
 
       var span = div.querySelector('span');
       if (span) span.textContent = item.icon;
@@ -1853,18 +1968,24 @@ class UIManager {
 
       const card = document.createElement('div');
       card.className = 'skill-card rarity-' + (data.rarity || 'common');
+      // Staggered entrance (CSS animation + per-card delay)
+      card.style.animationDelay = (i * 60) + 'ms';
       if (isWeapon) {
         card.classList.add('weapon-card');
         // Add bullet color accent
         card.style.borderColor = data.bulletColor || '#fff';
       }
 
+      // Key badge (1/2/3)
+      const keyBadge = document.createElement('div');
+      keyBadge.className = 'skill-key-badge';
+      keyBadge.textContent = String(i + 1);
+      card.appendChild(keyBadge);
+
       // Icon line
       const iconEl = document.createElement('div');
       iconEl.className = 'skill-icon';
       iconEl.textContent = data.icon || '';
-      iconEl.style.fontSize = '24px';
-      iconEl.style.marginBottom = '4px';
       card.appendChild(iconEl);
 
       // Name
@@ -1908,9 +2029,6 @@ class UIManager {
             const upgradeEl = document.createElement('div');
             upgradeEl.className = 'weapon-upgrade-info';
             upgradeEl.textContent = upgradeText;
-            upgradeEl.style.fontSize = '9px';
-            upgradeEl.style.color = '#88ff88';
-            upgradeEl.style.marginTop = '2px';
             descEl.appendChild(upgradeEl);
           }
         }
@@ -1922,22 +2040,16 @@ class UIManager {
       // Type badge (for weapons)
       if (isWeapon) {
         const typeEl = document.createElement('div');
-        typeEl.className = 'skill-type';
+        typeEl.className = 'skill-type ' + (item._currentLevel > 0 ? 'weapon-upgrade' : 'weapon-new');
         typeEl.textContent = item._currentLevel > 0 ? '⬆️ 升级武器' : '🆕 新武器';
-        typeEl.style.fontSize = '9px';
-        typeEl.style.color = item._currentLevel > 0 ? '#ffdd44' : '#44ddff';
-        typeEl.style.marginTop = '2px';
         card.appendChild(typeEl);
       }
 
       // Stack badge (for already-learned skills)
       if (!isWeapon && item._stackCount > 0) {
         const stackEl = document.createElement('div');
-        stackEl.className = 'skill-type';
+        stackEl.className = 'skill-type stack-badge';
         stackEl.textContent = '📈 堆叠 Lv' + (item._stackCount + 1);
-        stackEl.style.fontSize = '9px';
-        stackEl.style.color = '#ffaa44';
-        stackEl.style.marginTop = '2px';
         card.appendChild(stackEl);
       }
 
@@ -1952,12 +2064,8 @@ class UIManager {
         return function() {
           if (card.classList.contains('disabled')) return;
           card.classList.add('disabled');
-          card.style.pointerEvents = 'none';
-          card.style.opacity = '0.5';
           setTimeout(function() {
             card.classList.remove('disabled');
-            card.style.pointerEvents = '';
-            card.style.opacity = '';
           }, 500);
           if (typeof onSelect === 'function') {
             onSelect(selectedItem);
@@ -1995,113 +2103,6 @@ class UIManager {
       this._levelUpKeyHandler = null;
     }
     if (this.elLevelUp) this.elLevelUp.style.display = 'none';
-  }
-
-  // ====================================================================
-  //  Wave Shop Overlay (波次间商店)
-  // ====================================================================
-
-  showWaveShop(items, gold, onPurchase, onRefresh, onClose) {
-    var overlay = document.getElementById('wave-shop-overlay');
-    if (!overlay) {
-      overlay = this._createWaveShopOverlay();
-    }
-
-    var goldDisplay = overlay.querySelector('#wave-shop-gold');
-    var itemsContainer = overlay.querySelector('#wave-shop-items');
-    var refreshBtn = overlay.querySelector('#wave-shop-refresh');
-    var closeBtn = overlay.querySelector('#wave-shop-close');
-    var refreshCost = document.getElementById('wave-shop-refresh-cost');
-
-    if (goldDisplay) goldDisplay.textContent = gold;
-    if (refreshCost) refreshCost.textContent = GAME_CONFIG.SHOP.refreshCost;
-
-    // 渲染商品
-    if (itemsContainer) {
-      itemsContainer.innerHTML = '';
-      for (var i = 0; i < items.length; i++) {
-        var item = items[i];
-        var canAfford = gold >= item.cost;
-        var card = document.createElement('div');
-        card.className = 'wave-shop-item' + (canAfford ? '' : ' disabled');
-        card.innerHTML =
-          '<div class="wave-shop-item-icon">' + item.icon + '</div>' +
-          '<div class="wave-shop-item-info">' +
-            '<div class="wave-shop-item-name">' + item.name + '</div>' +
-            '<div class="wave-shop-item-desc">' + (item.description || '') + '</div>' +
-          '</div>' +
-          '<button class="wave-shop-item-btn' + (canAfford ? '' : ' cant-afford') + '"' +
-            (canAfford ? '' : ' disabled') + '>' +
-            '💰 ' + item.cost +
-          '</button>';
-
-        (function(itemId, canAfford) {
-          if (canAfford) {
-            card.querySelector('.wave-shop-item-btn').addEventListener('click', function() {
-              if (typeof onPurchase === 'function') onPurchase(itemId);
-            });
-          }
-        })(item.id, canAfford);
-
-        itemsContainer.appendChild(card);
-      }
-    }
-
-    // 刷新按钮
-    if (refreshBtn) {
-      refreshBtn.onclick = function() {
-        if (typeof onRefresh === 'function') onRefresh();
-      };
-    }
-
-    // 关闭按钮
-    if (closeBtn) {
-      closeBtn.onclick = function() {
-        if (typeof onClose === 'function') onClose();
-      };
-    }
-
-    // 阻止ESC关闭
-    this._waveShopKeyHandler = function(e) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        e.stopPropagation();
-      }
-    };
-    document.addEventListener('keydown', this._waveShopKeyHandler);
-
-    overlay.style.display = 'flex';
-  }
-
-  hideWaveShop() {
-    if (this._waveShopKeyHandler) {
-      document.removeEventListener('keydown', this._waveShopKeyHandler);
-      this._waveShopKeyHandler = null;
-    }
-    var overlay = document.getElementById('wave-shop-overlay');
-    if (overlay) overlay.style.display = 'none';
-  }
-
-  _createWaveShopOverlay() {
-    var overlay = document.createElement('div');
-    overlay.id = 'wave-shop-overlay';
-    overlay.style.cssText = 'display:none;position:absolute;top:0;left:0;width:100%;height:100%;' +
-      'background:rgba(5,5,30,0.95);z-index:65;flex-direction:column;align-items:center;' +
-      'overflow-y:auto;padding:20px;';
-
-    overlay.innerHTML =
-      '<div style="text-align:center;margin-bottom:20px;">' +
-        '<div style="font-size:28px;color:#ffdd00;font-weight:bold;text-shadow:0 0 15px rgba(255,221,0,0.5);">🛒 波次商店</div>' +
-        '<div style="font-size:20px;color:#ffdd00;margin-top:8px;">金币: <span id="wave-shop-gold">0</span></div>' +
-      '</div>' +
-      '<div id="wave-shop-items" style="display:flex;flex-direction:column;gap:12px;width:100%;max-width:400px;margin-bottom:20px;"></div>' +
-      '<div style="display:flex;gap:12px;">' +
-        '<button id="wave-shop-refresh" class="wave-shop-btn" style="background:rgba(100,200,255,0.15);border-color:#64c8ff;color:#64c8ff;">🔄 刷新 (<span id="wave-shop-refresh-cost">50</span>💰)</button>' +
-        '<button id="wave-shop-close" class="wave-shop-btn" style="background:rgba(255,255,255,0.08);border-color:rgba(255,255,255,0.3);color:#fff;">继续游戏 ▶</button>' +
-      '</div>';
-
-    document.body.appendChild(overlay);
-    return overlay;
   }
 
   // ====================================================================
@@ -2191,7 +2192,7 @@ class UIManager {
       var recipe = fusion.recipe;
 
       var card = document.createElement('div');
-      card.className = 'skill-card fusion-card';
+      card.className = 'skill-card fusion-card rarity-legendary';
       card.setAttribute('data-fusion-id', recipe.id);
       card.setAttribute('data-fusion-type', fusion.type);
 
@@ -2199,8 +2200,6 @@ class UIManager {
       var iconEl = document.createElement('div');
       iconEl.className = 'skill-icon';
       iconEl.textContent = recipe.icon;
-      iconEl.style.fontSize = '24px';
-      iconEl.style.marginBottom = '4px';
       card.appendChild(iconEl);
 
       // Name
@@ -2225,16 +2224,12 @@ class UIManager {
       var typeEl = document.createElement('div');
       typeEl.className = 'skill-type';
       typeEl.textContent = '✨ 融合';
-      typeEl.style.fontSize = '9px';
-      typeEl.style.color = '#ff88ff';
-      typeEl.style.marginTop = '2px';
       card.appendChild(typeEl);
 
       // Rarity label
       var rarityEl = document.createElement('div');
       rarityEl.className = 'skill-rarity';
       rarityEl.textContent = '传说';
-      rarityEl.style.color = '#ffaa00';
       card.appendChild(rarityEl);
 
       // Create a fusion item object that works with the onSelect callback
@@ -2338,9 +2333,21 @@ class UIManager {
     // Store callbacks for share
     this._lastStats = stats;
 
-    // Populate final score
+    // Populate final score (b24: count-up 动画)
     if (this.elFinalScore) {
-      this.elFinalScore.textContent = stats.score || 0;
+      var scoreTarget = stats.score || 0;
+      var scoreEl = this.elFinalScore;
+      scoreEl.textContent = '0';
+      var scoreDur = 900;
+      var scoreStart = null;
+      var scoreEase = function (t) { return 1 - Math.pow(1 - t, 3); };
+      var scoreStep = function (ts) {
+        if (scoreStart === null) scoreStart = ts;
+        var p = Math.min((ts - scoreStart) / scoreDur, 1);
+        scoreEl.textContent = String(Math.round(scoreTarget * scoreEase(p)));
+        if (p < 1) requestAnimationFrame(scoreStep);
+      };
+      requestAnimationFrame(scoreStep);
     }
 
     // Show gold earned
@@ -2605,9 +2612,9 @@ class UIManager {
   //  Toast Messages
   // ====================================================================
 
-  showToast(text, duration) {
+  showToast(text, duration = 2000, color = '#ffdd00') {
     if (!this.elToast) return;
-    duration = duration || 2000;
+    duration = Number.isFinite(duration) ? duration : 2000;
 
     // Clear any existing timer
     if (this._toastTimer) {
@@ -2616,6 +2623,7 @@ class UIManager {
     }
 
     this.elToast.textContent = text;
+    this.elToast.style.color = color;
     this.elToast.classList.add('show');
 
     this._toastTimer = setTimeout(() => {
@@ -3523,24 +3531,38 @@ class UIManager {
     var self = this;
 
     var title = document.createElement('h2');
-    title.style.cssText = 'color:#aa66ff;font-size:22px;margin-bottom:4px;';
+    title.className = 'fs-title';
     title.textContent = '🔀 融合合成';
     screen.appendChild(title);
 
     var subtitle = document.createElement('div');
-    subtitle.style.cssText = 'font-size:11px;color:#888;margin-bottom:12px;';
+    subtitle.className = 'fs-subtitle';
     subtitle.textContent = '消耗融合核心合成武器/技能 | 按 F 或 ESC 关闭';
     screen.appendChild(subtitle);
 
     var coreCount = sm ? (sm.fusionCoreCount || 0) : 0;
+    var catFire = sm ? (sm.catalystFireCount || 0) : 0;
+    var catVoid = sm ? (sm.catalystVoidCount || 0) : 0;
     var coreLabel = document.createElement('div');
-    coreLabel.style.cssText = 'font-size:14px;color:#ffdd00;margin-bottom:14px;';
+    coreLabel.className = 'fs-core';
     coreLabel.textContent = '🔮 融合核心: ' + coreCount;
     screen.appendChild(coreLabel);
 
+    var catLabel = document.createElement('div');
+    catLabel.className = 'fs-cat';
+    catLabel.textContent = '🧪 元素融合剂: ' + catFire + '  |  💠 传奇融合剂: ' + catVoid;
+    screen.appendChild(catLabel);
+
+    if (catFire <= 0 && catVoid <= 0) {
+      var catHint = document.createElement('div');
+      catHint.className = 'fs-hint';
+      catHint.textContent = '💠 提示: 部分高级融合配方需要融合剂, 可在波次商店购买或击败敌人掉落';
+      screen.appendChild(catHint);
+    }
+
     if (!sm || typeof sm.checkFusions !== 'function') {
       var empty = document.createElement('div');
-      empty.style.cssText = 'color:#666;font-size:12px;';
+      empty.className = 'fs-empty';
       empty.textContent = '融合系统未就绪';
       screen.appendChild(empty);
       return;
@@ -3549,15 +3571,15 @@ class UIManager {
     var fusions = sm.checkFusions();
     if (fusions.length === 0) {
       var noFus = document.createElement('div');
-      noFus.style.cssText = 'color:#888;font-size:12px;padding:12px;border:1px dashed #444;border-radius:8px;';
-      noFus.textContent = '暂无可融合配方。继续收集武器/技能并获取融合核心。';
+      noFus.className = 'fs-nofus';
+      noFus.textContent = '暂无可融合配方。继续收集武器/技能、融合核心或融合剂。';
       screen.appendChild(noFus);
       return;
     }
 
     if (coreCount <= 0) {
       var warn = document.createElement('div');
-      warn.style.cssText = 'color:#ffaa44;font-size:11px;margin-bottom:10px;';
+      warn.className = 'fs-warn';
       warn.textContent = '⚠️ 需要至少 1 个融合核心才能执行融合';
       screen.appendChild(warn);
     }
@@ -3567,9 +3589,12 @@ class UIManager {
         var isWeapon = fusionItem.type === 'weapon';
         var recipe = fusionItem.recipe;
         var rName = recipe.name || (isWeapon ? '武器融合' : '技能融合');
+        // Extra material check: recipes with `catalyst` also need the matching catalyst
+        var needsCat = recipe.catalyst || '';
+        var hasCat = !needsCat || (needsCat === 'catalystFire' ? catFire > 0 : catVoid > 0);
         var card = document.createElement('button');
-        card.style.cssText = 'display:block;width:100%;max-width:480px;margin:0 auto 10px;padding:12px 14px;border:1px solid #8844cc;border-radius:10px;background:rgba(136,68,204,0.12);color:#eee;cursor:pointer;text-align:left;font-size:13px;';
-        card.disabled = coreCount <= 0;
+        card.className = 'fs-card';
+        card.disabled = coreCount <= 0 || !hasCat;
 
         var ingA = '', ingB = '', result = '';
         if (isWeapon && cfg.WEAPONS) {
@@ -3587,12 +3612,12 @@ class UIManager {
           }
         }
 
-        card.innerHTML = '<div style="font-weight:bold;color:#ddbbff;margin-bottom:4px;">' + rName + '</div>' +
-          '<div style="font-size:11px;color:#aaa;">' + ingA + ' + ' + ingB + ' → <span style="color:#44ffaa;">' + (result || recipe.result) + '</span></div>' +
-          '<div style="font-size:10px;color:#ffdd44;margin-top:6px;">消耗 1 融合核心</div>';
+        card.innerHTML = '<div class="fs-card-title">' + rName + '</div>' +
+          '<div class="fs-card-recipe">' + ingA + ' + ' + ingB + ' → <b>' + (result || recipe.result) + '</b></div>' +
+          '<div class="fs-card-cost">消耗 1 融合核心' + (recipe.catalyst ? ' + 1 ' + (recipe.catalyst === 'catalystFire' ? '元素融合剂' : '传奇融合剂') : '') + '</div>';
 
         card.addEventListener('click', function() {
-          if (coreCount <= 0) return;
+          if (coreCount <= 0 || !hasCat) return;
           if (isWeapon && typeof sm.executeWeaponFusion === 'function') {
             sm.executeWeaponFusion(recipe);
           } else if (!isWeapon && typeof sm.executeSkillFusion === 'function') {
@@ -3608,8 +3633,7 @@ class UIManager {
     }
 
     var closeBtn = document.createElement('button');
-    closeBtn.className = 'menu-btn';
-    closeBtn.style.cssText = 'margin-top:16px;';
+    closeBtn.className = 'menu-btn fs-close';
     closeBtn.textContent = '关闭 (F)';
     closeBtn.addEventListener('click', function() { self.closeFusionPanel(); });
     screen.appendChild(closeBtn);
@@ -3631,12 +3655,12 @@ class UIManager {
 
     // Title
     var title = document.createElement('h2');
-    title.style.cssText = 'color:#ffdd00;font-size:22px;margin-bottom:4px;text-shadow:0 0 10px rgba(255,221,0,0.4);';
+    title.className = 'bp-title';
     title.textContent = '🎒 背包';
     screen.appendChild(title);
 
     var subtitle = document.createElement('div');
-    subtitle.style.cssText = 'font-size:11px;color:#888;margin-bottom:10px;';
+    subtitle.className = 'bp-subtitle';
     subtitle.textContent = '左栏装备槽：点武器选中 → 点槽位装备 | 点已装备槽卸下 | 道具点一下即用';
     screen.appendChild(subtitle);
 
@@ -3649,9 +3673,9 @@ class UIManager {
     var p = window.playerEntity || (window.game ? window.game.player : null);
     if (p) {
       var statPanel = document.createElement('div');
-      statPanel.style.cssText = 'background:rgba(255,255,255,0.04);border:1px solid #333;border-radius:8px;padding:10px;margin-bottom:12px;';
+      statPanel.className = 'bp-panel';
       var statTitle = document.createElement('div');
-      statTitle.style.cssText = 'font-size:12px;color:#ffdd00;margin-bottom:6px;font-weight:bold;';
+      statTitle.className = 'bp-panel-title';
       statTitle.textContent = '📊 当前属性';
       statPanel.appendChild(statTitle);
 
@@ -3671,7 +3695,7 @@ class UIManager {
       var cores = sm ? (sm.fusionCoreCount || 0) : 0;
 
       var statGrid = document.createElement('div');
-      statGrid.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:2px 12px;font-size:11px;color:#aaa;';
+      statGrid.className = 'bp-stats-grid';
       statGrid.innerHTML =
         '❤️ HP: ' + Math.floor(p.hp) + '/' + p.maxHp + ' (' + hpPct + '%)<br>' +
         '⚔️ 攻击: ' + (atkBonus >= 0 ? '+' : '') + atkBonus + '%<br>' +
@@ -3685,7 +3709,9 @@ class UIManager {
         ' 💚 再生: ' + regen + '/s' +
         '🔫 武器槽: ' + wSlots +
         ' 🛡️ 被动槽: ' + pSlots +
-        '🔮 核心: ' + cores;
+        '🔮 核心: ' + cores +
+        ' 🧪 融合剂: ' + (sm ? (sm.catalystFireCount || 0) : 0) +
+        ' 💠 传奇: ' + (sm ? (sm.catalystVoidCount || 0) : 0);
 
       statPanel.appendChild(statGrid);
       screen.appendChild(statPanel);
@@ -3693,41 +3719,41 @@ class UIManager {
 
     // === Weapon + Inventory layout ===
     var layoutRow = document.createElement('div');
-    layoutRow.style.cssText = 'display:flex;gap:14px;align-items:flex-start;margin-bottom:12px;flex-wrap:wrap;';
+    layoutRow.className = 'bp-layout-row';
     screen.appendChild(layoutRow);
 
     var equipCol = document.createElement('div');
-    equipCol.style.cssText = 'flex:0 0 auto;min-width:72px;';
+    equipCol.className = 'bp-equip-col';
     layoutRow.appendChild(equipCol);
 
     var slotLabel = document.createElement('div');
-    slotLabel.style.cssText = 'font-size:13px;color:#ccc;margin-bottom:6px;text-align:center;';
+    slotLabel.className = 'bp-label center';
     slotLabel.textContent = '🔫 装备栏';
     equipCol.appendChild(slotLabel);
 
     var slotsRow = document.createElement('div');
     slotsRow.id = 'bp-weapon-slots';
-    slotsRow.style.cssText = 'display:flex;flex-direction:column;gap:6px;align-items:center;';
+    slotsRow.className = 'bp-slots-row';
     equipCol.appendChild(slotsRow);
 
     var invCol = document.createElement('div');
-    invCol.style.cssText = 'flex:1;min-width:200px;';
+    invCol.className = 'bp-inv-col';
     layoutRow.appendChild(invCol);
 
     var selectionHint = document.createElement('div');
     selectionHint.id = 'bp-selection-hint';
-    selectionHint.style.cssText = 'font-size:11px;color:#888;margin-bottom:6px;';
+    selectionHint.className = 'bp-hint';
     selectionHint.textContent = '点击仓库武器 → 再点左侧槽位装备';
     invCol.appendChild(selectionHint);
 
     var invLabel = document.createElement('div');
-    invLabel.style.cssText = 'font-size:13px;color:#ccc;margin-bottom:6px;';
+    invLabel.className = 'bp-label';
     invLabel.textContent = '📦 武器仓库';
     invCol.appendChild(invLabel);
 
     var invGrid = document.createElement('div');
     invGrid.id = 'bp-inv-grid';
-    invGrid.style.cssText = 'display:grid;grid-template-columns:repeat(auto-fill,minmax(68px,1fr));gap:6px;max-height:32vh;overflow-y:auto;padding:4px;';
+    invGrid.className = 'bp-inv-grid';
     invCol.appendChild(invGrid);
 
     // === Inventory: owned weapons (sorted by level) ===
@@ -3754,23 +3780,21 @@ class UIManager {
           var itemEl = document.createElement('div');
           itemEl.dataset.weaponId = wid;
           var isSelected = self._backpackSelectedWeapon === wid;
-          itemEl.style.cssText = 'padding:6px;border:2px solid ' + (isSelected ? '#ffdd00' : (entry.equipped ? '#44ddff' : '#334')) +
-            ';border-radius:8px;cursor:pointer;text-align:center;transition:border-color 0.12s,background 0.12s;' +
-            'background:' + (isSelected ? 'rgba(255,221,0,0.12)' : 'rgba(255,255,255,0.04)') + ';';
+          itemEl.className = 'bp-weapon-item' + (isSelected ? ' selected' : '') + (entry.equipped ? ' equipped' : '');
           itemEl.title = wCfg.name + ' Lv' + lvl + (entry.equipped ? ' (已装备)' : '');
 
           var iconEl = document.createElement('div');
-          iconEl.style.cssText = 'font-size:22px;';
+          iconEl.className = 'bp-weapon-icon';
           iconEl.textContent = wCfg.icon || '🔫';
           itemEl.appendChild(iconEl);
 
           var nameEl = document.createElement('div');
-          nameEl.style.cssText = 'font-size:9px;color:#fff;margin-top:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;';
+          nameEl.className = 'bp-weapon-name';
           nameEl.textContent = wCfg.name;
           itemEl.appendChild(nameEl);
 
           var lvlEl = document.createElement('div');
-          lvlEl.style.cssText = 'font-size:9px;color:#44ffaa;';
+          lvlEl.className = 'bp-weapon-lvl';
           lvlEl.textContent = 'Lv' + lvl + (entry.equipped ? ' ✓' : '');
           itemEl.appendChild(lvlEl);
 
@@ -3788,7 +3812,7 @@ class UIManager {
 
     // === Passive Skill Slots Row ===
     var passiveLabel = document.createElement('div');
-    passiveLabel.style.cssText = 'font-size:13px;color:#ccc;margin-bottom:6px;margin-top:8px;';
+    passiveLabel.className = 'bp-label mt';
     var passiveUsed = sm && typeof sm._countEquippedPassiveSkills === 'function'
       ? sm._countEquippedPassiveSkills() : 0;
     var passiveMax = sm ? (sm.passiveSlotsUnlocked || 0) : 0;
@@ -3796,12 +3820,12 @@ class UIManager {
     screen.appendChild(passiveLabel);
 
     var passiveRow = document.createElement('div');
-    passiveRow.style.cssText = 'display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:16px;';
+    passiveRow.className = 'bp-passive-row';
     screen.appendChild(passiveRow);
 
     for (var pi = 0; pi < passiveMax; pi++) {
       var pSlotEl = document.createElement('div');
-      pSlotEl.style.cssText = 'width:48px;height:48px;border:2px solid #444;border-radius:8px;display:flex;align-items:center;justify-content:center;background:rgba(255,255,255,0.03);font-size:18px;position:relative;';
+      pSlotEl.className = 'bp-passive-slot';
       passiveRow.appendChild(pSlotEl);
     }
     // Fill passive slots with learned passive skills
@@ -3817,11 +3841,10 @@ class UIManager {
         if (!_pskCfg || _pskCfg.type !== 'passive') continue;
         var slotEl = passiveRow.children[passiveIdx];
         if (!slotEl) break;
-        slotEl.style.borderColor = '#dd88ff';
-        slotEl.style.background = 'rgba(221,136,255,0.12)';
+        slotEl.classList.add('filled');
         slotEl.textContent = _pskCfg.icon || '🛡️';
         var pLvl = document.createElement('span');
-        pLvl.style.cssText = 'position:absolute;bottom:0;right:2px;font-size:8px;color:#cc88ff;text-shadow:0 0 2px #000;';
+        pLvl.className = 'bp-passive-lvl';
         pLvl.textContent = 'Lv' + (sm.learnedSkills.get(_pskId) || 1);
         slotEl.appendChild(pLvl);
         slotEl.title = _pskCfg.name;
@@ -3829,18 +3852,18 @@ class UIManager {
       }
       for (var emptyPi = passiveIdx; emptyPi < passiveMax; emptyPi++) {
         var emptyEl = passiveRow.children[emptyPi];
-        if (emptyEl) { emptyEl.textContent = '－'; emptyEl.style.opacity = '0.4'; }
+        if (emptyEl) { emptyEl.classList.add('empty'); emptyEl.textContent = '－'; }
       }
     }
 
     // === Skills Learned Section ===
     var skillLabel = document.createElement('div');
-    skillLabel.style.cssText = 'font-size:13px;color:#ccc;margin-bottom:6px;margin-top:8px;';
+    skillLabel.className = 'bp-label mt';
     skillLabel.textContent = '✨ 已学技能';
     screen.appendChild(skillLabel);
 
     var skillGrid = document.createElement('div');
-    skillGrid.style.cssText = 'display:flex;flex-wrap:wrap;gap:4px;margin-bottom:12px;';
+    skillGrid.className = 'bp-skill-grid';
     if (sm && sm.learnedSkills && sm.learnedSkills.size > 0) {
       var skillIds = Array.from(sm.learnedSkills.keys()).slice(0, 12);
       for (var si = 0; si < skillIds.length; si++) {
@@ -3852,39 +3875,39 @@ class UIManager {
         var _sIcon = _sCfg ? (_sCfg.icon || '✨') : '✨';
         var _sName = _sCfg ? _sCfg.name : _sid;
         var _sEl = document.createElement('div');
-        _sEl.style.cssText = 'width:42px;height:42px;border:1px solid #555;border-radius:6px;display:flex;flex-direction:column;align-items:center;justify-content:center;background:rgba(255,255,255,0.04);font-size:16px;position:relative;';
-        _sEl.innerHTML = '<span>' + _sIcon + '</span><span style="font-size:7px;color:#aaa;line-height:1;">' + _sName.substring(0,4) + '</span>';
+        _sEl.className = 'bp-skill-chip';
+        _sEl.innerHTML = '<span>' + _sIcon + '</span><span class="bp-skill-chip-name">' + _sName.substring(0,4) + '</span>';
         _sEl.title = _sName;
         skillGrid.appendChild(_sEl);
       }
     } else {
-      skillGrid.style.cssText = 'font-size:11px;color:#666;padding:8px;';
+      skillGrid.className = 'bp-empty-state';
       skillGrid.textContent = '尚未学习任何技能';
     }
     screen.appendChild(skillGrid);
 
     // === Items / Consumables Section ===
     var itemLabel = document.createElement('div');
-    itemLabel.style.cssText = 'font-size:13px;color:#ccc;margin-bottom:6px;';
+    itemLabel.className = 'bp-label';
     itemLabel.textContent = '📦 道具（点击使用）';
     screen.appendChild(itemLabel);
 
     var itemRow = document.createElement('div');
-    itemRow.style.cssText = 'display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px;';
+    itemRow.className = 'bp-item-row';
     var inRunItems = window._inRunItems || [];
     if (inRunItems.length > 0) {
       for (var ii = 0; ii < inRunItems.length; ii++) {
         (function(itemData, idx) {
           var iEl = document.createElement('div');
-          iEl.style.cssText = 'padding:6px 10px;border:1px solid #558;border-radius:6px;display:flex;flex-direction:column;gap:4px;background:rgba(255,255,255,0.04);font-size:12px;min-width:120px;cursor:pointer;';
+          iEl.className = 'bp-item-chip';
           iEl.title = '点击使用';
           var topRow = document.createElement('div');
-          topRow.style.cssText = 'display:flex;align-items:center;gap:6px;';
-          topRow.innerHTML = '<span>' + (itemData.icon || '📦') + '</span><span style="color:#ddd;">' + (itemData.name || '道具') + '</span>';
+          topRow.className = 'bp-item-top';
+          topRow.innerHTML = '<span>' + (itemData.icon || '📦') + '</span><span class="bp-item-name">' + (itemData.name || '道具') + '</span>';
           iEl.appendChild(topRow);
           if (itemData.useEffect) {
             var hint = document.createElement('div');
-            hint.style.cssText = 'font-size:9px;color:#888;line-height:1.2;';
+            hint.className = 'bp-item-hint';
             var fx = itemData.useEffect;
             if (fx.heal) hint.textContent = '恢复 ' + fx.heal + ' HP';
             else if (fx.healFull && fx.clearDebuffs) hint.textContent = '满血并清除负面状态';
@@ -3902,7 +3925,7 @@ class UIManager {
         })(inRunItems[ii], ii);
       }
     } else {
-      itemRow.style.cssText = 'font-size:11px;color:#666;padding:4px 0;';
+      itemRow.className = 'bp-empty-state';
       itemRow.textContent = '无道具（可在波次商店购买）';
     }
     screen.appendChild(itemRow);
@@ -3910,20 +3933,27 @@ class UIManager {
     // === Fusion Core Count & Manual Fusion ===
     var fusionSection = document.createElement('div');
     fusionSection.id = 'backpack-fusion-section';
-    fusionSection.style.cssText = 'margin-top:8px;border-top:1px solid #333;padding-top:10px;';
+    fusionSection.className = 'bp-fusion-section';
     screen.appendChild(fusionSection);
 
     var coreCount = sm ? (sm.fusionCoreCount || 0) : 0;
+    var catFire = sm ? (sm.catalystFireCount || 0) : 0;
+    var catVoid = sm ? (sm.catalystVoidCount || 0) : 0;
     var coreLabel = document.createElement('div');
-    coreLabel.style.cssText = 'font-size:13px;color:#ccc;margin-bottom:6px;';
+    coreLabel.className = 'bp-label';
     coreLabel.textContent = '🔮 融合核心: ' + coreCount + ' 个';
     fusionSection.appendChild(coreLabel);
+
+    var catLabel = document.createElement('div');
+    catLabel.className = 'bp-cat-label';
+    catLabel.textContent = '🧪 元素融合剂: ' + catFire + '  |  💠 传奇融合剂: ' + catVoid;
+    fusionSection.appendChild(catLabel);
 
     if (sm && typeof sm.checkFusions === 'function') {
       var fusions = sm.checkFusions();
       if (fusions.length > 0 && coreCount > 0) {
         var fusionHint = document.createElement('div');
-        fusionHint.style.cssText = 'font-size:11px;color:#aa66ff;margin-bottom:6px;';
+        fusionHint.className = 'bp-fusion-hint';
         fusionHint.textContent = '✨ 以下武器/技能可进行融合:';
         fusionSection.appendChild(fusionHint);
 
@@ -3933,14 +3963,15 @@ class UIManager {
             var isWeapon = fusionItem.type === 'weapon';
             var recipe = fusionItem.recipe;
             var rName = recipe.name || (isWeapon ? '武器融合' : '技能融合');
-            fBtn.style.cssText = 'display:block;width:100%;padding:8px;margin-bottom:4px;border:1px solid #8844cc;border-radius:6px;background:rgba(136,68,204,0.1);color:#ddbbff;cursor:pointer;font-size:12px;text-align:left;';
-            fBtn.innerHTML = '🔀 ' + rName + ' <span style="float:right;color:#ffdd44;">消耗 1 核心</span>';
+            fBtn.className = 'bp-fusion-btn';
+            fBtn.innerHTML = '🔀 ' + rName + ' <span class="bp-fusion-cost">消耗 1 核心' + (recipe.catalyst ? ' + 融合剂' : '') + '</span>';
 
             if (isWeapon) {
               var wA = cfg.WEAPONS ? cfg.WEAPONS[recipe.ingredientA] : null;
               var wB = cfg.WEAPONS ? cfg.WEAPONS[recipe.ingredientB] : null;
               var wR = cfg.WEAPONS ? cfg.WEAPONS[recipe.result] : null;
-              fBtn.title = (wA ? wA.name : recipe.ingredientA) + ' + ' + (wB ? wB.name : recipe.ingredientB) + ' → ' + (wR ? wR.name : recipe.result);
+              fBtn.title = (wA ? wA.name : recipe.ingredientA) + ' + ' + (wB ? wB.name : recipe.ingredientB) + ' → ' + (wR ? wR.name : recipe.result) +
+                (recipe.catalyst ? '（需 ' + (recipe.catalyst === 'catalystFire' ? '元素融合剂' : '传奇融合剂') + '）' : '');
             }
 
             fBtn.addEventListener('click', function() {
@@ -3956,7 +3987,7 @@ class UIManager {
         }
       } else if (coreCount > 0) {
         var noFusion = document.createElement('div');
-        noFusion.style.cssText = 'font-size:11px;color:#666;margin-bottom:6px;';
+        noFusion.className = 'bp-muted';
         noFusion.textContent = '当前没有可用的融合配方';
         fusionSection.appendChild(noFusion);
       }
@@ -3964,15 +3995,17 @@ class UIManager {
 
     // === Close button ===
     var closeBtn = document.createElement('button');
-    closeBtn.className = 'menu-btn';
-    closeBtn.style.cssText = 'margin-top:12px;';
+    closeBtn.className = 'menu-btn bp-close';
     closeBtn.textContent = '关闭背包 (I)';
     closeBtn.addEventListener('click', function() {
       self.closeBackpack();
     });
     screen.appendChild(closeBtn);
 
-    // ESC to close
+    // ESC to close — remove stale handler before re-adding (prevents listener leak on re-render)
+    if (this._backpackEscHandler) {
+      document.removeEventListener('keydown', this._backpackEscHandler);
+    }
     this._backpackEscHandler = function(e) {
       if (e.key === 'Escape') {
         self.closeBackpack();
@@ -3991,17 +4024,17 @@ class UIManager {
       var wid = el.dataset.weaponId;
       var isSelected = sel === wid;
       var equipped = el.title && el.title.indexOf('已装备') >= 0;
-      el.style.borderColor = isSelected ? '#ffdd00' : (equipped ? '#44ddff' : '#334');
-      el.style.background = isSelected ? 'rgba(255,221,0,0.12)' : 'rgba(255,255,255,0.04)';
+      el.classList.toggle('selected', isSelected);
+      el.classList.toggle('equipped', equipped);
     }
     var hint = document.getElementById('bp-selection-hint');
     if (hint) {
       if (sel && cfg && cfg.WEAPONS && cfg.WEAPONS[sel]) {
         hint.textContent = '已选: ' + cfg.WEAPONS[sel].name + ' — 点击左侧槽位装备';
-        hint.style.color = '#ffdd00';
+        hint.classList.add('selected');
       } else {
         hint.textContent = '点击仓库武器 → 再点左侧槽位装备';
-        hint.style.color = '#888';
+        hint.classList.remove('selected');
       }
     }
   }
@@ -4018,16 +4051,13 @@ class UIManager {
     for (var i = 0; i < Math.min(maxWSlots, wm.weaponSlots.length); i++) {
       var slot = wm.weaponSlots[i];
       var slotEl = document.createElement('div');
-      slotEl.style.cssText = 'width:52px;height:52px;border:2px solid ' + (slot ? '#44ddff' : '#444') +
-        ';border-radius:8px;display:flex;align-items:center;justify-content:center;' +
-        'background:' + (slot ? 'rgba(68,221,255,0.12)' : 'rgba(255,255,255,0.03)') +
-        ';cursor:pointer;font-size:20px;position:relative;';
+      slotEl.className = 'bp-slot' + (slot ? ' filled' : ' empty');
       slotEl.title = '槽位 ' + (i + 1);
       if (slot) {
         var wCfg = cfg.WEAPONS ? cfg.WEAPONS[slot.weaponId] : null;
         slotEl.textContent = wCfg ? (wCfg.icon || '🔫') : '🔫';
         var lvlBadge = document.createElement('span');
-        lvlBadge.style.cssText = 'position:absolute;bottom:0;right:2px;font-size:8px;color:#44ffaa;text-shadow:0 0 2px #000;';
+        lvlBadge.className = 'bp-slot-lvl';
         lvlBadge.textContent = 'Lv' + (slot.level || 1);
         slotEl.appendChild(lvlBadge);
         (function(slotIdx) {
@@ -4038,7 +4068,6 @@ class UIManager {
         })(i);
       } else {
         slotEl.textContent = '－';
-        slotEl.style.opacity = '0.4';
         (function(slotIdx) {
           slotEl.addEventListener('click', function() { self._backpackEquipToSlot(slotIdx); });
         })(i);

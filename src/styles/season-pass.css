@@ -1,3 +1,27 @@
+:root {
+  /* Design tokens (W4-42 UI audit b1/A13) */
+  --gold: #ffdd00;
+  --gold-deep: #ff8800;
+  --blue: #44ddff;
+  --green: #44ff44;
+  --red: #ff4444;
+  --muted: #888;
+  --muted-light: #aaa;
+  --surface: rgba(255,255,255,0.05);
+  --border: rgba(255,255,255,0.15);
+  --white: #fff;
+  --bg-base: #000;
+  --bg-deep: #050515;
+  --bg-panel: rgba(5,5,30,0.92);
+  --bg-elevated: rgba(5,5,30,0.95);
+  --bg-error: #0a0a1a;
+  --bg-select: #1a1a3a;
+  --s1: 4px; --s2: 8px; --s3: 12px; --s4: 16px; --s5: 20px; --s6: 24px;
+  --r-sm: 6px; --r-md: 8px; --r-lg: 12px;
+  --t-fast: 0.12s; --t-med: 0.2s; --t-slow: 0.4s;
+  --hud-toolbar-h: 52px;
+}
+
 /* 免费赛季通行证 */
 #season-pass-screen {
   display: none;
@@ -12,7 +36,7 @@
 }
 .season-pass-header h1 {
   font-size: 28px;
-  color: #ffdd00;
+  color: var(--gold);
   margin-bottom: 4px;
 }
 .season-pass-free-badge {
@@ -44,7 +68,7 @@
 }
 .season-pass-progress-fill {
   height: 100%;
-  background: linear-gradient(90deg, #ffdd00, #ff8800);
+  background: linear-gradient(90deg, var(--gold), var(--gold-deep));
   width: 0%;
   transition: width 0.3s;
 }
@@ -52,7 +76,7 @@
   display: flex;
   justify-content: space-between;
   font-size: 13px;
-  color: #aaa;
+  color: var(--muted-light);
   margin-top: 6px;
 }
 #season-pass-list {
@@ -74,14 +98,14 @@
   font-size: 13px;
 }
 .season-reward-row.unlocked {
-  border-color: rgba(255, 221, 0, 0.35);
+  border-color: rgb(from var(--gold) r g b / 0.35);
 }
 .season-reward-row.claimed {
   opacity: 0.55;
 }
 .season-reward-lv {
   width: 42px;
-  color: #ffdd00;
+  color: var(--gold);
   font-weight: bold;
 }
 .season-reward-icon {
@@ -91,20 +115,20 @@
 }
 .season-reward-label {
   flex: 1;
-  color: #fff;
+  color: var(--white);
 }
 .season-reward-xp {
   font-size: 11px;
-  color: #888;
+  color: var(--muted);
   width: 56px;
   text-align: right;
 }
 .season-claim-btn {
   padding: 4px 10px;
-  border: 1px solid #ffdd00;
+  border: 1px solid var(--gold);
   border-radius: 6px;
-  background: rgba(255, 221, 0, 0.12);
-  color: #ffdd00;
+  background: rgb(from var(--gold) r g b / 0.12);
+  color: var(--gold);
   font-size: 11px;
   cursor: pointer;
 }
@@ -112,5 +136,5 @@
   opacity: 0.45;
   cursor: default;
   border-color: rgba(255, 255, 255, 0.2);
-  color: #888;
+  color: var(--muted);
 }

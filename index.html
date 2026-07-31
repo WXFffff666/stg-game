@@ -9,6 +9,14 @@
 <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
 <meta http-equiv="Pragma" content="no-cache">
 <meta http-equiv="Expires" content="0">
+<meta name="description" content="星域战机 STAR DOMAIN STG - HTML5 Canvas 弹幕飞行射击游戏。无尽波次、87 流派、200+ 技能、50+ 武器，100% 免费在线游玩。">
+<meta name="theme-color" content="#050515">
+<meta property="og:type" content="website">
+<meta property="og:title" content="星域战机 - STAR DOMAIN STG">
+<meta property="og:description" content="HTML5 Canvas 弹幕飞行射击游戏：无尽波次、87 流派、200+ 技能、免费赛季通行证。">
+<meta property="og:image" content="/icon-512.png">
+<link rel="icon" type="image/svg+xml" href="/icon.svg">
+<link rel="apple-touch-icon" href="/icon-192.png">
 <title>星域战机 - STG</title>
 <script>
 (function () {
@@ -62,15 +70,15 @@
   <canvas id="game-canvas"></canvas>
 
   <!-- Fullscreen Toggle -->
-  <button class="fs-toggle" id="fs-toggle" title="全屏 (F11)" onclick="window.toggleFullscreen()">⛶</button>
+  <button class="fs-toggle" id="fs-toggle" title="全屏 (F11)" aria-label="全屏切换" onclick="window.toggleFullscreen()">⛶</button>
 
   <!-- 底部工具栏 (全端统一入口) -->
   <div class="hud-toolbar" id="hud-toolbar" style="display:none">
-    <button class="toolbar-btn" id="tb-backpack" title="背包 (I)">🎒 <span class="tb-label">背包</span></button>
-    <button class="toolbar-btn" id="tb-status" title="状态 (C)">📊 <span class="tb-label">状态</span></button>
-    <button class="toolbar-btn" id="tb-fusion" title="融合 (F)">🔀 <span class="tb-label">融合</span></button>
-    <button class="toolbar-btn" id="tb-shop" title="商店 (B)">🛒 <span class="tb-label">商店</span></button>
-    <button class="toolbar-btn" id="tb-pause" title="暂停 (ESC)">⏸ <span class="tb-label">暂停</span></button>
+    <button class="toolbar-btn" id="tb-backpack" title="背包 (I)" aria-label="背包">🎒 <span class="tb-label">背包</span></button>
+    <button class="toolbar-btn" id="tb-status" title="状态 (C)" aria-label="战斗状态">📊 <span class="tb-label">状态</span></button>
+    <button class="toolbar-btn" id="tb-fusion" title="融合 (F)" aria-label="武器融合">🔀 <span class="tb-label">融合</span></button>
+    <button class="toolbar-btn" id="tb-shop" title="商店 (B)" aria-label="局内商店">🛒 <span class="tb-label">商店</span></button>
+    <button class="toolbar-btn" id="tb-pause" title="暂停 (ESC)" aria-label="暂停">⏸ <span class="tb-label">暂停</span></button>
   </div>
 
   <!-- HUD (hidden by default) -->
@@ -210,11 +218,15 @@
     <button class="menu-btn" id="btn-settings">⚙️ 设置</button>
     <button class="menu-btn" id="btn-leaderboard">排行榜</button>
     <button class="menu-btn" id="btn-howto">操作说明</button>
+    <div class="menu-footer">
+      <div id="menu-version-info"></div>
+      <div class="menu-hint">💡 P 暂停 · F 全屏 · I 背包 · 1-6 聚焦武器</div>
+    </div>
   </div>
 
   <!-- Challenge Mode Select (G5) -->
   <div class="menu-screen" id="challenge-screen" style="display:none">
-    <h1 style="font-size:28px">⚡ 挑战模式</h1>
+    <h1>⚡ 挑战模式</h1>
     <div class="subtitle">CHALLENGE MODE</div>
     <div id="challenge-list" style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;max-width:440px;padding:20px"></div>
     <button class="menu-btn" id="btn-back-from-challenge" style="margin-top:16px">返回</button>
@@ -222,7 +234,7 @@
 
   <!-- Character Select (角色选择) -->
   <div class="menu-screen" id="character-select-screen" style="display:none">
-    <h1 style="font-size:28px">选择战机</h1>
+    <h1>选择战机</h1>
     <div class="subtitle">SELECT CHARACTER</div>
     <div id="character-select" style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;max-width:440px;padding:20px"></div>
     <button class="menu-btn" id="btn-back-from-char" style="margin-top:16px">返回</button>
@@ -230,7 +242,7 @@
 
   <!-- Faction Select (流派选择) -->
   <div class="menu-screen" id="char-select-screen" style="display:none">
-    <h1 style="font-size:28px">选择流派</h1>
+    <h1>选择流派</h1>
     <div class="subtitle">SELECT FACTION</div>
     <div id="char-select"></div>
     <button class="menu-btn" id="btn-back-menu" style="margin-top:16px">返回</button>
@@ -238,7 +250,7 @@
 
   <!-- Talent Tree (天赋树) -->
   <div class="menu-screen" id="talent-screen" style="display:none">
-    <h1 style="font-size:28px">🌟 天赋树</h1>
+    <h1>🌟 天赋树</h1>
     <div class="subtitle">TALENT TREE</div>
     <div class="talent-points-display">
       剩余天赋点: <span id="talent-points-remaining">5</span>
@@ -255,6 +267,7 @@
   <div id="level-up">
     <h2>⬆️ 升级！选择技能</h2>
     <div class="skill-choices" id="skill-choices"></div>
+    <div id="level-up-timer" class="level-up-timer"></div>
   </div>
 
   <!-- Fusion Notification -->
@@ -284,7 +297,7 @@
 
   <!-- Leaderboard -->
   <div class="menu-screen" id="leaderboard">
-    <h1 style="font-size:28px">排行榜</h1>
+    <h1>排行榜</h1>
     <div class="subtitle">LEADERBOARD</div>
     <div class="lb-list" id="lb-list"></div>
     <button class="menu-btn" id="btn-back-from-lb">返回</button>
@@ -310,7 +323,7 @@
 
   <!-- Codex (图鉴) -->
   <div class="menu-screen" id="codex-screen" style="display:none">
-    <h1 style="font-size:28px">📖 图鉴</h1>
+    <h1>📖 图鉴</h1>
     <div class="codex-tabs">
       <button class="codex-tab active" data-tab="weapons">武器</button>
       <button class="codex-tab" data-tab="skills">技能</button>
@@ -326,7 +339,7 @@
   <div class="menu-screen meta-shop-layout" id="meta-shop-screen" style="display:none">
     <div class="meta-shop-panel">
       <header class="meta-shop-header">
-        <h1 style="font-size:28px;margin:0">🛒 商店</h1>
+        <h1 style="margin:0">🛒 商店</h1>
         <div class="subtitle" style="margin-bottom:0">SHOP</div>
         <div class="meta-shop-balance">⭐ 星币: <span id="meta-shop-coins">0</span></div>
       </header>
@@ -363,7 +376,7 @@
 
   <!-- Settings (设置) -->
   <div class="menu-screen" id="settings-screen" style="display:none">
-    <h1 style="font-size:28px">⚙️ 设置</h1>
+    <h1>⚙️ 设置</h1>
     <div class="settings-content">
       <div class="setting-item">
         <label>🔊 总音量</label>
@@ -427,7 +440,7 @@
   <div class="menu-screen" id="backpack-screen" style="display:none"></div>
 
   <!-- Fusion Screen (独立融合界面) -->
-  <div class="menu-screen" id="fusion-screen" style="display:none;z-index:45"></div>
+  <div class="menu-screen" id="fusion-screen" style="display:none"></div>
 
   <!-- Dynamic overlays (融合确认、重置数据等) -->
   <div id="ui-overlay" style="position:absolute;inset:0;pointer-events:none;z-index:30;"></div>
