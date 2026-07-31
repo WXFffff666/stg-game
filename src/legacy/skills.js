@@ -323,14 +323,6 @@ var FACTION_SYSTEM = {
       effects: [{ stat: 'shadowMeld', op: 'add', value: 0.4 }, { stat: 'darkBolt', op: 'multiply', value: 3.0 }, { stat: 'darkVulnerability', op: 'set', value: 0.3 }],
       visualColor: '#1a1a2e', visualType: 'holy' }
   },
-  crystal: {
-    corePassive: { effects: [{ stat: 'crystalShardCount', op: 'add', value: 1 }, { stat: 'shardDamage', op: 'add', value: 0.15 }] },
-    exclusiveSkills: ['cy_shatter', 'cy_refract', 'cy_prism'],
-    ultimate: { id: 'ut_crystal', name: '💎 水晶风暴', faction: 'crystal', type: 'passive', rarity: 'legendary', ultimate: true,
-      description: '水晶碎裂，万箭齐发',
-      effects: [{ stat: 'crystalShardCount', op: 'multiply', value: 2.0 }, { stat: 'shardDamage', op: 'multiply', value: 1.5 }, { stat: 'crystalExplosion', op: 'set', value: { damage: 60, radius: 200 } }],
-      visualColor: '#00e5ff', visualType: 'ice' }
-  },
   lava: {
     corePassive: { effects: [{ stat: 'magmaPoolDamage', op: 'add', value: 3 }, { stat: 'magmaPoolRadius', op: 'add', value: 20 }] },
     exclusiveSkills: ['lv_erupt', 'lv_magma', 'lv_volcano'],
@@ -539,14 +531,6 @@ var FACTION_SYSTEM = {
       effects: [{ stat: 'phoenixFireDamage', op: 'multiply', value: 2.0 }, { stat: 'phoenixRebirthHp', op: 'add', value: 0.5 }, { stat: 'phoenixAura', op: 'set', value: { damage: 30, radius: 200 } }],
       visualColor: '#b71c1c', visualType: 'fire' }
   },
-  dream: {
-    corePassive: { effects: [{ stat: 'dreamConfuseChance', op: 'add', value: 0.05 }, { stat: 'dreamConfuseDuration', op: 'add', value: 500 }] },
-    exclusiveSkills: ['dm_sleep', 'dm_nightmare', 'dm_illusion'],
-    ultimate: { id: 'ut_dream', name: '💭 梦境之主', faction: 'dream', type: 'passive', rarity: 'legendary', ultimate: true,
-      description: '梦境与现实交织，万物沉睡',
-      effects: [{ stat: 'dreamConfuseChance', op: 'add', value: 0.3 }, { stat: 'dreamConfuseDuration', op: 'multiply', value: 2.0 }, { stat: 'dreamMassSleep', op: 'set', value: { radius: 300, duration: 3000 } }],
-      visualColor: '#7b1fa2', visualType: 'holy' }
-  },
   nightmare: {
     corePassive: { effects: [{ stat: 'nightmareFearChance', op: 'add', value: 0.04 }, { stat: 'nightmareFearDuration', op: 'add', value: 300 }] },
     exclusiveSkills: ['nm_terror', 'nm_haunt', 'nm_abyss'],
@@ -730,6 +714,233 @@ var FACTION_SYSTEM = {
       description: '全场浓雾致盲',
       effects: [{ stat: 'shroudRadius', op: 'set', value: 999 }, { stat: 'blindChance', op: 'set', value: 1.0 }, { stat: 'damageBonus', op: 'add', value: 0.6 }],
       visualColor: '#8877aa', visualType: 'poison' }
+  },
+
+  // ===== Mass-content ext factions (20) =====
+  extFac_blaze: {
+    corePassive: { effects: [{ stat: 'attack', op: 'multiply', value: 0.1 }, { stat: 'burnDamage', op: 'add', value: 3 }] },
+    exclusiveSkills: ['extFac_blaze_s1', 'extFac_blaze_s2', 'extFac_blaze_s3'],
+    ultimate: { id: 'ut_extFac_blaze', name: '🔥 焚天火神', faction: 'extFac_blaze', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '烈焰吞天，焚尽八荒',
+      effects: [{ stat: 'attack', op: 'multiply', value: 0.4 }, { stat: 'burnDamage', op: 'multiply', value: 2.0 }, { stat: 'fireTrail', op: 'set', value: true }],
+      visualColor: '#ff4422', visualType: 'fire' }
+  },
+  extFac_frost: {
+    corePassive: { effects: [{ stat: 'defense', op: 'add', value: 0.08 }, { stat: 'freezeChance', op: 'add', value: 0.03 }] },
+    exclusiveSkills: ['extFac_frost_s1', 'extFac_frost_s2', 'extFac_frost_s3'],
+    ultimate: { id: 'ut_extFac_frost', name: '❄️ 绝对零度', faction: 'extFac_frost', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '极寒领域，万物冻结',
+      effects: [{ stat: 'defense', op: 'multiply', value: 0.5 }, { stat: 'freezeChance', op: 'add', value: 0.25 }, { stat: 'slowAura', op: 'set', value: 0.3 }],
+      visualColor: '#88ccff', visualType: 'ice' }
+  },
+  extFac_storm: {
+    corePassive: { effects: [{ stat: 'critRate', op: 'add', value: 0.06 }, { stat: 'chainLightningChance', op: 'add', value: 0.05 }] },
+    exclusiveSkills: ['extFac_storm_s1', 'extFac_storm_s2', 'extFac_storm_s3'],
+    ultimate: { id: 'ut_extFac_storm', name: '⚡ 雷神降临', faction: 'extFac_storm', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '雷链万钧，天罚永劫',
+      effects: [{ stat: 'chainCount', op: 'multiply', value: 2.0 }, { stat: 'chainDamage', op: 'multiply', value: 1.0 }, { stat: 'critRate', op: 'add', value: 0.15 }],
+      visualColor: '#ffdd44', visualType: 'lightning' }
+  },
+  extFac_void: {
+    corePassive: { effects: [{ stat: 'attackSpeed', op: 'multiply', value: -0.08 }, { stat: 'voidExecuteThreshold', op: 'add', value: 0.03 }] },
+    exclusiveSkills: ['extFac_void_s1', 'extFac_void_s2', 'extFac_void_s3'],
+    ultimate: { id: 'ut_extFac_void', name: '🕳️ 深渊之门', faction: 'extFac_void', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '虚空吞噬，万物归于虚无',
+      effects: [{ stat: 'attackSpeed', op: 'multiply', value: -0.2 }, { stat: 'voidExecuteThreshold', op: 'add', value: 0.15 }, { stat: 'voidDamage', op: 'multiply', value: 2.0 }],
+      visualColor: '#8844cc', visualType: 'holy' }
+  },
+  extFac_holy: {
+    corePassive: { effects: [{ stat: 'maxHp', op: 'add', value: 0.12 }, { stat: 'healOnKill', op: 'add', value: 2 }] },
+    exclusiveSkills: ['extFac_holy_s1', 'extFac_holy_s2', 'extFac_holy_s3'],
+    ultimate: { id: 'ut_extFac_holy', name: '✨ 神圣荣光', faction: 'extFac_holy', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '圣光不息，众生普渡',
+      effects: [{ stat: 'maxHp', op: 'multiply', value: 0.3 }, { stat: 'healOnKill', op: 'add', value: 8 }, { stat: 'bossDamageBonus', op: 'multiply', value: 1.0 }],
+      visualColor: '#ffeeaa', visualType: 'holy' }
+  },
+  extFac_shadow: {
+    corePassive: { effects: [{ stat: 'critMult', op: 'add', value: 0.15 }, { stat: 'dodgeChance', op: 'add', value: 0.02 }] },
+    exclusiveSkills: ['extFac_shadow_s1', 'extFac_shadow_s2', 'extFac_shadow_s3'],
+    ultimate: { id: 'ut_extFac_shadow', name: '🌑 暗影主宰', faction: 'extFac_shadow', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '影噬万物，无影无踪',
+      effects: [{ stat: 'critMult', op: 'add', value: 0.6 }, { stat: 'dodgeChance', op: 'add', value: 0.12 }, { stat: 'stealthDamageBonus', op: 'multiply', value: 1.5 }],
+      visualColor: '#444466', visualType: 'holy' }
+  },
+  extFac_nature: {
+    corePassive: { effects: [{ stat: 'lifesteal', op: 'add', value: 0.05 }, { stat: 'regenRate', op: 'add', value: 0.001 }] },
+    exclusiveSkills: ['extFac_nature_s1', 'extFac_nature_s2', 'extFac_nature_s3'],
+    ultimate: { id: 'ut_extFac_nature', name: '🌿 万物复苏', faction: 'extFac_nature', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '森罗万象，生生不息',
+      effects: [{ stat: 'lifesteal', op: 'multiply', value: 1.5 }, { stat: 'regenRate', op: 'multiply', value: 3.0 }, { stat: 'healOnKill', op: 'add', value: 6 }],
+      visualColor: '#44cc66', visualType: 'poison' }
+  },
+  extFac_steel: {
+    corePassive: { effects: [{ stat: 'defense', op: 'add', value: 0.12 }, { stat: 'reflectDamage', op: 'add', value: 0.05 }] },
+    exclusiveSkills: ['extFac_steel_s1', 'extFac_steel_s2', 'extFac_steel_s3'],
+    ultimate: { id: 'ut_extFac_steel', name: '🛡️ 不灭要塞', faction: 'extFac_steel', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '钢铁之躯，万法不侵',
+      effects: [{ stat: 'defense', op: 'multiply', value: 0.6 }, { stat: 'shieldAmount', op: 'multiply', value: 1.5 }, { stat: 'reflectDamage', op: 'multiply', value: 1.0 }],
+      visualColor: '#888899', visualType: 'ice' }
+  },
+  extFac_chaos: {
+    corePassive: { effects: [{ stat: 'attack', op: 'multiply', value: 0.12 }, { stat: 'randomEffectChance', op: 'add', value: 0.1 }] },
+    exclusiveSkills: ['extFac_chaos_s1', 'extFac_chaos_s2', 'extFac_chaos_s3'],
+    ultimate: { id: 'ut_extFac_chaos', name: '🎭 混沌之核', faction: 'extFac_chaos', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '无序之力，万象皆乱',
+      effects: [{ stat: 'attack', op: 'multiply', value: 0.4 }, { stat: 'critRate', op: 'add', value: 0.15 }, { stat: 'randomEffectChance', op: 'set', value: 0.5 }],
+      visualColor: '#ff66ff', visualType: 'fire' }
+  },
+  extFac_crystal: {
+    corePassive: { effects: [{ stat: 'bulletCount', op: 'add', value: 1 }, { stat: 'shatterDamage', op: 'multiply', value: 0.5 }] },
+    exclusiveSkills: ['extFac_crystal_s1', 'extFac_crystal_s2', 'extFac_crystal_s3'],
+    ultimate: { id: 'ut_extFac_crystal', name: '💎 晶壁重生', faction: 'extFac_crystal', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '晶光折射，碎裂亦生',
+      effects: [{ stat: 'bulletCount', op: 'add', value: 2 }, { stat: 'shatterDamage', op: 'multiply', value: 2.0 }, { stat: 'critRate', op: 'add', value: 0.1 }],
+      visualColor: '#aaeeff', visualType: 'lightning' }
+  },
+  extFac_blood: {
+    corePassive: { effects: [{ stat: 'lifesteal', op: 'add', value: 0.08 }, { stat: 'bloodRageDamage', op: 'add', value: 0.15 }] },
+    exclusiveSkills: ['extFac_blood_s1', 'extFac_blood_s2', 'extFac_blood_s3'],
+    ultimate: { id: 'ut_extFac_blood', name: '🩸 血月诅咒', faction: 'extFac_blood', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '以血为祭，屠戮不朽',
+      effects: [{ stat: 'lifesteal', op: 'add', value: 0.25 }, { stat: 'bloodRageDamage', op: 'multiply', value: 1.5 }, { stat: 'healOnKill', op: 'add', value: 8 }],
+      visualColor: '#cc2244', visualType: 'fire' }
+  },
+  extFac_wind: {
+    corePassive: { effects: [{ stat: 'speed', op: 'multiply', value: 0.1 }, { stat: 'dodgeChance', op: 'add', value: 0.03 }] },
+    exclusiveSkills: ['extFac_wind_s1', 'extFac_wind_s2', 'extFac_wind_s3'],
+    ultimate: { id: 'ut_extFac_wind', name: '🍃 风神领域', faction: 'extFac_wind', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '疾风无形，无往不利',
+      effects: [{ stat: 'speed', op: 'multiply', value: 0.4 }, { stat: 'dodgeChance', op: 'add', value: 0.15 }, { stat: 'dodgeShockwave', op: 'set', value: { damage: 40, radius: 200 } }],
+      visualColor: '#66ffaa', visualType: 'poison' }
+  },
+  extFac_poison: {
+    corePassive: { effects: [{ stat: 'attack', op: 'multiply', value: 0.08 }, { stat: 'poisonDamage', op: 'add', value: 3 }] },
+    exclusiveSkills: ['extFac_poison_s1', 'extFac_poison_s2', 'extFac_poison_s3'],
+    ultimate: { id: 'ut_extFac_poison', name: '☠️ 万毒归宗', faction: 'extFac_poison', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '毒瘴千里，万灵寂灭',
+      effects: [{ stat: 'attack', op: 'multiply', value: 0.2 }, { stat: 'poisonDamage', op: 'multiply', value: 2.0 }, { stat: 'poisonVulnerability', op: 'set', value: 0.4 }],
+      visualColor: '#66cc44', visualType: 'poison' }
+  },
+  extFac_mech: {
+    corePassive: { effects: [{ stat: 'attackSpeed', op: 'multiply', value: -0.1 }, { stat: 'pierceCount', op: 'add', value: 1 }] },
+    exclusiveSkills: ['extFac_mech_s1', 'extFac_mech_s2', 'extFac_mech_s3'],
+    ultimate: { id: 'ut_extFac_mech', name: '🤖 天机核心', faction: 'extFac_mech', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '机巧造极，轨道天罚',
+      effects: [{ stat: 'attackSpeed', op: 'multiply', value: -0.3 }, { stat: 'pierceCount', op: 'add', value: 2 }, { stat: 'bulletCount', op: 'add', value: 2 }],
+      visualColor: '#aabbcc', visualType: 'lightning' }
+  },
+  extFac_star: {
+    corePassive: { effects: [{ stat: 'xpMultiplier', op: 'multiply', value: 0.1 }, { stat: 'chargeRate', op: 'add', value: 1 }] },
+    exclusiveSkills: ['extFac_star_s1', 'extFac_star_s2', 'extFac_star_s3'],
+    ultimate: { id: 'ut_extFac_star', name: '⭐ 超新星', faction: 'extFac_star', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '星辉爆裂，照亮永夜',
+      effects: [{ stat: 'chargeRate', op: 'multiply', value: 3.0 }, { stat: 'starBurstDamage', op: 'multiply', value: 2.0 }, { stat: 'xpMultiplier', op: 'multiply', value: 0.5 }],
+      visualColor: '#ffff88', visualType: 'lightning' }
+  },
+  extFac_time: {
+    corePassive: { effects: [{ stat: 'cooldownReduction', op: 'add', value: 0.05 }, { stat: 'timeSlowAmount', op: 'add', value: 0.05 }] },
+    exclusiveSkills: ['extFac_time_s1', 'extFac_time_s2', 'extFac_time_s3'],
+    ultimate: { id: 'ut_extFac_time', name: '⏳ 时间领主', faction: 'extFac_time', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '掌控时序，逆转乾坤',
+      effects: [{ stat: 'cooldownReduction', op: 'add', value: 0.5 }, { stat: 'timeSlowAmount', op: 'multiply', value: 1.0 }, { stat: 'enemySlow', op: 'set', value: 0.35 }],
+      visualColor: '#ffcc00', visualType: 'holy' }
+  },
+  extFac_gravity: {
+    corePassive: { effects: [{ stat: 'pickupRange', op: 'add', value: 30 }, { stat: 'gravityRadius', op: 'add', value: 20 }] },
+    exclusiveSkills: ['extFac_gravity_s1', 'extFac_gravity_s2', 'extFac_gravity_s3'],
+    ultimate: { id: 'ut_extFac_gravity', name: '🌌 奇点核心', faction: 'extFac_gravity', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '引力坍缩，吞噬星河',
+      effects: [{ stat: 'pickupRange', op: 'multiply', value: 3.0 }, { stat: 'gravityRadius', op: 'multiply', value: 1.5 }, { stat: 'gravityPull', op: 'set', value: 150 }],
+      visualColor: '#6644aa', visualType: 'holy' }
+  },
+  extFac_sonic: {
+    corePassive: { effects: [{ stat: 'attack', op: 'multiply', value: 0.09 }, { stat: 'sonicDamage', op: 'add', value: 0.1 }] },
+    exclusiveSkills: ['extFac_sonic_s1', 'extFac_sonic_s2', 'extFac_sonic_s3'],
+    ultimate: { id: 'ut_extFac_sonic', name: '🔊 湮灭共振', faction: 'extFac_sonic', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '音浪共鸣，万物碎裂',
+      effects: [{ stat: 'attack', op: 'multiply', value: 0.3 }, { stat: 'sonicDamage', op: 'multiply', value: 2.0 }, { stat: 'sonicStun', op: 'set', value: 800 }],
+      visualColor: '#cc88ff', visualType: 'holy' }
+  },
+  extFac_plague: {
+    corePassive: { effects: [{ stat: 'maxHp', op: 'add', value: 0.1 }, { stat: 'poisonDamage', op: 'add', value: 2 }] },
+    exclusiveSkills: ['extFac_plague_s1', 'extFac_plague_s2', 'extFac_plague_s3'],
+    ultimate: { id: 'ut_extFac_plague', name: '🦠 天灾降临', faction: 'extFac_plague', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '疫病横行，凋零殆尽',
+      effects: [{ stat: 'maxHp', op: 'multiply', value: 0.3 }, { stat: 'poisonDamage', op: 'multiply', value: 1.5 }, { stat: 'plagueRadius', op: 'multiply', value: 1.5 }],
+      visualColor: '#88aa44', visualType: 'poison' }
+  },
+  extFac_rune: {
+    corePassive: { effects: [{ stat: 'critRate', op: 'add', value: 0.08 }, { stat: 'runeEffect', op: 'add', value: 0.1 }] },
+    exclusiveSkills: ['extFac_rune_s1', 'extFac_rune_s2', 'extFac_rune_s3'],
+    ultimate: { id: 'ut_extFac_rune', name: '🔮 符文之主', faction: 'extFac_rune', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '符纹铭刻，万法皆明',
+      effects: [{ stat: 'critRate', op: 'add', value: 0.2 }, { stat: 'runeDrop', op: 'multiply', value: 2.0 }, { stat: 'runeDuration', op: 'multiply', value: 2.0 }],
+      visualColor: '#cc66ff', visualType: 'holy' }
+  },
+  // ===== W3-29: New ext factions (8) =====
+  extFac_necro: {
+    corePassive: { effects: [{ stat: 'maxHp', op: 'add', value: 0.1 }, { stat: 'necroCurseDamage', op: 'add', value: 0.1 }] },
+    exclusiveSkills: ['extFac_necro_s1', 'extFac_necro_s2', 'extFac_necro_s3'],
+    ultimate: { id: 'ut_extFac_necro', name: '🧟 亡灵天灾', faction: 'extFac_necro', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '亡者大军，诅咒蔓延',
+      effects: [{ stat: 'necroSkeletonCount', op: 'add', value: 3 }, { stat: 'necroCurseDamage', op: 'multiply', value: 2.0 }, { stat: 'necroPlague', op: 'set', value: true }],
+      visualColor: '#5c8a4a', visualType: 'poison' }
+  },
+  extFac_iceberg: {
+    corePassive: { effects: [{ stat: 'icebergSlamDamage', op: 'add', value: 8 }, { stat: 'defense', op: 'add', value: 0.1 }] },
+    exclusiveSkills: ['extFac_iceberg_s1', 'extFac_iceberg_s2', 'extFac_iceberg_s3'],
+    ultimate: { id: 'ut_extFac_iceberg', name: '🏔️ 冰河时代', faction: 'extFac_iceberg', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '冰山倾覆，万物冰封',
+      effects: [{ stat: 'icebergSlamDamage', op: 'multiply', value: 2.0 }, { stat: 'freezeChance', op: 'add', value: 0.25 }, { stat: 'icebergCrush', op: 'set', value: true }],
+      visualColor: '#a8d8ea', visualType: 'ice' }
+  },
+  extFac_voidwalker: {
+    corePassive: { effects: [{ stat: 'voidwalkerStrikeChance', op: 'add', value: 0.1 }, { stat: 'dodgeChance', op: 'add', value: 0.03 }] },
+    exclusiveSkills: ['extFac_voidwalker_s1', 'extFac_voidwalker_s2', 'extFac_voidwalker_s3'],
+    ultimate: { id: 'ut_extFac_voidwalker', name: '🌀 虚空崩解', faction: 'extFac_voidwalker', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '穿梭虚空，瓦解现实',
+      effects: [{ stat: 'voidwalkerStrikeChance', op: 'set', value: 0.4 }, { stat: 'voidwalkerDamage', op: 'multiply', value: 2.0 }, { stat: 'voidPhaseShift', op: 'set', value: true }],
+      visualColor: '#8a6fe0', visualType: 'holy' }
+  },
+  extFac_alchemist: {
+    corePassive: { effects: [{ stat: 'alchemyGoldBonus', op: 'add', value: 0.15 }, { stat: 'lifesteal', op: 'add', value: 0.04 }] },
+    exclusiveSkills: ['extFac_alchemist_s1', 'extFac_alchemist_s2', 'extFac_alchemist_s3'],
+    ultimate: { id: 'ut_extFac_alchemist', name: '⚗️ 贤者之石', faction: 'extFac_alchemist', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '点石成金，万金为我所用',
+      effects: [{ stat: 'alchemyGoldBonus', op: 'multiply', value: 2.0 }, { stat: 'alchemyPotionChance', op: 'set', value: 0.5 }, { stat: 'goldDamageConvert', op: 'set', value: 0.15 }],
+      visualColor: '#d4a017', visualType: 'holy' }
+  },
+  extFac_berserker: {
+    corePassive: { effects: [{ stat: 'berserkerRageGain', op: 'add', value: 0.05 }, { stat: 'attack', op: 'multiply', value: 0.08 }] },
+    exclusiveSkills: ['extFac_berserker_s1', 'extFac_berserker_s2', 'extFac_berserker_s3'],
+    ultimate: { id: 'ut_extFac_berserker', name: '😡 不灭狂怒', faction: 'extFac_berserker', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '怒火焚身，不死不休',
+      effects: [{ stat: 'berserkerRageGain', op: 'add', value: 0.3 }, { stat: 'attackSpeed', op: 'multiply', value: -0.3 }, { stat: 'berserkerUnstoppable', op: 'set', value: true }],
+      visualColor: '#e04830', visualType: 'fire' }
+  },
+  extFac_hexblade: {
+    corePassive: { effects: [{ stat: 'hexbladeHexChance', op: 'add', value: 0.1 }, { stat: 'critMult', op: 'add', value: 0.2 }] },
+    exclusiveSkills: ['extFac_hexblade_s1', 'extFac_hexblade_s2', 'extFac_hexblade_s3'],
+    ultimate: { id: 'ut_extFac_hexblade', name: '🧿 万咒归一', faction: 'extFac_hexblade', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '咒印齐鸣，万物皆咒',
+      effects: [{ stat: 'hexbladeHexChance', op: 'set', value: 0.5 }, { stat: 'hexbladeBurstDamage', op: 'set', value: 80 }, { stat: 'hexbladeChain', op: 'set', value: true }],
+      visualColor: '#a44cd6', visualType: 'poison' }
+  },
+  extFac_titan: {
+    corePassive: { effects: [{ stat: 'titanSlamDamage', op: 'add', value: 8 }, { stat: 'defense', op: 'add', value: 0.12 }] },
+    exclusiveSkills: ['extFac_titan_s1', 'extFac_titan_s2', 'extFac_titan_s3'],
+    ultimate: { id: 'ut_extFac_titan', name: '🗿 泰坦陨落', faction: 'extFac_titan', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '巨人之力，撼动天地',
+      effects: [{ stat: 'titanSlamDamage', op: 'multiply', value: 2.0 }, { stat: 'titanStunChance', op: 'set', value: 0.5 }, { stat: 'maxHp', op: 'multiply', value: 0.5 }],
+      visualColor: '#9a8f7c', visualType: 'fire' }
+  },
+  extFac_hive: {
+    corePassive: { effects: [{ stat: 'hiveStingers', op: 'add', value: 2 }, { stat: 'hiveStingDamage', op: 'add', value: 3 }] },
+    exclusiveSkills: ['extFac_hive_s1', 'extFac_hive_s2', 'extFac_hive_s3'],
+    ultimate: { id: 'ut_extFac_hive', name: '🐝 蜂群风暴', faction: 'extFac_hive', type: 'passive', rarity: 'legendary', ultimate: true,
+      description: '蜂群蔽日，吞噬一切',
+      effects: [{ stat: 'hiveStingers', op: 'add', value: 4 }, { stat: 'hiveStingDamage', op: 'multiply', value: 2.0 }, { stat: 'hiveSwarm', op: 'set', value: true }],
+      visualColor: '#e8b030', visualType: 'poison' }
   }
 };
 
@@ -797,6 +1008,8 @@ class SkillManager {
     this._pendingFusions = [];       // Array of available fusion recipes
     this.onFusionAvailable = null;   // Callback: (fusions) => {} — called when new fusion becomes available
     this.fusionCoreCount = 0;        // Number of fusion cores in inventory
+    this.catalystFireCount = 0;      // 元素融合剂 (catalystFire) 数量
+    this.catalystVoidCount = 0;      // 传奇融合剂 (catalystVoid) 数量
 
     // Faction system state
     this._factionPassiveApplied = false;
@@ -1822,7 +2035,7 @@ class SkillManager {
       var reqLvl = recipe.tier === 2 ? tier2Level : requiredLevel;
       var lvlA = this.weaponLevels.get(recipe.ingredientA) || 0;
       var lvlB = this.weaponLevels.get(recipe.ingredientB) || 0;
-      if (lvlA >= reqLvl && lvlB >= reqLvl && hasFusionCore) {
+      if (lvlA >= reqLvl && lvlB >= reqLvl && hasFusionCore && this._hasCatalystFor(recipe)) {
         available.push({ type: 'weapon', recipe: recipe });
       }
     }
@@ -1834,12 +2047,47 @@ class SkillManager {
       var hasA = this.learnedSkills.has(sRecipe.ingredientA);
       var hasB = this.learnedSkills.has(sRecipe.ingredientB);
       // For skills, both must be learned and a fusion core is required
-      if (hasA && hasB && hasFusionCore) {
+      if (hasA && hasB && hasFusionCore && this._hasCatalystFor(sRecipe)) {
         available.push({ type: 'skill', recipe: sRecipe });
       }
     }
 
     return available;
+  }
+
+  /**
+   * Check whether the player owns the catalyst required by a recipe.
+   * Recipes without a `catalyst` field have no extra material requirement.
+   * @param {object} recipe - Fusion recipe from FUSION_RECIPES
+   * @returns {boolean} true when the recipe needs no catalyst or the catalyst is held
+   */
+  _hasCatalystFor(recipe) {
+    if (!recipe || !recipe.catalyst) return true;
+    return this._catalystCount(recipe.catalyst) > 0;
+  }
+
+  /**
+   * Get the held count for a catalyst type.
+   * @param {string} type - 'catalystFire' or 'catalystVoid'
+   * @returns {number} held count (0 for unknown types)
+   */
+  _catalystCount(type) {
+    if (type === 'catalystFire') return this.catalystFireCount || 0;
+    if (type === 'catalystVoid') return this.catalystVoidCount || 0;
+    return 0;
+  }
+
+  /**
+   * Consume the catalyst required by a recipe (if any).
+   * @param {object} recipe - Fusion recipe from FUSION_RECIPES
+   */
+  _consumeCatalyst(recipe) {
+    if (!recipe || !recipe.catalyst) return;
+    if (recipe.catalyst === 'catalystFire' && this.catalystFireCount > 0) {
+      this.catalystFireCount--;
+    } else if (recipe.catalyst === 'catalystVoid' && this.catalystVoidCount > 0) {
+      this.catalystVoidCount--;
+    }
   }
 
   /**
@@ -1852,11 +2100,17 @@ class SkillManager {
     // Check fusion core
     if (this.fusionCoreCount <= 0) return false;
 
+    // Check extra catalyst material (if the recipe requires one)
+    if (!this._hasCatalystFor(recipe)) return false;
+
     // Mark as fused
     this.fusedWeapons.add(recipe.id);
 
     // Consume one fusion core
     this.fusionCoreCount--;
+
+    // Consume the recipe's catalyst (if any)
+    this._consumeCatalyst(recipe);
 
     // Remove ingredient weapons from weaponLevels (they're consumed)
     this.weaponLevels.delete(recipe.ingredientA);
@@ -1916,13 +2170,12 @@ class SkillManager {
     // Check fusion core
     if (this.fusionCoreCount <= 0) return false;
 
-    // Mark as fused
-    this.fusedSkills.add(recipe.id);
+    // Check extra catalyst material (if the recipe requires one)
+    if (!this._hasCatalystFor(recipe)) return false;
 
-    // Consume one fusion core
-    this.fusionCoreCount--;
-
-    // Check that the result skill exists in SKILLS config
+    // Check that the result skill exists in SKILLS config.
+    // Must run BEFORE consuming the core / marking the recipe fused,
+    // otherwise a missing config would waste the core and block retries.
     var fusedSkill = this._findSkill(recipe.result);
     if (!fusedSkill) {
       if (window.ui) {
@@ -1930,6 +2183,15 @@ class SkillManager {
       }
       return false;
     }
+
+    // Mark as fused
+    this.fusedSkills.add(recipe.id);
+
+    // Consume one fusion core
+    this.fusionCoreCount--;
+
+    // Consume the recipe's catalyst (if any)
+    this._consumeCatalyst(recipe);
 
     // Remove ingredient skills from learnedSkills (they're consumed)
     this.learnedSkills.delete(recipe.ingredientA);
@@ -1991,6 +2253,37 @@ class SkillManager {
    */
   hasFusionCore() {
     return this.fusionCoreCount > 0;
+  }
+
+  /**
+   * Add fusion catalysts to inventory.
+   * Catalysts are extra materials required by advanced fusion recipes.
+   * @param {string} type - 'catalystFire' or 'catalystVoid'
+   * @param {number} count - number of catalysts to add (default 1)
+   */
+  addCatalyst(type, count) {
+    if (type === 'catalystFire') this.catalystFireCount += (count || 1);
+    else if (type === 'catalystVoid') this.catalystVoidCount += (count || 1);
+    else return;
+    // Notify player
+    var names = { catalystFire: '🧪 元素融合剂', catalystVoid: '💠 传奇融合剂' };
+    if (window.ui) {
+      window.ui.showToast((names[type] || '融合剂') + ' +' + (count || 1) + ' (拥有: ' + this._catalystCount(type) + ')', 2000, '#ff88cc');
+    }
+    // Check if any new fusions are now available
+    var availableFusions = this.checkFusions();
+    if (availableFusions.length > 0 && this.onFusionAvailable) {
+      this.onFusionAvailable(availableFusions);
+    }
+  }
+
+  /**
+   * Check if player has at least one catalyst of the given type.
+   * @param {string} type - 'catalystFire' or 'catalystVoid'
+   * @returns {boolean}
+   */
+  hasCatalyst(type) {
+    return this._catalystCount(type) > 0;
   }
 
   /**
@@ -2339,7 +2632,8 @@ class SkillManager {
           this.player.applyStatModifiers([{
             stat: fx.stat,
             op: fx.op || 'add',
-            value: fx.value
+            value: fx.value,
+            condition: fx.condition || null
           }]);
         }
       }
@@ -2570,6 +2864,383 @@ class SkillManager {
           break;
         case 'starBurst':
           this._doStarBurst(x, y, fx.damage, fx.radius, fx.chargeReset);
+          break;
+        // --- Mass content extension actives (nova/heal) ---
+        case 'nova':
+          this._doNova(x, y, fx.damage, fx.radius);
+          break;
+        case 'heal':
+          this._doHeal(fx.amount);
+          break;
+        // --- Holy / Order / Truth ---
+        case 'holyNova':
+          this._doHolyNova(x, y, fx.damage, fx.radius, fx.healAmount);
+          break;
+        case 'smite':
+          this._doSmite(fx.damage, fx.bossMultiplier);
+          break;
+        case 'judgment':
+          this._doJudgment(x, y, fx.damage, fx.radius, fx.bossDamage, fx.stunDuration);
+          break;
+        case 'trueJudgment':
+          this._doTrueJudgment(x, y, fx.damage, fx.radius, fx.trueDamage);
+          break;
+        case 'truePierce':
+          this._doTruePierce(fx.damage);
+          break;
+        case 'orderSanction':
+          this._doOrderSanction(x, y, fx.damage, fx.radius, fx.enemySlow, fx.duration);
+          break;
+        case 'orderStrike':
+          this._doOrderStrike(x, y, fx.damage, fx.radius, fx.slowAmount);
+          break;
+        case 'consecration':
+          this._doConsecration(x, y, fx.damage, fx.duration, fx.radius, fx.healPerSec);
+          break;
+        case 'trueshot':
+          this._doTrueshot(fx.damage, fx.singleTarget, fx.guaranteedCrit);
+          break;
+        case 'assassinate':
+          this._doAssassinate(fx.damage, fx.teleportRange, fx.executeThreshold);
+          break;
+        case 'iaijutsu':
+          this._doIaijutsu(x, y, fx.damage, fx.radius, fx.lineWidth);
+          break;
+        // --- Shadow / Nightmare / Fear ---
+        case 'voidStrike':
+          this._doVoidStrike(x, y, fx.damage, fx.radius, fx.shadowBonus);
+          break;
+        case 'shadowStrike':
+          this._doShadowStrike(fx.damage, fx.teleportRange, fx.backstabMultiplier);
+          break;
+        case 'shadowStep':
+          this._doShadowStep(x, y, fx.damage, fx.radius, fx.teleportRange);
+          break;
+        case 'nightfall':
+          this._doNightfall(fx.duration, fx.enemySlow, fx.playerAttackBoost, fx.radius);
+          break;
+        case 'nightmare':
+          this._doNightmare(x, y, fx.damage, fx.confuseDuration, fx.fearChance);
+          break;
+        case 'abyssGaze':
+          this._doAbyssGaze(x, y, fx.damage, fx.duration, fx.radius, fx.fearDuration);
+          break;
+        case 'haunt':
+          this._doHaunt(x, y, fx.damage, fx.duration, fx.radius, fx.fearChance);
+          break;
+        // --- Gravity / Void / Black hole ---
+        case 'blackHole':
+          this._doBlackHole(x, y, fx.damage, fx.duration, fx.radius, fx.pullForce, fx.finalExplosion);
+          break;
+        case 'singularity':
+          this._doSingularity(x, y, fx.damage, fx.duration, fx.radius, fx.pullForce);
+          break;
+        case 'abyssGate':
+          this._doAbyssGate(x, y, fx.damage, fx.duration, fx.radius, fx.executeThreshold, fx.pullForce);
+          break;
+        case 'voidRift':
+          this._doVoidRift(x, y, fx.damage, fx.duration, fx.radius, fx.executeChance);
+          break;
+        case 'gravityCrush':
+          this._doGravityCrush(x, y, fx.damage, fx.radius, fx.threshold);
+          break;
+        case 'orbitCapture':
+          this._doOrbitCapture(fx.damage, fx.orbitRadius, fx.orbitSpeed, fx.maxOrbits);
+          break;
+        // --- Time ---
+        case 'timeFreeze':
+          this._doTimeFreeze(fx.duration, fx.radius);
+          break;
+        case 'chronosphere':
+          this._doChronosphere(fx.timeSlow, fx.duration, fx.speedBoost, fx.cooldownReset);
+          break;
+        case 'paradox':
+          this._doParadox(fx.doubleCastChance);
+          break;
+        // --- Wind / Storm / Tornado ---
+        case 'tornado':
+          this._doTornado(x, y, fx.damage, fx.duration, fx.radius, fx.travelSpeed, fx.pullForce);
+          break;
+        case 'tempest':
+          this._doTempest(x, y, fx.damage, fx.duration, fx.radius, fx.pushForce, fx.vacuum);
+          break;
+        case 'cyclone':
+          this._doCyclone(x, y, fx.damage, fx.duration, fx.radius, fx.pushForce, fx.bulletReflect);
+          break;
+        case 'gust':
+          this._doGust(x, y, fx.damage, fx.pushForce, fx.radius);
+          break;
+        case 'eagleStorm':
+          this._doEagleStorm(x, y, fx.damage, fx.duration, fx.radius, fx.pushForce);
+          break;
+        case 'sirocco':
+          this._doSirocco(x, y, fx.damage, fx.duration, fx.radius, fx.pushForce);
+          break;
+        case 'dustDevil':
+          this._doDustDevil(x, y, fx.damage, fx.duration, fx.radius, fx.slowAmount);
+          break;
+        case 'sandstorm':
+          this._doSandstorm(x, y, fx.damage, fx.duration, fx.radius, fx.blindChance);
+          break;
+        case 'steamCloud':
+          this._doSteamCloud(x, y, fx.damage, fx.duration, fx.radius, fx.slowAmount);
+          break;
+        // --- Ocean / Water ---
+        case 'tsunami':
+          this._doTsunami(x, y, fx.damage, fx.radius, fx.pushForce, fx.slowAmount);
+          break;
+        case 'deluge':
+          this._doDeluge(x, y, fx.damage, fx.radius, fx.pushForce, fx.slowAmount);
+          break;
+        case 'whirlpool':
+          this._doWhirlpool(x, y, fx.damage, fx.duration, fx.radius, fx.pullForce);
+          break;
+        case 'geyser':
+          this._doGeyser(x, y, fx.damage, fx.radius, fx.pushForce);
+          break;
+        // --- Nature / Forest / Vine ---
+        case 'bloom':
+          this._doBloom(fx.healAmount, fx.duration, fx.radius, fx.regenBoost);
+          break;
+        case 'thornStrike':
+          this._doThornStrike(x, y, fx.damage, fx.radius);
+          break;
+        case 'bramble':
+          this._doBramble(x, y, fx.damage, fx.radius, fx.thornReturn);
+          break;
+        case 'vineRoot':
+          this._doVineRoot(x, y, fx.duration, fx.radius, fx.slowAmount);
+          break;
+        case 'entangle':
+          this._doEntangle(x, y, fx.duration, fx.radius, fx.slowAmount, fx.damagePerSec);
+          break;
+        case 'webTrap':
+          this._doWebTrap(x, y, fx.radius, fx.duration, fx.slowAmount);
+          break;
+        case 'cocoon':
+          this._doCocoon(fx.duration, fx.slowAmount);
+          break;
+        case 'venomBite':
+          this._doVenomBite(fx.damage, fx.poisonDamage, fx.poisonDuration);
+          break;
+        case 'poisonBlade':
+          this._doPoisonBlade(fx.damage, fx.poisonDamage, fx.poisonDuration);
+          break;
+        case 'permfrost':
+          this._doPermfrost(fx.freezeDuration, fx.frostDamage);
+          break;
+        case 'glacierBreak':
+          this._doGlacierBreak(x, y, fx.damage, fx.radius, fx.freezeDuration);
+          break;
+        // --- Explosive / Volcano / Lava ---
+        case 'bigBang':
+          this._doBigBang(x, y, fx.damage, fx.radius, fx.chainExplosionBonus);
+          break;
+        case 'volcano':
+          this._doVolcano(x, y, fx.damage, fx.radius, fx.duration, fx.tickRate);
+          break;
+        case 'magmaSplash':
+          this._doMagmaSplash(x, y, fx.damage, fx.radius, fx.burnDuration);
+          break;
+        case 'landslide':
+          this._doLandslide(x, y, fx.damage, fx.radius, fx.stunDuration, fx.knockback);
+          break;
+        case 'megatonSlam':
+          this._doMegatonSlam(x, y, fx.damage, fx.radius, fx.stunDuration);
+          break;
+        case 'maul':
+          this._doMaul(x, y, fx.damage, fx.radius, fx.stunDuration);
+          break;
+        case 'impale':
+          this._doImpale(fx.damage, fx.stunDuration);
+          break;
+        case 'cleaveExplosion':
+          this._doCleaveExplosion(x, y, fx.damage, fx.radius);
+          break;
+        // --- Light / Crystal / Beam ---
+        case 'flash':
+          this._doFlash(x, y, fx.damage, fx.radius, fx.blindDuration);
+          break;
+        case 'solarBeam':
+          this._doSolarBeam(x, y, fx.damage, fx.duration, fx.beamWidth, fx.tickRate);
+          break;
+        case 'prismBeam':
+          this._doPrismBeam(x, y, fx.damage, fx.duration, fx.splitCount);
+          break;
+        case 'railgun':
+          this._doRailgun(fx.damage, fx.pierceCount, fx.range);
+          break;
+        case 'shardSpray':
+          this._doShardSpray(x, y, fx.damage, fx.count, fx.spreadAngle);
+          break;
+        case 'splinter':
+          this._doSplinter(x, y, fx.damage, fx.count, fx.spreadAngle);
+          break;
+        case 'mirrorBlade':
+          this._doMirrorBlade(x, y, fx.damage, fx.duration, fx.radius, fx.tickRate);
+          break;
+        // --- Archery / Arrow ---
+        case 'arrowRain':
+          this._doArrowRain(x, y, fx.damage, fx.count, fx.radius);
+          break;
+        case 'arrowVolley':
+          this._doArrowVolley(x, y, fx.damage, fx.count, fx.spreadAngle);
+          break;
+        case 'bowBarrage':
+          this._doBowBarrage(fx.damage, fx.count, fx.duration, fx.spreadAngle);
+          break;
+        case 'starShower':
+          this._doStarShower(x, y, fx.damage, fx.count, fx.duration, fx.radius);
+          break;
+        case 'foxFire':
+          this._doFoxFire(fx.damage, fx.count, fx.homing);
+          break;
+        case 'willOWisp':
+          this._doWillOWisp(fx.damage, fx.count, fx.duration, fx.homing);
+          break;
+        case 'wolfHunt':
+          this._doWolfHunt(fx.damage, fx.count, fx.duration, fx.targetLowHp);
+          break;
+        // --- Sonic ---
+        case 'sonicBoom':
+          this._doSonicBoom(x, y, fx.damage, fx.duration, fx.radius, fx.pushForce, fx.stunDuration);
+          break;
+        case 'sonicEcho':
+          this._doSonicEcho(x, y, fx.damage, fx.radius, fx.echoCount);
+          break;
+        case 'sonicResonance':
+          this._doSonicResonance(x, y, fx.damage, fx.duration, fx.radius, fx.stunDuration);
+          break;
+        // --- Thunder ---
+        case 'thorWrath':
+          this._doThorWrath(x, y, fx.damage, fx.duration, fx.chainCount, fx.radius, fx.interval);
+          break;
+        case 'thunderStorm':
+          this._doThunderStorm(x, y, fx.damage, fx.count, fx.duration, fx.radius);
+          break;
+        // --- Summon / Minions ---
+        case 'summonSkeleton':
+          this._doSummonSkeleton(fx.count, fx.duration, fx.damage);
+          break;
+        case 'summonSerpent':
+          this._doSummonSerpent(fx.damage, fx.duration, fx.radius, fx.poisonAura);
+          break;
+        case 'deployRobot':
+          this._doDeployRobot(fx.count, fx.duration, fx.damage);
+          break;
+        case 'mindControl':
+          this._doMindControl(fx.duration, fx.radius, fx.convertDamage);
+          break;
+        case 'puppetMaster':
+          this._doPuppetMaster(fx.duration, fx.convertChance, fx.radius);
+          break;
+        // --- Decoy / Mirror / Illusion ---
+        case 'createDecoy':
+          this._doCreateDecoy(fx.count, fx.duration);
+          break;
+        case 'hallOfMirrors':
+          this._doHallOfMirrors(fx.decoyCount, fx.duration, fx.decoyDamage);
+          break;
+        case 'kaleidoscope':
+          this._doKaleidoscope(fx.decoyCount, fx.duration, fx.reflectDamage, fx.decoyDamage);
+          break;
+        case 'illusionField':
+          this._doIllusionField(fx.duration, fx.radius, fx.confuseEnemies, fx.decoyCount);
+          break;
+        // --- Ax / Spear / Whip ---
+        case 'axWhirlwind':
+          this._doAxWhirlwind(x, y, fx.damage, fx.duration, fx.radius);
+          break;
+        case 'spearWhirlwind':
+          this._doSpearWhirlwind(x, y, fx.damage, fx.duration, fx.radius);
+          break;
+        case 'whipCascade':
+          this._doWhipCascade(x, y, fx.damage, fx.hits, fx.radius);
+          break;
+        case 'whipSnare':
+          this._doWhipSnare(fx.duration, fx.slowAmount);
+          break;
+        // --- Dragon / Phoenix ---
+        case 'dragonAscend':
+          this._doDragonAscend(x, y, fx.damage, fx.duration, fx.radius, fx.burnDamage);
+          break;
+        case 'rebirth':
+          this._doRebirth(fx.healPercent, fx.radius, fx.damage);
+          break;
+        case 'stalk':
+          this._doStalk(fx.duration, fx.stealth, fx.nextAttackBonus);
+          break;
+        // --- Magnet / Field ---
+        case 'emp':
+          this._doEmp(fx.radius, fx.destroyBullets, fx.damage);
+          break;
+        case 'attract':
+          this._doAttract(fx.pullRadius, fx.pullForce);
+          break;
+        case 'magneticField':
+          this._doMagneticField(fx.duration, fx.radius, fx.bulletDeflect, fx.itemPull);
+          break;
+        case 'repulsionField':
+          this._doRepulsionField(x, y, fx.damage, fx.radius, fx.pushForce, fx.bulletReflect);
+          break;
+        case 'goldMagnet':
+          this._doGoldMagnet(fx.radius, fx.duration, fx.goldPerSecond);
+          break;
+        case 'midas':
+          this._doMidas(fx.goldMultiplier, fx.duration);
+          break;
+        case 'nanoField':
+          this._doNanoField(fx.healPerSec, fx.duration, fx.radius, fx.cooldownBoost);
+          break;
+        case 'tranquility':
+          this._doTranquility(fx.healPerSec, fx.duration, fx.radius, fx.enemySlow);
+          break;
+        case 'territory':
+          this._doTerritory(x, y, fx.damage, fx.duration, fx.radius, fx.allyBuff);
+          break;
+        case 'destinyManifest':
+          this._doDestinyManifest(fx.duration, fx.allStatsBonus, fx.radius);
+          break;
+        case 'arcaneStorm':
+          this._doArcaneStorm(x, y, fx.damage, fx.duration, fx.radius, fx.tickRate);
+          break;
+        // --- Karma / Fate ---
+        case 'karmaBalance':
+          this._doKarmaBalance(fx.damage, fx.healAmount);
+          break;
+        case 'karmaCycle':
+          this._doKarmaCycle(x, y, fx.damage, fx.radius, fx.stackConsume, fx.bonusPerStack);
+          break;
+        case 'fateMark':
+          this._doFateMark(fx.duration, fx.bonusDamage);
+          break;
+        case 'fateRedemption':
+          this._doFateRedemption(fx.healPercent, fx.markedEnemyDamage);
+          break;
+        // --- Blood / Chaos ---
+        case 'bloodRitual':
+          this._doBloodRitual(fx.hpCost, fx.damageBoost, fx.duration, fx.radius);
+          break;
+        case 'bloodNova':
+          this._doBloodNova(x, y, fx.hpCostRatio, fx.damagePerHp, fx.radius);
+          break;
+        case 'wildMagic':
+          this._doWildMagic(x, y, fx.damage, fx.radius, fx.chaosMultiplierBoost);
+          break;
+        case 'chaosOrb':
+          this._doChaosOrb(x, y, fx.damage, fx.radius, fx.randomEffect);
+          break;
+        case 'betray':
+          this._doBetray(fx.damage, fx.confuseEnemy, fx.duration);
+          break;
+        case 'psychicBurst':
+          this._doPsychicBurst(x, y, fx.damage, fx.radius, fx.markAll);
+          break;
+        case 'predictShot':
+          this._doPredictShot(fx.bonusDamage, fx.predictRange);
+          break;
+        case 'runeExplosion':
+          this._doRuneExplosion(x, y, fx.damage, fx.radius, fx.runeEffectBoost);
           break;
       }
     }
@@ -3312,6 +3983,8 @@ class SkillManager {
     if (!player || player.hp <= 0) return;
     var healAmount = Math.floor(player.maxHp * healPercent);
     player.hp = Math.min(player.hp + healAmount, player.maxHp);
+    // HP changed — re-evaluate conditional (e.g. lowHp) stat modifiers
+    player._recalculateStats();
     // Brief invincibility to prevent immediate re-death
     player.invincibleTimer = Math.max(player.invincibleTimer || 0, 1500);
     if (window.ui) {
@@ -5785,6 +6458,3910 @@ class SkillManager {
   }
 
   // ====================================================================
+  //  MASS EXTENSION EFFECTS (nova / heal)
+  // ====================================================================
+
+  /**
+   * Nova: expanding ring of pure energy damaging enemies.
+   */
+  _doNova(x, y, damage, radius) {
+    damage = damage || 45;
+    radius = radius || 180;
+    var game = window.game;
+    game.addEntity({
+      x: x, y: y,
+      radius: 10,
+      maxRadius: radius,
+      damage: damage,
+      active: true,
+      category: 'particle',
+      drawLayer: 3,
+      _hitEnemies: {},
+
+      update: function(dt) {
+        this.radius += 550 * dt;
+        if (this.radius >= this.maxRadius) {
+          window.game.removeEntity(this);
+          return;
+        }
+        var enemies = window.game.enemies;
+        for (var i = enemies.length - 1; i >= 0; i--) {
+          var e = enemies[i];
+          if (!e.active || this._hitEnemies[e._id]) continue;
+          var dx = e.x - this.x;
+          var dy = e.y - this.y;
+          if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+            this._hitEnemies[e._id] = true;
+            e.takeDamage(this.damage);
+          }
+        }
+      },
+
+      draw: function(ctx) {
+        var alpha = 1 - (this.radius / this.maxRadius);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255, 220, 80, ' + (alpha * 0.8) + ')';
+        ctx.lineWidth = 5 * alpha;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.strokeStyle = 'rgba(255, 255, 255, ' + (alpha * 0.5) + ')';
+        ctx.lineWidth = 2 * alpha;
+        ctx.stroke();
+        ctx.restore();
+      }
+    });
+    if (window.ParticleSystem) {
+      window.ParticleSystem.nova(x, y, '#ffdd44');
+    }
+    game.addShake(4);
+  }
+
+  /**
+   * Heal: instantly restore a flat amount of HP.
+   */
+  _doHeal(amount) {
+    amount = amount || 35;
+    var player = this.player;
+    if (!player) return;
+    player.heal(amount);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.healEffect(player.x, player.y);
+      window.ParticleSystem.damageNumber(player.x, player.y - 30, '+' + amount, '#44ff44');
+    }
+    if (window.ui) {
+      window.ui.showToast('💚 +' + amount + ' HP', 1200, '#44ff44');
+    }
+  }
+
+  // ====================================================================
+  //  HOLY / ORDER / TRUTH EFFECTS
+  // ====================================================================
+
+  /**
+   * Holy Nova: damaging nova that also heals the player.
+   */
+  _doHolyNova(x, y, damage, radius, healAmount) {
+    damage = damage || 60;
+    radius = radius || 250;
+    healAmount = healAmount || 30;
+    this._doNova(x, y, damage, radius);
+    if (healAmount > 0 && this.player) this.player.heal(healAmount);
+    // Blind enemies inside the burst
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e._blindTimer = Math.max(e._blindTimer || 0, 1200);
+        e._blindAmount = Math.max(e._blindAmount || 0, 0.5);
+      }
+    }
+  }
+
+  /**
+   * Smite: holy bolt that strikes the nearest enemy; bonus vs bosses.
+   */
+  _doSmite(damage, bossMultiplier) {
+    damage = damage || 50;
+    bossMultiplier = bossMultiplier || 2.5;
+    var player = this.player;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    var finalDmg = nearest.isBoss ? Math.floor(damage * bossMultiplier) : damage;
+    nearest.takeDamage(finalDmg);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.lightning(player.x, player.y, nearest.x, nearest.y, '#ffffcc');
+      window.ParticleSystem.damageNumber(nearest.x, nearest.y - 20, finalDmg, '#ffffcc');
+    }
+    window.game.addShake(3);
+  }
+
+  /**
+   * Judgment: massive holy nova; bosses take bonus damage and enemies are stunned.
+   */
+  _doJudgment(x, y, damage, radius, bossDamage, stunDuration) {
+    damage = damage || 300;
+    radius = radius || 300;
+    bossDamage = bossDamage || 600;
+    stunDuration = stunDuration || 2000;
+    this._doNova(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        if (e.isBoss) e.takeDamage(bossDamage - damage);
+        if (stunDuration) {
+          e._paralyzeTimer = Math.max(e._paralyzeTimer || 0, stunDuration);
+        }
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.screenFlash('#ffffcc', 250);
+  }
+
+  /**
+   * True Judgment: holy nova that ignores enemy armor (marks vulnerable).
+   */
+  _doTrueJudgment(x, y, damage, radius, trueDamage) {
+    damage = damage || 120;
+    radius = radius || 200;
+    this._doNova(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e._vulnerableTimer = Math.max(e._vulnerableTimer || 0, 1000);
+        e._vulnerableMult = Math.max(e._vulnerableMult || 0, 1.5);
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.nova(x, y, '#ffffee');
+  }
+
+  /**
+   * True Pierce: single-target true damage bolt.
+   */
+  _doTruePierce(damage) {
+    damage = damage || 25;
+    var player = this.player;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    nearest.takeDamage(damage);
+    // Ignore defense: mark vulnerable for a short window
+    nearest._vulnerableTimer = Math.max(nearest._vulnerableTimer || 0, 800);
+    nearest._vulnerableMult = Math.max(nearest._vulnerableMult || 0, 2.0);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(nearest.x, nearest.y, {
+        count: 8, speed: 120, life: 400,
+        colors: ['#ffffff', '#ffffcc', '#fff8e0'], size: 2.5, gravity: -20
+      });
+    }
+  }
+
+  /**
+   * Order Sanction: shockwave that damages and slows enemies.
+   */
+  _doOrderSanction(x, y, damage, radius, enemySlow, duration) {
+    damage = damage || 80;
+    radius = radius || 180;
+    enemySlow = enemySlow || 0.5;
+    duration = duration || 3000;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e.slowTimer = Math.max(e.slowTimer || 0, duration);
+        e.slowAmount = Math.max(e.slowAmount || 0, enemySlow);
+      }
+    }
+  }
+
+  /**
+   * Order Strike: small shockwave with slow, from onKill.
+   */
+  _doOrderStrike(x, y, damage, radius, slowAmount) {
+    damage = damage || 30;
+    radius = radius || 100;
+    slowAmount = slowAmount || 0.3;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e.slowTimer = Math.max(e.slowTimer || 0, 1200);
+        e.slowAmount = Math.max(e.slowAmount || 0, slowAmount);
+      }
+    }
+  }
+
+  /**
+   * Consecration: holy ground that damages enemies and heals the player.
+   */
+  _doConsecration(x, y, damage, duration, radius, healPerSec) {
+    damage = damage || 12;
+    duration = duration || 6000;
+    radius = radius || 200;
+    healPerSec = healPerSec || 3;
+    var game = window.game;
+    var player = this.player;
+    var tickInterval = 500;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.takeDamage(damage);
+            }
+          }
+          var pdx = player.x - this.x, pdy = player.y - this.y;
+          if (Math.sqrt(pdx * pdx + pdy * pdy) < this.radius) {
+            player.heal(Math.max(1, Math.floor(healPerSec * tickInterval / 1000)));
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.35 * (1 - this._elapsed / duration);
+        ctx.save();
+        var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+        grad.addColorStop(0, 'rgba(255,240,180,' + (a * 0.5) + ')');
+        grad.addColorStop(0.5, 'rgba(255,220,120,' + (a * 0.3) + ')');
+        grad.addColorStop(1, 'rgba(240,200,80,' + (a * 0.1) + ')');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,240,180,' + (a * 0.7) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * 0.5, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Trueshot: single high-crit shot piercing through enemies.
+   */
+  _doTrueshot(damage, singleTarget, guaranteedCrit) {
+    damage = damage || 200;
+    var player = this.player;
+    var angle = this._getForwardAngle(0);
+    if (window.Bullet) {
+      var b = new window.Bullet({
+        x: player.x, y: player.y,
+        vx: Math.cos(angle) * 900, vy: Math.sin(angle) * 900,
+        damage: damage, speed: 900, size: 5,
+        color: '#ffee88', trailColor: '#ffcc44',
+        category: 'playerBullet', lifetime: 1.2,
+        pierceCount: singleTarget ? 0 : 10,
+        guaranteedCrit: !!guaranteedCrit
+      });
+      window.game.addEntity(b);
+    }
+    if (window.ParticleSystem) window.ParticleSystem.screenFlash('#ffee88', 80);
+  }
+
+  /**
+   * Assassinate: teleport behind the nearest enemy and execute low-HP targets.
+   */
+  _doAssassinate(damage, teleportRange, executeThreshold) {
+    damage = damage || 500;
+    teleportRange = teleportRange || 400;
+    executeThreshold = executeThreshold || 0.4;
+    var player = this.player;
+    var game = window.game;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    var startX = player.x, startY = player.y;
+    player.x = nearest.x + 15;
+    player.y = nearest.y;
+    var hpPct = nearest.hp / nearest.maxHp;
+    if (hpPct <= executeThreshold) {
+      nearest.takeDamage(9999);
+    } else {
+      nearest.takeDamage(damage);
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.explosion(startX, startY, 'small');
+      window.ParticleSystem.lightning(startX, startY, nearest.x, nearest.y, '#444466');
+      window.ParticleSystem.damageNumber(nearest.x, nearest.y - 20, damage, '#cc2222');
+    }
+    game.addShake(4);
+  }
+
+  /**
+   * Iaijutsu: a single devastating sword slash in the forward line.
+   */
+  _doIaijutsu(x, y, damage, radius, lineWidth) {
+    damage = damage || 180;
+    radius = radius || 200;
+    lineWidth = lineWidth || 50;
+    var player = this.player;
+    var angle = this._getForwardAngle(0);
+    var endX = player.x + Math.cos(angle) * radius;
+    var endY = player.y + Math.sin(angle) * radius;
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var ax = e.x - player.x, ay = e.y - player.y;
+      var bx = endX - player.x, by = endY - player.y;
+      var blen = Math.sqrt(bx * bx + by * by) || 1;
+      var t = Math.max(0, Math.min(1, (ax * bx + ay * by) / (blen * blen)));
+      var cx = player.x + bx * t, cy = player.y + by * t;
+      var dx = e.x - cx, dy = e.y - cy;
+      if (Math.sqrt(dx * dx + dy * dy) < lineWidth) {
+        e.takeDamage(damage);
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(player.x, player.y, {
+        count: 20, speed: 260, life: 500,
+        colors: ['#ffffff', '#ffe8a0', '#ffdd88'], size: 3.5, gravity: -30
+      });
+      window.ParticleSystem.screenFlash('#ffffff', 150);
+    }
+    window.game.addShake(5);
+  }
+
+  // ====================================================================
+  //  SHADOW / NIGHTMARE / FEAR EFFECTS
+  // ====================================================================
+
+  /**
+   * Void Strike: void nova that amplifies shadow damage (marks enemies).
+   */
+  _doVoidStrike(x, y, damage, radius, shadowBonus) {
+    damage = damage || 80;
+    radius = radius || 150;
+    shadowBonus = shadowBonus || 0.5;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e._vulnerableTimer = Math.max(e._vulnerableTimer || 0, 1500);
+        e._vulnerableMult = Math.max(e._vulnerableMult || 0, 1 + shadowBonus);
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.implosion(x, y);
+  }
+
+  /**
+   * Shadow Strike: teleport to the nearest enemy and strike from behind.
+   */
+  _doShadowStrike(damage, teleportRange, backstabMultiplier) {
+    damage = damage || 70;
+    teleportRange = teleportRange || 250;
+    backstabMultiplier = backstabMultiplier || 2.0;
+    var player = this.player;
+    var game = window.game;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    var startX = player.x, startY = player.y;
+    player.x = nearest.x + 20;
+    player.y = nearest.y;
+    var finalDmg = Math.floor(damage * backstabMultiplier);
+    nearest.takeDamage(finalDmg);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.explosion(startX, startY, 'small');
+      window.ParticleSystem.explosion(nearest.x, nearest.y, 'small');
+      window.ParticleSystem.damageNumber(nearest.x, nearest.y - 20, finalDmg, '#8844cc');
+    }
+    game.addShake(3);
+  }
+
+  /**
+   * Shadow Step: blink toward the cursor, damaging around departure and arrival.
+   */
+  _doShadowStep(x, y, damage, radius, teleportRange) {
+    damage = damage || 60;
+    radius = radius || 150;
+    teleportRange = teleportRange || 300;
+    var player = this.player;
+    var game = window.game;
+    var startX = player.x, startY = player.y;
+    var dx = game.mouseX - player.x, dy = game.mouseY - player.y;
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    if (dist > 0) {
+      var t = Math.min(dist, teleportRange) / dist;
+      player.x += dx * t;
+      player.y += dy * t;
+    }
+    this._doShockwave(startX, startY, damage, radius);
+    this._doShockwave(player.x, player.y, damage, radius);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.nova(startX, startY, '#6644cc');
+      window.ParticleSystem.nova(player.x, player.y, '#6644cc');
+    }
+    game.addShake(4);
+  }
+
+  /**
+   * Nightfall: dark field slowing enemies and boosting player attack.
+   */
+  _doNightfall(duration, enemySlow, playerAttackBoost, radius) {
+    duration = duration || 5000;
+    enemySlow = enemySlow || 0.4;
+    playerAttackBoost = playerAttackBoost || 1.3;
+    radius = radius || 500;
+    this._applyTempStatMod({ stat: 'attack', op: 'multiply', value: playerAttackBoost }, duration);
+    var game = window.game;
+    var player = this.player;
+    var tickInterval = 500;
+    var entity = {
+      x: player.x, y: player.y, radius: radius, active: true, category: 'particle', drawLayer: 4,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this.x = player.x; this.y = player.y;
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.slowTimer = Math.max(e.slowTimer || 0, 600);
+              e.slowAmount = Math.max(e.slowAmount || 0, enemySlow);
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.35 * (1 - this._elapsed / duration);
+        ctx.save();
+        var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+        grad.addColorStop(0, 'rgba(30,20,60,' + (a * 0.4) + ')');
+        grad.addColorStop(0.5, 'rgba(20,15,45,' + (a * 0.2) + ')');
+        grad.addColorStop(1, 'rgba(10,10,30,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(120,80,200,' + (a * 0.5) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * 0.6, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Nightmare: confuse the attacker, dealing damage and fearing nearby enemies.
+   */
+  _doNightmare(x, y, damage, confuseDuration, fearChance) {
+    damage = damage || 15;
+    confuseDuration = confuseDuration || 2000;
+    fearChance = fearChance || 0.3;
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < 200) {
+        e.takeDamage(damage);
+        if (Math.random() < fearChance) {
+          e._blindTimer = Math.max(e._blindTimer || 0, confuseDuration);
+          e._blindAmount = Math.max(e._blindAmount || 0, 0.6);
+        }
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.nova(x, y, '#8844cc');
+  }
+
+  /**
+   * Abyss Gaze: persistent fear zone that damages and blinds enemies.
+   */
+  _doAbyssGaze(x, y, damage, duration, radius, fearDuration) {
+    damage = damage || 40;
+    duration = duration || 3000;
+    radius = radius || 250;
+    fearDuration = fearDuration || 2000;
+    var game = window.game;
+    var tickInterval = 500;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.takeDamage(damage);
+              e._blindTimer = Math.max(e._blindTimer || 0, fearDuration);
+              e._blindAmount = Math.max(e._blindAmount || 0, 0.4);
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.35 * (1 - this._elapsed / duration);
+        ctx.save();
+        var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+        grad.addColorStop(0, 'rgba(120,60,180,' + (a * 0.4) + ')');
+        grad.addColorStop(0.5, 'rgba(80,40,140,' + (a * 0.2) + ')');
+        grad.addColorStop(1, 'rgba(50,20,100,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(200,140,255,' + (a * 0.6) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, 20 + 8 * Math.sin(this._elapsed * 0.005), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Haunt: lingering ghost zone dealing damage with a fear chance per tick.
+   */
+  _doHaunt(x, y, damage, duration, radius, fearChance) {
+    damage = damage || 10;
+    duration = duration || 5000;
+    radius = radius || 100;
+    fearChance = fearChance || 0.2;
+    var game = window.game;
+    var tickInterval = 600;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.takeDamage(damage);
+              if (Math.random() < fearChance) {
+                e._blindTimer = Math.max(e._blindTimer || 0, 1000);
+                e._blindAmount = Math.max(e._blindAmount || 0, 0.4);
+              }
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.4 * (1 - this._elapsed / duration);
+        ctx.save();
+        for (var i = 0; i < 3; i++) {
+          var wa = this._elapsed * 0.004 + (i / 3) * Math.PI * 2;
+          var wx = this.x + Math.cos(wa) * this.radius * 0.6;
+          var wy = this.y + Math.sin(wa) * this.radius * 0.6;
+          ctx.fillStyle = 'rgba(160,160,220,' + (a * 0.5) + ')';
+          ctx.beginPath(); ctx.arc(wx, wy, 8, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  // ====================================================================
+  //  GRAVITY / VOID / BLACK HOLE EFFECTS
+  // ====================================================================
+
+  /**
+   * Black Hole: gravitational well that pulls enemies in and explodes at the end.
+   */
+  _doBlackHole(x, y, damage, duration, radius, pullForce, finalExplosion) {
+    damage = damage || 20;
+    duration = duration || 5000;
+    radius = radius || 300;
+    pullForce = pullForce || 200;
+    finalExplosion = finalExplosion || 150;
+    var game = window.game;
+    var tickInterval = 300;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0, _pullForce: pullForce,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) {
+          game.removeEntity(this);
+          this._explode();
+          return;
+        }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            var dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < this.radius) {
+              e.takeDamage(damage);
+              if (dist > 5) {
+                var pull = this._pullForce * (1 - dist / this.radius);
+                e.x += (dx / dist) * pull * dt;
+                e.y += (dy / dist) * pull * dt;
+              }
+            }
+          }
+        }
+      },
+      _explode: function() {
+        var enemies = game.enemies;
+        for (var i = 0; i < enemies.length; i++) {
+          var e = enemies[i];
+          if (!e.active) continue;
+          var dx = e.x - this.x, dy = e.y - this.y;
+          if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+            e.takeDamage(finalExplosion);
+          }
+        }
+        if (window.ParticleSystem) {
+          window.ParticleSystem.implosion(this.x, this.y);
+          window.ParticleSystem.layeredExplosion(this.x, this.y, 'big');
+        }
+        game.addShake(8);
+      },
+      draw: function(ctx) {
+        var a = 0.8 * (1 - this._elapsed / duration);
+        ctx.save();
+        var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, 40);
+        grad.addColorStop(0, 'rgba(0,0,0,' + a + ')');
+        grad.addColorStop(0.6, 'rgba(80,30,140,' + (a * 0.6) + ')');
+        grad.addColorStop(1, 'rgba(30,10,60,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(this.x, this.y, 40, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(160,80,255,' + (a * 0.5) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, 40 + 12 * Math.sin(this._elapsed * 0.008), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Singularity: smaller gravitational pull zone.
+   */
+  _doSingularity(x, y, damage, duration, radius, pullForce) {
+    damage = damage || 8;
+    duration = duration || 4000;
+    radius = radius || 200;
+    pullForce = pullForce || 120;
+    var game = window.game;
+    var tickInterval = 400;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0, _pullForce: pullForce,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            var dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < this.radius) {
+              e.takeDamage(damage);
+              if (dist > 5) {
+                var pull = this._pullForce * (1 - dist / this.radius);
+                e.x += (dx / dist) * pull * dt;
+                e.y += (dy / dist) * pull * dt;
+              }
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.6 * (1 - this._elapsed / duration);
+        ctx.save();
+        var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, 25);
+        grad.addColorStop(0, 'rgba(0,0,0,' + a + ')');
+        grad.addColorStop(1, 'rgba(60,20,120,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(this.x, this.y, 25, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(140,70,220,' + (a * 0.5) + ')';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(this.x, this.y, 25 + 10 * Math.sin(this._elapsed * 0.006), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Abyss Gate: pull zone that also executes low-HP enemies.
+   */
+  _doAbyssGate(x, y, damage, duration, radius, executeThreshold, pullForce) {
+    damage = damage || 40;
+    duration = duration || 6000;
+    radius = radius || 350;
+    executeThreshold = executeThreshold || 0.3;
+    pullForce = pullForce || 150;
+    var game = window.game;
+    var tickInterval = 400;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0, _pullForce: pullForce,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            var dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist < this.radius) {
+              e.takeDamage(damage);
+              var hpPct = e.hp / e.maxHp;
+              if (hpPct <= executeThreshold) {
+                e.takeDamage(9999);
+                if (window.ParticleSystem) window.ParticleSystem.damageNumber(e.x, e.y - 20, '执行', '#cc44ff');
+              }
+              if (dist > 5) {
+                var pull = this._pullForce * (1 - dist / this.radius);
+                e.x += (dx / dist) * pull * dt;
+                e.y += (dy / dist) * pull * dt;
+              }
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.7 * (1 - this._elapsed / duration);
+        ctx.save();
+        var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, 35);
+        grad.addColorStop(0, 'rgba(10,0,30,' + a + ')');
+        grad.addColorStop(1, 'rgba(80,0,160,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(this.x, this.y, 35, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(180,80,255,' + (a * 0.5) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, 35 + 14 * Math.sin(this._elapsed * 0.006), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Void Rift: crackling void zone with an execute chance per tick.
+   */
+  _doVoidRift(x, y, damage, duration, radius, executeChance) {
+    damage = damage || 15;
+    duration = duration || 4000;
+    radius = radius || 180;
+    executeChance = executeChance || 0.3;
+    var game = window.game;
+    var tickInterval = 500;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.takeDamage(damage);
+              if (Math.random() < executeChance && e.hp > 0) {
+                e.takeDamage(e.maxHp * 0.15);
+              }
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.5 * (1 - this._elapsed / duration);
+        ctx.save();
+        var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius * 0.4);
+        grad.addColorStop(0, 'rgba(120,40,200,' + (a * 0.4) + ')');
+        grad.addColorStop(1, 'rgba(60,20,120,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * 0.4, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(170,80,255,' + (a * 0.6) + ')';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * (0.3 + 0.2 * Math.sin(this._elapsed * 0.007)), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Gravity Crush: pull enemies together and crush low-HP ones.
+   */
+  _doGravityCrush(x, y, damage, radius, threshold) {
+    damage = damage || 30;
+    radius = radius || 180;
+    threshold = threshold || 0.3;
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      var dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist < radius) {
+        e.takeDamage(damage);
+        if (dist > 5) {
+          var pull = 80 * (1 - dist / radius);
+          e.x += (dx / dist) * pull;
+          e.y += (dy / dist) * pull;
+        }
+        if (e.hp / e.maxHp <= threshold) {
+          e.takeDamage(9999);
+        }
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.implosion(x, y);
+    window.game.addShake(3);
+  }
+
+  /**
+   * Orbit Capture: spawn orbiting gravity orbs that damage enemies on contact.
+   */
+  _doOrbitCapture(damage, orbitRadius, orbitSpeed, maxOrbits) {
+    damage = damage || 12;
+    orbitRadius = orbitRadius || 160;
+    orbitSpeed = orbitSpeed || 1.5;
+    maxOrbits = maxOrbits || 4;
+    var game = window.game;
+    var player = this.player;
+    var duration = 6000;
+    for (var i = 0; i < maxOrbits; i++) {
+      (function(idx) {
+        var orb = {
+          x: player.x, y: player.y, active: true, category: 'particle', drawLayer: 4,
+          _age: 0, _lifetime: duration / 1000, _angle: (idx / maxOrbits) * Math.PI * 2,
+          _orbitRadius: orbitRadius, _damage: damage, _speed: orbitSpeed,
+          update: function(dt) {
+            this._age += dt;
+            if (this._age >= this._lifetime) { game.removeEntity(this); return; }
+            this._angle += dt * this._speed;
+            if (game.player && game.player.active) {
+              this.x = game.player.x + Math.cos(this._angle) * this._orbitRadius;
+              this.y = game.player.y + Math.sin(this._angle) * this._orbitRadius;
+            }
+            var enemies = game.enemies;
+            for (var j = 0; j < enemies.length; j++) {
+              var e = enemies[j];
+              if (!e.active) continue;
+              var dx = e.x - this.x, dy = e.y - this.y;
+              if (Math.sqrt(dx * dx + dy * dy) < 24) {
+                e.takeDamage(this._damage);
+              }
+            }
+          },
+          draw: function(ctx) {
+            var a = Math.max(0.3, 1 - this._age / this._lifetime);
+            ctx.save(); ctx.globalAlpha = a;
+            ctx.fillStyle = '#8844cc';
+            ctx.beginPath(); ctx.arc(this.x, this.y, 8, 0, Math.PI * 2); ctx.fill();
+            ctx.fillStyle = '#ddaaff';
+            ctx.beginPath(); ctx.arc(this.x, this.y, 4, 0, Math.PI * 2); ctx.fill();
+            ctx.restore();
+          }
+        };
+        game.addEntity(orb);
+      })(i);
+    }
+  }
+
+  // ====================================================================
+  //  TIME EFFECTS
+  // ====================================================================
+
+  /**
+   * Time Freeze: freeze every enemy in a large radius + brief time slow.
+   */
+  _doTimeFreeze(duration, radius) {
+    duration = duration || 2500;
+    radius = radius || 450;
+    var game = window.game;
+    var player = this.player;
+    var enemies = game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - player.x, dy = e.y - player.y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e.frozenTimer = Math.max(e.frozenTimer || 0, duration);
+      }
+    }
+    // Brief global time slow for cinematic feel.
+    // Save the pre-freeze scale and restore THAT value, not a hardcoded 1.0,
+    // so other time-scale effects (hitstop, other slows) are not overwritten.
+    var _preTimeFreezeScale = game.timeScale;
+    game.timeScale = Math.min(game.timeScale, 0.5);
+    setTimeout(function() {
+      game.timeScale = _preTimeFreezeScale;
+    }, Math.min(duration, 800));
+    if (window.ParticleSystem) {
+      window.ParticleSystem.nova(player.x, player.y, '#88ddff');
+      window.ParticleSystem.screenFlash('#88ddff', 150);
+    }
+  }
+
+  /**
+   * Chronosphere: slow enemies, boost player speed, and reset one cooldown.
+   */
+  _doChronosphere(timeSlow, duration, speedBoost, cooldownReset) {
+    timeSlow = timeSlow || 0.3;
+    duration = duration || 5000;
+    speedBoost = speedBoost || 1.5;
+    var player = this.player;
+    this._applyTempStatMod({ stat: 'speed', op: 'multiply', value: speedBoost }, duration);
+    if (cooldownReset && this.activeCooldowns) {
+      this.activeCooldowns.forEach(function(remaining, skillId, map) {
+        if (remaining > 0) map.set(skillId, 1);
+      });
+    }
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      e.slowTimer = Math.max(e.slowTimer || 0, duration);
+      e.slowAmount = Math.max(e.slowAmount || 0, timeSlow);
+    }
+    if (window.ParticleSystem) window.ParticleSystem.nova(player.x, player.y, '#ffcc00');
+  }
+
+  /**
+   * Paradox: chance to reset all active cooldowns (double-cast potential).
+   */
+  _doParadox(doubleCastChance) {
+    doubleCastChance = doubleCastChance || 0.3;
+    if (!this.activeCooldowns) return;
+    this.activeCooldowns.forEach(function(remaining, skillId, map) {
+      if (remaining > 0 && Math.random() < doubleCastChance) {
+        map.set(skillId, 1);
+      }
+    });
+    if (window.ParticleSystem) {
+      window.ParticleSystem.nova(this.player.x, this.player.y, '#44ddff');
+      window.ParticleSystem.damageNumber(this.player.x, this.player.y - 30, '悖论!', '#44ddff');
+    }
+  }
+
+  // ====================================================================
+  //  WIND / TORNADO EFFECTS
+  // ====================================================================
+
+  /**
+   * Tornado: traveling vortex that pulls and damages enemies.
+   */
+  _doTornado(x, y, damage, duration, radius, travelSpeed, pullForce) {
+    damage = damage || 15;
+    duration = duration || 5000;
+    radius = radius || 80;
+    travelSpeed = travelSpeed || 120;
+    pullForce = pullForce || 100;
+    var game = window.game;
+    var player = this.player;
+    var dirX = game.mouseX - player.x, dirY = game.mouseY - player.y;
+    var dist = Math.sqrt(dirX * dirX + dirY * dirY) || 1;
+    dirX /= dist; dirY /= dist;
+    var tickInterval = 250;
+    var entity = {
+      x: player.x, y: player.y, radius: radius, active: true, category: 'particle', drawLayer: 4,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this.x += dirX * travelSpeed * dt;
+        this.y += dirY * travelSpeed * dt;
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            var ed = Math.sqrt(dx * dx + dy * dy);
+            if (ed < this.radius * 2) {
+              e.takeDamage(damage);
+              if (ed > 5) {
+                var pull = pullForce * (1 - ed / (this.radius * 2));
+                e.x += (dx / ed) * pull * dt;
+                e.y += (dy / ed) * pull * dt;
+              }
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = Math.max(0.2, 1 - this._elapsed / duration);
+        ctx.save(); ctx.globalAlpha = a;
+        ctx.strokeStyle = '#aaffcc';
+        ctx.lineWidth = 2;
+        for (var i = 0; i < 4; i++) {
+          var ba = this._elapsed * 0.01 + (i / 4) * Math.PI * 2;
+          var bx = this.x + Math.cos(ba) * this.radius;
+          var by = this.y + Math.sin(ba) * this.radius;
+          ctx.beginPath();
+          ctx.moveTo(this.x, this.y);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(170,255,204,0.3)';
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Tempest: massive storm zone that pulls (vacuum) or pushes enemies.
+   */
+  _doTempest(x, y, damage, duration, radius, pushForce, vacuum) {
+    damage = damage || 25;
+    duration = duration || 5000;
+    radius = radius || 400;
+    pushForce = pushForce || 200;
+    var game = window.game;
+    var tickInterval = 300;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 4,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            var ed = Math.sqrt(dx * dx + dy * dy);
+            if (ed < this.radius) {
+              e.takeDamage(damage);
+              if (ed > 5) {
+                var dir = vacuum ? -1 : 1;
+                var force = pushForce * (1 - ed / this.radius) * dir;
+                e.x += (dx / ed) * force * dt;
+                e.y += (dy / ed) * force * dt;
+              }
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.35 * (1 - this._elapsed / duration);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(170,255,204,' + a + ')';
+        ctx.lineWidth = 2;
+        for (var i = 0; i < 8; i++) {
+          var ba = this._elapsed * 0.008 + (i / 8) * Math.PI * 2;
+          var rr = this.radius * (0.3 + 0.7 * ((i % 3) / 3));
+          var bx = this.x + Math.cos(ba) * rr;
+          var by = this.y + Math.sin(ba) * rr;
+          ctx.beginPath();
+          ctx.moveTo(this.x, this.y);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+        }
+        ctx.strokeStyle = 'rgba(170,255,204,' + (a * 0.6) + ')';
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * 0.8, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Cyclone: player-centered wind shield that damages, pushes, and reflects bullets.
+   */
+  _doCyclone(x, y, damage, duration, radius, pushForce, bulletReflect) {
+    damage = damage || 10;
+    duration = duration || 6000;
+    radius = radius || 150;
+    pushForce = pushForce || 80;
+    var player = this.player;
+    if (bulletReflect) {
+      player._reverseBulletsTimer = Math.max(player._reverseBulletsTimer || 0, duration);
+      player._reverseBulletsRadius = Math.max(player._reverseBulletsRadius || 0, radius);
+    }
+    var game = window.game;
+    var tickInterval = 300;
+    var entity = {
+      x: player.x, y: player.y, radius: radius, active: true, category: 'particle', drawLayer: 4,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) {
+          game.removeEntity(this);
+          return;
+        }
+        this.x = player.x; this.y = player.y;
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            var ed = Math.sqrt(dx * dx + dy * dy);
+            if (ed < this.radius) {
+              e.takeDamage(damage);
+              if (ed > 5) {
+                var force = pushForce * (1 - ed / this.radius);
+                e.x += (dx / ed) * force * dt;
+                e.y += (dy / ed) * force * dt;
+              }
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.4 * (1 - this._elapsed / duration);
+        ctx.save(); ctx.globalAlpha = a;
+        for (var i = 0; i < 6; i++) {
+          var ba = this._elapsed * 0.01 + (i / 6) * Math.PI * 2;
+          var bx = this.x + Math.cos(ba) * this.radius;
+          var by = this.y + Math.sin(ba) * this.radius;
+          ctx.strokeStyle = '#88ffaa';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(this.x, this.y);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Gust: a sudden burst of wind pushing enemies back and damaging them.
+   */
+  _doGust(x, y, damage, pushForce, radius) {
+    damage = damage || 20;
+    pushForce = pushForce || 150;
+    radius = radius || 200;
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      var ed = Math.sqrt(dx * dx + dy * dy);
+      if (ed < radius && ed > 5) {
+        e.takeDamage(damage);
+        e.x += (dx / ed) * pushForce;
+        e.y += (dy / ed) * pushForce;
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.nova(x, y, '#88ffaa');
+    window.game.addShake(2);
+  }
+
+  /**
+   * Eagle Storm: storm of wind around the player damaging and pushing enemies.
+   */
+  _doEagleStorm(x, y, damage, duration, radius, pushForce) {
+    damage = damage || 30;
+    duration = duration || 4000;
+    radius = radius || 180;
+    pushForce = pushForce || 80;
+    var game = window.game;
+    var player = this.player;
+    var tickInterval = 250;
+    var entity = {
+      x: player.x, y: player.y, radius: radius, active: true, category: 'particle', drawLayer: 4,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this.x = player.x; this.y = player.y;
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            var ed = Math.sqrt(dx * dx + dy * dy);
+            if (ed < this.radius) {
+              e.takeDamage(damage);
+              if (ed > 5) {
+                var force = pushForce * (1 - ed / this.radius);
+                e.x += (dx / ed) * force * dt;
+                e.y += (dy / ed) * force * dt;
+              }
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.4 * (1 - this._elapsed / duration);
+        ctx.save(); ctx.globalAlpha = a;
+        for (var i = 0; i < 5; i++) {
+          var ba = this._elapsed * 0.012 + (i / 5) * Math.PI * 2;
+          var bx = this.x + Math.cos(ba) * this.radius;
+          var by = this.y + Math.sin(ba) * this.radius;
+          ctx.strokeStyle = '#bbffcc';
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.moveTo(this.x, this.y);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Sirocco: hot desert wind zone that damages and pushes enemies.
+   */
+  _doSirocco(x, y, damage, duration, radius, pushForce) {
+    damage = damage || 40;
+    duration = duration || 4000;
+    radius = radius || 250;
+    pushForce = pushForce || 100;
+    var game = window.game;
+    var tickInterval = 400;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            var ed = Math.sqrt(dx * dx + dy * dy);
+            if (ed < this.radius) {
+              e.takeDamage(damage);
+              if (ed > 5) {
+                var force = pushForce * (1 - ed / this.radius);
+                e.x += (dx / ed) * force * dt;
+                e.y += (dy / ed) * force * dt;
+              }
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.4 * (1 - this._elapsed / duration);
+        ctx.save();
+        ctx.fillStyle = 'rgba(255,180,80,' + (a * 0.2) + ')';
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,200,110,' + (a * 0.6) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * (0.4 + 0.6 * Math.sin(this._elapsed * 0.004)), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Dust Devil: swirling dust zone that damages and slows enemies.
+   */
+  _doDustDevil(x, y, damage, duration, radius, slowAmount) {
+    damage = damage || 15;
+    duration = duration || 3000;
+    radius = radius || 150;
+    slowAmount = slowAmount || 0.3;
+    var game = window.game;
+    var tickInterval = 400;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.takeDamage(damage);
+              e.slowTimer = Math.max(e.slowTimer || 0, 500);
+              e.slowAmount = Math.max(e.slowAmount || 0, slowAmount);
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.4 * (1 - this._elapsed / duration);
+        ctx.save(); ctx.globalAlpha = a;
+        ctx.fillStyle = 'rgba(190,150,90,' + (a * 0.3) + ')';
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * 0.6, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(200,160,100,' + (a * 0.6) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * (0.4 + 0.3 * Math.sin(this._elapsed * 0.006)), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Sandstorm: blinding sand zone with a chance to blind enemies each tick.
+   */
+  _doSandstorm(x, y, damage, duration, radius, blindChance) {
+    damage = damage || 20;
+    duration = duration || 5000;
+    radius = radius || 280;
+    blindChance = blindChance || 0.3;
+    var game = window.game;
+    var tickInterval = 500;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.takeDamage(damage);
+              if (Math.random() < blindChance) {
+                e._blindTimer = Math.max(e._blindTimer || 0, 1500);
+                e._blindAmount = Math.max(e._blindAmount || 0, 0.5);
+              }
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.4 * (1 - this._elapsed / duration);
+        ctx.save();
+        ctx.fillStyle = 'rgba(220,180,100,' + (a * 0.25) + ')';
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(230,190,110,' + (a * 0.5) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * 0.7, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Steam Cloud: scalding steam cloud that damages and slows.
+   */
+  _doSteamCloud(x, y, damage, duration, radius, slowAmount) {
+    damage = damage || 10;
+    duration = duration || 3000;
+    radius = radius || 120;
+    slowAmount = slowAmount || 0.3;
+    var game = window.game;
+    var tickInterval = 400;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.takeDamage(damage);
+              e.slowTimer = Math.max(e.slowTimer || 0, 500);
+              e.slowAmount = Math.max(e.slowAmount || 0, slowAmount);
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.4 * (1 - this._elapsed / duration);
+        ctx.save();
+        ctx.fillStyle = 'rgba(220,220,230,' + (a * 0.3) + ')';
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(240,240,250,' + (a * 0.5) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * 0.6, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  // ====================================================================
+  //  OCEAN / WATER EFFECTS
+  // ====================================================================
+
+  /**
+   * Tsunami: massive wave that damages, pushes, and slows everything.
+   */
+  _doTsunami(x, y, damage, radius, pushForce, slowAmount) {
+    damage = damage || 60;
+    radius = radius || 400;
+    pushForce = pushForce || 300;
+    slowAmount = slowAmount || 0.4;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      var ed = Math.sqrt(dx * dx + dy * dy);
+      if (ed < radius && ed > 5) {
+        e.x += (dx / ed) * pushForce;
+        e.y += (dy / ed) * pushForce;
+        e.slowTimer = Math.max(e.slowTimer || 0, 2500);
+        e.slowAmount = Math.max(e.slowAmount || 0, slowAmount);
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.nova(x, y, '#44aaff');
+    window.game.addShake(6);
+  }
+
+  /**
+   * Deluge: rushing water burst that pushes and slows.
+   */
+  _doDeluge(x, y, damage, radius, pushForce, slowAmount) {
+    damage = damage || 40;
+    radius = radius || 300;
+    pushForce = pushForce || 150;
+    slowAmount = slowAmount || 0.3;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      var ed = Math.sqrt(dx * dx + dy * dy);
+      if (ed < radius && ed > 5) {
+        e.x += (dx / ed) * pushForce;
+        e.y += (dy / ed) * pushForce;
+        e.slowTimer = Math.max(e.slowTimer || 0, 1500);
+        e.slowAmount = Math.max(e.slowAmount || 0, slowAmount);
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.nova(x, y, '#66ccff');
+    window.game.addShake(4);
+  }
+
+  /**
+   * Whirlpool: water vortex that pulls enemies in and damages them.
+   */
+  _doWhirlpool(x, y, damage, duration, radius, pullForce) {
+    damage = damage || 15;
+    duration = duration || 4000;
+    radius = radius || 150;
+    pullForce = pullForce || 100;
+    var game = window.game;
+    var tickInterval = 300;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            var ed = Math.sqrt(dx * dx + dy * dy);
+            if (ed < this.radius) {
+              e.takeDamage(damage);
+              if (ed > 5) {
+                var pull = pullForce * (1 - ed / this.radius);
+                e.x += (dx / ed) * pull * dt;
+                e.y += (dy / ed) * pull * dt;
+              }
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.5 * (1 - this._elapsed / duration);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(80,180,255,' + a + ')';
+        ctx.lineWidth = 2;
+        for (var i = 0; i < 5; i++) {
+          var ba = this._elapsed * 0.01 + (i / 5) * Math.PI * 2;
+          var rr = this.radius * (0.2 + 0.8 * ((i % 2) / 2));
+          var bx = this.x + Math.cos(ba) * rr;
+          var by = this.y + Math.sin(ba) * rr;
+          ctx.beginPath();
+          ctx.moveTo(this.x, this.y);
+          ctx.lineTo(bx, by);
+          ctx.stroke();
+        }
+        ctx.fillStyle = 'rgba(80,180,255,0.15)';
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Geyser: eruption of steam pushing enemies upward.
+   */
+  _doGeyser(x, y, damage, radius, pushForce) {
+    damage = damage || 50;
+    radius = radius || 150;
+    pushForce = pushForce || 150;
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      var ed = Math.sqrt(dx * dx + dy * dy);
+      if (ed < radius) {
+        e.takeDamage(damage);
+        if (ed > 5) {
+          e.x += (dx / ed) * pushForce * 0.3;
+          e.y -= pushForce;
+        }
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(x, y, {
+        count: 16, speed: 250, life: 600,
+        colors: ['#ffffff', '#ddeeff', '#aaccff'], size: 4, gravity: -60
+      });
+    }
+    window.game.addShake(3);
+  }
+
+  // ====================================================================
+  //  NATURE / FOREST / VINE EFFECTS
+  // ====================================================================
+
+  /**
+   * Bloom: healing aura that also boosts regeneration.
+   */
+  _doBloom(healAmount, duration, radius, regenBoost) {
+    healAmount = healAmount || 50;
+    duration = duration || 6000;
+    radius = radius || 250;
+    regenBoost = regenBoost || 0.01;
+    var player = this.player;
+    player.heal(healAmount);
+    this._applyTempStatMod({ stat: 'hpRegen', op: 'add', value: regenBoost }, duration);
+    var game = window.game;
+    var entity = {
+      x: player.x, y: player.y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0, _tickInterval: 500,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this.x = player.x; this.y = player.y;
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= this._tickInterval) {
+          this._tickTimer -= this._tickInterval;
+          player.heal(Math.max(1, Math.floor(regenBoost * 10)));
+          if (window.ParticleSystem) window.ParticleSystem.healEffect(player.x, player.y);
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.4 * (1 - this._elapsed / duration);
+        ctx.save();
+        var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+        grad.addColorStop(0, 'rgba(120,255,120,' + (a * 0.4) + ')');
+        grad.addColorStop(0.5, 'rgba(80,200,80,' + (a * 0.2) + ')');
+        grad.addColorStop(1, 'rgba(40,150,40,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(180,255,160,' + (a * 0.6) + ')';
+        ctx.lineWidth = 2;
+        for (var i = 0; i < 6; i++) {
+          var ba = (i / 6) * Math.PI * 2;
+          var bx = this.x + Math.cos(ba) * 18;
+          var by = this.y + Math.sin(ba) * 18;
+          ctx.beginPath(); ctx.arc(bx, by, 6, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Thorn Strike: counter thorns that damage all nearby enemies.
+   */
+  _doThornStrike(x, y, damage, radius) {
+    damage = damage || 25;
+    radius = radius || 100;
+    this._doShockwave(x, y, damage, radius);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(x, y, {
+        count: 12, speed: 160, life: 400,
+        colors: ['#88cc44', '#aaff66', '#66aa22'], size: 3, gravity: -20
+      });
+    }
+  }
+
+  /**
+   * Bramble: thorny burst that damages enemies and returns healing.
+   */
+  _doBramble(x, y, damage, radius, thornReturn) {
+    damage = damage || 20;
+    radius = radius || 120;
+    thornReturn = thornReturn || 0.2;
+    this._doShockwave(x, y, damage, radius);
+    var healed = Math.floor(damage * thornReturn);
+    if (healed > 0 && this.player) this.player.heal(healed);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(x, y, {
+        count: 10, speed: 140, life: 350,
+        colors: ['#66aa22', '#88cc44', '#bbff88'], size: 3, gravity: -25
+      });
+    }
+  }
+
+  /**
+   * Vine Root: entangling roots that root enemies in place.
+   */
+  _doVineRoot(x, y, duration, radius, slowAmount) {
+    duration = duration || 3000;
+    radius = radius || 180;
+    slowAmount = slowAmount || 0.6;
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e.frozenTimer = Math.max(e.frozenTimer || 0, duration);
+        e.slowTimer = Math.max(e.slowTimer || 0, duration);
+        e.slowAmount = Math.max(e.slowAmount || 0, slowAmount);
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(x, y, {
+        count: 16, speed: 80, life: 500,
+        colors: ['#44aa33', '#66cc44', '#88dd66'], size: 3, gravity: -10
+      });
+    }
+  }
+
+  /**
+   * Entangle: root zone that also deals damage per second.
+   */
+  _doEntangle(x, y, duration, radius, slowAmount, damagePerSec) {
+    duration = duration || 3000;
+    radius = radius || 200;
+    slowAmount = slowAmount || 0.5;
+    damagePerSec = damagePerSec || 10;
+    var game = window.game;
+    var tickInterval = 500;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.takeDamage(damagePerSec * tickInterval / 1000);
+              e.frozenTimer = Math.max(e.frozenTimer || 0, tickInterval + 50);
+              e.slowTimer = Math.max(e.slowTimer || 0, tickInterval + 50);
+              e.slowAmount = Math.max(e.slowAmount || 0, slowAmount);
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.4 * (1 - this._elapsed / duration);
+        ctx.save();
+        ctx.fillStyle = 'rgba(60,160,50,' + (a * 0.25) + ')';
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(80,200,60,' + (a * 0.6) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * 0.6, 0, Math.PI * 2); ctx.stroke();
+        for (var i = 0; i < 5; i++) {
+          var ba = this._elapsed * 0.003 + (i / 5) * Math.PI * 2;
+          var rr = this.radius * (0.3 + 0.7 * ((i % 3) / 3));
+          var bx = this.x + Math.cos(ba) * rr;
+          var by = this.y + Math.sin(ba) * rr;
+          ctx.beginPath(); ctx.arc(bx, by, 4, 0, Math.PI * 2); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Web Trap: sticky web that heavily slows enemies inside.
+   */
+  _doWebTrap(x, y, radius, duration, slowAmount) {
+    radius = radius || 180;
+    duration = duration || 5000;
+    slowAmount = slowAmount || 0.5;
+    var game = window.game;
+    var tickInterval = 400;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.slowTimer = Math.max(e.slowTimer || 0, 500);
+              e.slowAmount = Math.max(e.slowAmount || 0, slowAmount);
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.45 * (1 - this._elapsed / duration);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(220,220,240,' + a + ')';
+        ctx.lineWidth = 1;
+        for (var i = 0; i < 6; i++) {
+          var ba = (i / 6) * Math.PI * 2;
+          var bx = this.x + Math.cos(ba) * this.radius;
+          var by = this.y + Math.sin(ba) * this.radius;
+          ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.lineTo(bx, by); ctx.stroke();
+        }
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * 0.6, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Cocoon: wrap the attacker in silk, rooting them.
+   */
+  _doCocoon(duration, slowAmount) {
+    duration = duration || 2000;
+    slowAmount = slowAmount || 0.6;
+    var player = this.player;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    nearest.frozenTimer = Math.max(nearest.frozenTimer || 0, duration);
+    nearest.slowTimer = Math.max(nearest.slowTimer || 0, duration);
+    nearest.slowAmount = Math.max(nearest.slowAmount || 0, slowAmount);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(nearest.x, nearest.y, {
+        count: 12, speed: 60, life: 500,
+        colors: ['#ffffff', '#e0e0ee', '#c0c0d0'], size: 2.5, gravity: 10
+      });
+    }
+  }
+
+  /**
+   * Venom Bite: single-target poison bite.
+   */
+  _doVenomBite(damage, poisonDamage, poisonDuration) {
+    damage = damage || 20;
+    poisonDamage = poisonDamage || 10;
+    poisonDuration = poisonDuration || 4000;
+    var player = this.player;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    nearest.takeDamage(damage);
+    nearest.poisonTimer = Math.max(nearest.poisonTimer || 0, poisonDuration);
+    nearest.poisonDamage = Math.max(nearest.poisonDamage || 0, poisonDamage);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(nearest.x, nearest.y, {
+        count: 10, speed: 80, life: 400,
+        colors: ['#88cc44', '#55cc44', '#aaff66'], size: 2.5, gravity: -20
+      });
+    }
+  }
+
+  /**
+   * Poison Blade: coated dagger strike with poison.
+   */
+  _doPoisonBlade(damage, poisonDamage, poisonDuration) {
+    damage = damage || 10;
+    poisonDamage = poisonDamage || 5;
+    poisonDuration = poisonDuration || 3000;
+    var player = this.player;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    nearest.takeDamage(damage);
+    nearest.poisonTimer = Math.max(nearest.poisonTimer || 0, poisonDuration);
+    nearest.poisonDamage = Math.max(nearest.poisonDamage || 0, poisonDamage);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(nearest.x, nearest.y, {
+        count: 8, speed: 100, life: 350,
+        colors: ['#aaff66', '#88cc44', '#66aa22'], size: 2.5, gravity: -25
+      });
+    }
+  }
+
+  /**
+   * Permfrost: deep frost that freezes and deals bonus frost damage.
+   */
+  _doPermfrost(freezeDuration, frostDamage) {
+    freezeDuration = freezeDuration || 1500;
+    frostDamage = frostDamage || 20;
+    var player = this.player;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    nearest.frozenTimer = Math.max(nearest.frozenTimer || 0, freezeDuration);
+    nearest.takeDamage(frostDamage);
+    if (window.ParticleSystem) window.ParticleSystem.nova(nearest.x, nearest.y, '#88ddff');
+  }
+
+  /**
+   * Glacier Break: ice nova that freezes enemies.
+   */
+  _doGlacierBreak(x, y, damage, radius, freezeDuration) {
+    damage = damage || 80;
+    radius = radius || 250;
+    freezeDuration = freezeDuration || 2000;
+    this._doFrostNova(x, y, damage, radius, freezeDuration);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e._vulnerableTimer = Math.max(e._vulnerableTimer || 0, 1500);
+        e._vulnerableMult = Math.max(e._vulnerableMult || 0, 1.5);
+      }
+    }
+  }
+
+  // ====================================================================
+  //  EXPLOSIVE / VOLCANO / EARTH EFFECTS
+  // ====================================================================
+
+  /**
+   * Big Bang: cataclysmic explosion with chain detonation bonus.
+   */
+  _doBigBang(x, y, damage, radius, chainExplosionBonus) {
+    damage = damage || 120;
+    radius = radius || 300;
+    chainExplosionBonus = chainExplosionBonus || 0.3;
+    this._doShockwave(x, y, damage, radius);
+    if (chainExplosionBonus > 0) {
+      var enemies = window.game.enemies;
+      var chainTargets = [];
+      for (var i = 0; i < enemies.length; i++) {
+        var e = enemies[i];
+        if (!e.active) continue;
+        var dx = e.x - x, dy = e.y - y;
+        if (Math.sqrt(dx * dx + dy * dy) < radius) chainTargets.push(e);
+      }
+      if (chainTargets.length > 0) {
+        var target = chainTargets[Math.floor(Math.random() * chainTargets.length)];
+        target.takeDamage(Math.floor(damage * chainExplosionBonus));
+        if (window.ParticleSystem) window.ParticleSystem.explosion(target.x, target.y, 'small');
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.layeredExplosion(x, y, 'big');
+      window.ParticleSystem.screenFlash('#ffffff', 300);
+    }
+    window.game.addShake(10);
+  }
+
+  /**
+   * Volcano: erupting zone dealing damage in bursts.
+   */
+  _doVolcano(x, y, damage, radius, duration, tickRate) {
+    damage = damage || 60;
+    radius = radius || 280;
+    duration = duration || 3000;
+    tickRate = tickRate || 500;
+    var game = window.game;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickRate) {
+          this._tickTimer -= tickRate;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.takeDamage(damage);
+              e.burnTimer = Math.max(e.burnTimer || 0, 1500);
+              e.burnDamage = Math.max(e.burnDamage || 0, 8);
+            }
+          }
+          if (window.ParticleSystem) {
+            window.ParticleSystem.spawn(this.x + (Math.random() - 0.5) * this.radius, this.y, {
+              count: 6, speed: 220, life: 500,
+              colors: ['#ff4400', '#ff8800', '#ffcc00'], size: 4, gravity: -40
+            });
+          }
+          game.addShake(3);
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.45 * (1 - this._elapsed / duration);
+        ctx.save();
+        var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+        grad.addColorStop(0, 'rgba(255,80,20,' + (a * 0.4) + ')');
+        grad.addColorStop(0.5, 'rgba(220,50,10,' + (a * 0.2) + ')');
+        grad.addColorStop(1, 'rgba(180,30,10,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,140,50,' + (a * 0.6) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * (0.4 + 0.6 * Math.sin(this._elapsed * 0.005)), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Magma Splash: on-kill magma eruption with burn.
+   */
+  _doMagmaSplash(x, y, damage, radius, burnDuration) {
+    damage = damage || 25;
+    radius = radius || 100;
+    burnDuration = burnDuration || 2000;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e.burnTimer = Math.max(e.burnTimer || 0, burnDuration);
+        e.burnDamage = Math.max(e.burnDamage || 0, 6);
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(x, y, {
+        count: 12, speed: 160, life: 400,
+        colors: ['#ff4400', '#ff8800', '#ffcc00'], size: 3.5, gravity: -30
+      });
+    }
+  }
+
+  /**
+   * Landslide: crushing rocks that damage, stun, and knock back.
+   */
+  _doLandslide(x, y, damage, radius, stunDuration, knockback) {
+    damage = damage || 80;
+    radius = radius || 300;
+    stunDuration = stunDuration || 1000;
+    knockback = knockback || 200;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      var ed = Math.sqrt(dx * dx + dy * dy);
+      if (ed < radius && ed > 5) {
+        e._paralyzeTimer = Math.max(e._paralyzeTimer || 0, stunDuration);
+        e.x += (dx / ed) * knockback;
+        e.y += (dy / ed) * knockback;
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(x, y, {
+        count: 16, speed: 180, life: 500,
+        colors: ['#bb9966', '#ccaa77', '#997744'], size: 4, gravity: 80
+      });
+    }
+    window.game.addShake(6);
+  }
+
+  /**
+   * Megaton Slam: massive earth-cracking slam.
+   */
+  _doMegatonSlam(x, y, damage, radius, stunDuration) {
+    damage = damage || 150;
+    radius = radius || 250;
+    stunDuration = stunDuration || 1500;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e._paralyzeTimer = Math.max(e._paralyzeTimer || 0, stunDuration);
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.layeredExplosion(x, y, 'big');
+      window.ParticleSystem.screenFlash('#ffaa44', 250);
+    }
+    window.game.addShake(12);
+  }
+
+  /**
+   * Maul: bear swipe damaging and stunning enemies.
+   */
+  _doMaul(x, y, damage, radius, stunDuration) {
+    damage = damage || 100;
+    radius = radius || 120;
+    stunDuration = stunDuration || 1200;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e._paralyzeTimer = Math.max(e._paralyzeTimer || 0, stunDuration);
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(x, y, {
+        count: 12, speed: 150, life: 400,
+        colors: ['#ccaa88', '#bb9966', '#a08050'], size: 4, gravity: 60
+      });
+    }
+    window.game.addShake(5);
+  }
+
+  /**
+   * Impale: skewer the nearest enemy, stunning them.
+   */
+  _doImpale(damage, stunDuration) {
+    damage = damage || 40;
+    stunDuration = stunDuration || 1000;
+    var player = this.player;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    nearest.takeDamage(damage);
+    nearest._paralyzeTimer = Math.max(nearest._paralyzeTimer || 0, stunDuration);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(nearest.x, nearest.y, {
+        count: 8, speed: 100, life: 300,
+        colors: ['#ddccaa', '#ffffff', '#ccaa88'], size: 3, gravity: -20
+      });
+      window.ParticleSystem.damageNumber(nearest.x, nearest.y - 20, damage, '#ddccaa');
+    }
+  }
+
+  /**
+   * Cleave Explosion: brutal cleave that explodes nearby enemies.
+   */
+  _doCleaveExplosion(x, y, damage, radius) {
+    damage = damage || 40;
+    radius = radius || 120;
+    this._doShockwave(x, y, damage, radius);
+    if (window.ParticleSystem) window.ParticleSystem.explosion(x, y, 'small');
+  }
+
+  // ====================================================================
+  //  LIGHT / CRYSTAL / BEAM EFFECTS
+  // ====================================================================
+
+  /**
+   * Flash: blinding burst of light damaging and blinding enemies.
+   */
+  _doFlash(x, y, damage, radius, blindDuration) {
+    damage = damage || 30;
+    radius = radius || 120;
+    blindDuration = blindDuration || 1500;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e._blindTimer = Math.max(e._blindTimer || 0, blindDuration);
+        e._blindAmount = Math.max(e._blindAmount || 0, 0.5);
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.screenFlash('#ffffff', 200);
+  }
+
+  /**
+   * Solar Beam: persistent beam of scorching light.
+   */
+  _doSolarBeam(x, y, damage, duration, beamWidth, tickRate) {
+    damage = damage || 15;
+    duration = duration || 3000;
+    beamWidth = beamWidth || 40;
+    tickRate = tickRate || 200;
+    var game = window.game;
+    var player = this.player;
+    var beam = {
+      x: player.x, y: player.y, active: true, category: 'particle', drawLayer: 4,
+      _elapsed: 0, _tickTimer: 0, _tickRate: tickRate,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this.x = player.x; this.y = player.y;
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= this._tickRate) {
+          this._tickTimer -= this._tickRate;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            if (Math.abs(e.x - this.x) < beamWidth && e.y > this.y - 800 && e.y < this.y) {
+              e.takeDamage(damage);
+              e.burnTimer = Math.max(e.burnTimer || 0, 800);
+              e.burnDamage = Math.max(e.burnDamage || 0, 4);
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = Math.max(0.3, 1 - this._elapsed / duration);
+        ctx.save();
+        ctx.globalAlpha = a * 0.7;
+        var grad = ctx.createLinearGradient(this.x, this.y, this.x, this.y - 800);
+        grad.addColorStop(0, 'rgba(255,255,220,0.9)');
+        grad.addColorStop(0.3, 'rgba(255,240,140,0.5)');
+        grad.addColorStop(1, 'rgba(255,220,80,0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(this.x - beamWidth / 2, this.y - 800, beamWidth, 800);
+        ctx.strokeStyle = 'rgba(255,255,255,' + (a * 0.8) + ')';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(this.x - beamWidth / 2, this.y - 800, beamWidth, 800);
+        ctx.restore();
+      }
+    };
+    game.addEntity(beam);
+  }
+
+  /**
+   * Prism Beam: crystal beam that splits into several bolts.
+   */
+  _doPrismBeam(x, y, damage, duration, splitCount) {
+    damage = damage || 40;
+    duration = duration || 3000;
+    splitCount = splitCount || 3;
+    var player = this.player;
+    var angle = this._getForwardAngle(0);
+    if (window.BulletPatterns) {
+      for (var i = 0; i < splitCount; i++) {
+        var a = angle - 0.3 + (i / Math.max(1, splitCount - 1)) * 0.6;
+        window.BulletPatterns.homing(
+          player.x + Math.cos(a) * 20,
+          player.y + Math.sin(a) * 20,
+          550, damage, '#88eeff', '#55ccff', null, 0.02
+        );
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.screenFlash('#88eeff', 100);
+  }
+
+  /**
+   * Railgun: hyper-velocity piercing shot.
+   */
+  _doRailgun(damage, pierceCount, range) {
+    damage = damage || 120;
+    pierceCount = pierceCount || 5;
+    range = range || 500;
+    var player = this.player;
+    var angle = this._getForwardAngle(0);
+    if (window.Bullet) {
+      var b = new window.Bullet({
+        x: player.x, y: player.y,
+        vx: Math.cos(angle) * 1200, vy: Math.sin(angle) * 1200,
+        damage: damage, speed: 1200, size: 4,
+        color: '#aaddff', trailColor: '#6699cc',
+        category: 'playerBullet', lifetime: range / 1200,
+        pierceCount: pierceCount
+      });
+      window.game.addEntity(b);
+    }
+    if (window.ParticleSystem) window.ParticleSystem.screenFlash('#aaddff', 100);
+  }
+
+  /**
+   * Shard Spray: crystal shards launched in a spread.
+   */
+  _doShardSpray(x, y, damage, count, spreadAngle) {
+    damage = damage || 15;
+    count = count || 3;
+    spreadAngle = spreadAngle || 60;
+    var player = this.player;
+    var baseAngle = this._getForwardAngle(0);
+    var halfSpread = (spreadAngle * Math.PI / 180) / 2;
+    if (window.BulletPatterns) {
+      for (var i = 0; i < count; i++) {
+        var a = baseAngle - halfSpread + (count === 1 ? 0 : (i / (count - 1)) * halfSpread * 2);
+        window.BulletPatterns.homing(
+          player.x, player.y,
+          500, damage, '#aaeeff', '#77ccff', null, 0
+        );
+      }
+    }
+  }
+
+  /**
+   * Splinter: glass shards bursting in a wide spread.
+   */
+  _doSplinter(x, y, damage, count, spreadAngle) {
+    damage = damage || 20;
+    count = count || 4;
+    spreadAngle = spreadAngle || 90;
+    var player = this.player;
+    var baseAngle = this._getForwardAngle(0);
+    var halfSpread = (spreadAngle * Math.PI / 180) / 2;
+    if (window.BulletPatterns) {
+      for (var i = 0; i < count; i++) {
+        var a = baseAngle - halfSpread + (count === 1 ? 0 : (i / (count - 1)) * halfSpread * 2);
+        window.BulletPatterns.homing(
+          player.x, player.y,
+          480, damage, '#ccffee', '#88ddcc', null, 0
+        );
+      }
+    }
+  }
+
+  /**
+   * Mirror Blade: spinning mirror shards around the player.
+   */
+  _doMirrorBlade(x, y, damage, duration, radius, tickRate) {
+    damage = damage || 35;
+    duration = duration || 3000;
+    radius = radius || 150;
+    tickRate = tickRate || 200;
+    this._doBladeStorm(x, y, damage, duration, radius, tickRate, true);
+    this.player._reverseBulletsTimer = Math.max(this.player._reverseBulletsTimer || 0, duration);
+    this.player._reverseBulletsRadius = Math.max(this.player._reverseBulletsRadius || 0, radius);
+  }
+
+  // ====================================================================
+  //  ARCHERY / ARROW / STAR EFFECTS
+  // ====================================================================
+
+  /**
+   * Arrow Rain: arrows fall from above onto an area.
+   */
+  _doArrowRain(x, y, damage, count, radius) {
+    damage = damage || 15;
+    count = count || 8;
+    radius = radius || 180;
+    var game = window.game;
+    for (var i = 0; i < count; i++) {
+      (function(idx) {
+        setTimeout(function() {
+          var ax = x - radius / 2 + Math.random() * radius;
+          var ay = y - radius / 2 + Math.random() * radius;
+          if (window.Bullet) {
+            var b = new window.Bullet({
+              x: ax, y: ay - 200, vx: 0, vy: 600,
+              damage: damage, speed: 600, size: 3,
+              color: '#ddaa66', trailColor: '#cc8844',
+              category: 'playerBullet', lifetime: 1.5
+            });
+            game.addEntity(b);
+          }
+        }, idx * 120);
+      })(i);
+    }
+  }
+
+  /**
+   * Arrow Volley: quick arrow spread from the player.
+   */
+  _doArrowVolley(x, y, damage, count, spreadAngle) {
+    damage = damage || 20;
+    count = count || 5;
+    spreadAngle = spreadAngle || 30;
+    var player = this.player;
+    var baseAngle = this._getForwardAngle(0);
+    var halfSpread = (spreadAngle * Math.PI / 180) / 2;
+    if (window.BulletPatterns) {
+      for (var i = 0; i < count; i++) {
+        var a = baseAngle - halfSpread + (count === 1 ? 0 : (i / (count - 1)) * halfSpread * 2);
+        window.BulletPatterns.homing(
+          player.x, player.y,
+          520, damage, '#eecc88', '#ddaa66', null, 0
+        );
+      }
+    }
+  }
+
+  /**
+   * Bow Barrage: sustained arrow volley over a duration.
+   */
+  _doBowBarrage(damage, count, duration, spreadAngle) {
+    damage = damage || 25;
+    count = count || 12;
+    duration = duration || 2000;
+    spreadAngle = spreadAngle || 45;
+    var player = this.player;
+    var interval = duration / count;
+    var fired = 0;
+    var baseAngle = -Math.PI / 2;
+    var halfSpread = (spreadAngle * Math.PI / 180) / 2;
+    function fireOne() {
+      if (fired >= count) return;
+      fired++;
+      var angle = baseAngle - halfSpread + Math.random() * halfSpread * 2;
+      if (window.BulletPatterns) {
+        window.BulletPatterns.homing(
+          player.x, player.y,
+          500, damage, '#eecc88', '#ddaa66', null, 0
+        );
+      }
+      setTimeout(fireOne, interval);
+    }
+    fireOne();
+  }
+
+  /**
+   * Star Shower: stars rain down dealing damage.
+   */
+  _doStarShower(x, y, damage, count, duration, radius) {
+    damage = damage || 40;
+    count = count || 8;
+    duration = duration || 3000;
+    radius = radius || 250;
+    var game = window.game;
+    var interval = duration / count;
+    for (var i = 0; i < count; i++) {
+      (function(idx) {
+        setTimeout(function() {
+          var sx = x - radius / 2 + Math.random() * radius;
+          var sy = y - radius / 2 + Math.random() * radius - 50;
+          if (window.Bullet) {
+            var b = new window.Bullet({
+              x: sx, y: sy, vx: 0, vy: 500,
+              damage: damage, speed: 500, size: 4,
+              color: '#ffdd66', trailColor: '#ffcc33',
+              category: 'playerBullet', lifetime: 1.2,
+              explosionRadius: 40
+            });
+            game.addEntity(b);
+          }
+        }, idx * interval);
+      })(i);
+    }
+  }
+
+  /**
+   * Fox Fire: homing fire orbs that seek enemies.
+   */
+  _doFoxFire(damage, count, homing) {
+    damage = damage || 20;
+    count = count || 3;
+    homing = homing !== false;
+    var player = this.player;
+    if (window.BulletPatterns) {
+      for (var i = 0; i < count; i++) {
+        var angle = (i / count) * Math.PI * 2 - Math.PI / 2;
+        window.BulletPatterns.homing(
+          player.x + Math.cos(angle) * 15,
+          player.y + Math.sin(angle) * 15,
+          380, damage, '#ffaa44', '#ff8800',
+          null, homing ? 0.05 : 0
+        );
+      }
+    }
+  }
+
+  /**
+   * Will-O-Wisp: ghostly homing wisps released over time.
+   */
+  _doWillOWisp(damage, count, duration, homing) {
+    damage = damage || 15;
+    count = count || 5;
+    duration = duration || 5000;
+    homing = homing !== false;
+    var player = this.player;
+    var interval = duration / count;
+    for (var i = 0; i < count; i++) {
+      (function(idx) {
+        setTimeout(function() {
+          if (window.BulletPatterns) {
+            window.BulletPatterns.homing(
+              player.x, player.y,
+              350, damage, '#66ff88', '#33cc55',
+              null, homing ? 0.06 : 0
+            );
+          }
+        }, idx * interval);
+      })(i);
+    }
+  }
+
+  /**
+   * Wolf Hunt: summon wolves that target low-HP enemies.
+   */
+  _doWolfHunt(damage, count, duration, targetLowHp) {
+    damage = damage || 40;
+    count = count || 3;
+    duration = duration || 6000;
+    this._doSummonWolves(this.player.x, this.player.y, damage, duration, count, 240);
+    if (targetLowHp) {
+      var enemies = window.game.enemies;
+      var weakest = null, minHpPct = 1;
+      for (var i = 0; i < enemies.length; i++) {
+        var e = enemies[i];
+        if (!e.active) continue;
+        var pct = e.hp / e.maxHp;
+        if (pct < minHpPct) { minHpPct = pct; weakest = e; }
+      }
+      if (weakest) {
+        weakest._vulnerableTimer = Math.max(weakest._vulnerableTimer || 0, 3000);
+        weakest._vulnerableMult = Math.max(weakest._vulnerableMult || 0, 1.3);
+      }
+    }
+  }
+
+  // ====================================================================
+  //  SONIC / THUNDER EFFECTS
+  // ====================================================================
+
+  /**
+   * Sonic Boom: massive sound blast that damages, pushes, and stuns.
+   */
+  _doSonicBoom(x, y, damage, duration, radius, pushForce, stunDuration) {
+    damage = damage || 60;
+    duration = duration || 5000;
+    radius = radius || 350;
+    pushForce = pushForce || 200;
+    stunDuration = stunDuration || 2000;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      var ed = Math.sqrt(dx * dx + dy * dy);
+      if (ed < radius && ed > 5) {
+        e._paralyzeTimer = Math.max(e._paralyzeTimer || 0, stunDuration);
+        e.x += (dx / ed) * pushForce;
+        e.y += (dy / ed) * pushForce;
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.screenFlash('#cc88ff', 200);
+    window.game.addShake(8);
+  }
+
+  /**
+   * Sonic Echo: echo waves that hit nearby enemies repeatedly.
+   */
+  _doSonicEcho(x, y, damage, radius, echoCount) {
+    damage = damage || 20;
+    radius = radius || 150;
+    echoCount = echoCount || 2;
+    var self = this;
+    var game = window.game;
+    for (var i = 0; i < echoCount; i++) {
+      (function(idx) {
+        setTimeout(function() {
+          self._doShockwave(x, y, damage, radius + idx * 40);
+        }, idx * 200);
+      })(i);
+    }
+    game.addShake(3);
+  }
+
+  /**
+   * Sonic Resonance: persistent resonance zone stunning enemies.
+   */
+  _doSonicResonance(x, y, damage, duration, radius, stunDuration) {
+    damage = damage || 35;
+    duration = duration || 4000;
+    radius = radius || 200;
+    stunDuration = stunDuration || 1000;
+    var game = window.game;
+    var tickInterval = 400;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.takeDamage(damage);
+              e._paralyzeTimer = Math.max(e._paralyzeTimer || 0, stunDuration);
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.45 * (1 - this._elapsed / duration);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(200,120,255,' + a + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * (0.5 + 0.5 * Math.sin(this._elapsed * 0.006)), 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * 0.3, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Thor Wrath: storm of lightning strikes hitting random enemies over time.
+   */
+  _doThorWrath(x, y, damage, duration, chainCount, radius, interval) {
+    damage = damage || 80;
+    duration = duration || 6000;
+    chainCount = chainCount || 10;
+    radius = radius || 400;
+    interval = interval || 300;
+    var game = window.game;
+    var player = this.player;
+    var entity = {
+      x: player.x, y: player.y, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this.x = player.x; this.y = player.y;
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= interval) {
+          this._tickTimer -= interval;
+          var enemies = game.enemies;
+          var validTargets = [];
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < radius) validTargets.push(e);
+          }
+          if (validTargets.length === 0) return;
+          var target = validTargets[Math.floor(Math.random() * validTargets.length)];
+          target.takeDamage(damage);
+          if (window.ParticleSystem) {
+            window.ParticleSystem.lightning(this.x, this.y, target.x, target.y, '#ffff88');
+          }
+          game.addShake(3);
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.5 * (1 - this._elapsed / duration);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,255,100,' + a + ')';
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(this.x, this.y, radius * 0.4, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Thunder Storm: multiple lightning strikes over an area.
+   */
+  _doThunderStorm(x, y, damage, count, duration, radius) {
+    damage = damage || 50;
+    count = count || 8;
+    duration = duration || 4000;
+    radius = radius || 350;
+    var game = window.game;
+    var interval = duration / count;
+    for (var i = 0; i < count; i++) {
+      (function(idx) {
+        setTimeout(function() {
+          var tx = x - radius / 2 + Math.random() * radius;
+          var ty = y - radius / 2 + Math.random() * radius;
+          var enemies = game.enemies;
+          var nearest = null, nd = Infinity;
+          for (var j = 0; j < enemies.length; j++) {
+            var e = enemies[j];
+            if (!e.active) continue;
+            var dx = e.x - tx, dy = e.y - ty;
+            var d = dx * dx + dy * dy;
+            if (d < nd) { nd = d; nearest = e; }
+          }
+          if (nearest) {
+            nearest.takeDamage(damage);
+            if (window.ParticleSystem) {
+              window.ParticleSystem.lightning(tx, ty, nearest.x, nearest.y, '#ffff88');
+            }
+          }
+          game.addShake(2);
+        }, idx * interval);
+      })(i);
+    }
+  }
+
+  // ====================================================================
+  //  SUMMON / MINION EFFECTS
+  // ====================================================================
+
+  /**
+   * Summon Skeleton: raise undead skeletons that fight for you.
+   */
+  _doSummonSkeleton(count, duration, damage) {
+    count = count || 2;
+    duration = duration || 8000;
+    damage = damage || 15;
+    this._doSummonWolves(this.player.x, this.player.y, damage, duration, count, 160);
+    // Skeleton tint: mark spawn location
+    if (window.ParticleSystem) {
+      window.ParticleSystem.nova(this.player.x, this.player.y, '#ccccff');
+    }
+  }
+
+  /**
+   * Summon Serpent: summon a poison-aura serpent minion.
+   */
+  _doSummonSerpent(damage, duration, radius, poisonAura) {
+    damage = damage || 25;
+    duration = duration || 6000;
+    radius = radius || 120;
+    var game = window.game;
+    var player = this.player;
+    var serpent = {
+      x: player.x, y: player.y + 30, active: true, category: 'particle', drawLayer: 4,
+      _elapsed: 0, _lifetime: duration / 1000, _damage: damage,
+      _target: null, _attackTimer: 0, _attackRate: 500, _speed: 180,
+      _radius: radius,
+      update: function(dt) {
+        this._elapsed += dt;
+        if (this._elapsed >= this._lifetime) { game.removeEntity(this); return; }
+        var enemies = game.enemies;
+        var nearest = null, nd = Infinity;
+        for (var j = 0; j < enemies.length; j++) {
+          if (!enemies[j].active) continue;
+          var dx = enemies[j].x - this.x, dy = enemies[j].y - this.y;
+          var d = dx * dx + dy * dy;
+          if (d < nd && d < 350 * 350) { nd = d; nearest = enemies[j]; }
+        }
+        if (nearest) {
+          var dx = nearest.x - this.x, dy = nearest.y - this.y;
+          var dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist > 20) {
+            this.x += (dx / dist) * this._speed * dt;
+            this.y += (dy / dist) * this._speed * dt;
+          }
+          this._attackTimer += dt * 1000;
+          if (this._attackTimer >= this._attackRate && dist < 45) {
+            this._attackTimer -= this._attackRate;
+            nearest.takeDamage(this._damage);
+          }
+          // Poison aura
+          if (poisonAura) {
+            nearest.poisonTimer = Math.max(nearest.poisonTimer || 0, 2000);
+            nearest.poisonDamage = Math.max(nearest.poisonDamage || 0, 6);
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = Math.max(0.3, 1 - this._elapsed / this._lifetime);
+        ctx.save(); ctx.globalAlpha = a;
+        ctx.strokeStyle = '#66cc44';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this._radius * 0.4, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.fillStyle = '#88dd66';
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, 8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+    };
+    game.addEntity(serpent);
+  }
+
+  /**
+   * Deploy Robot: drop combat robots that auto-fire.
+   */
+  _doDeployRobot(count, duration, damage) {
+    count = count || 2;
+    duration = duration || 8000;
+    damage = damage || 20;
+    this._doSummonTurret(this.player.x, this.player.y, damage, duration, 400, count);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(this.player.x, this.player.y, {
+        count: 10, speed: 120, life: 500,
+        colors: ['#aabbcc', '#ccddee', '#8899aa'], size: 3, gravity: -30
+      });
+    }
+  }
+
+  /**
+   * Mind Control: take control of a nearby enemy, making it fight for you.
+   */
+  _doMindControl(duration, radius, convertDamage) {
+    duration = duration || 4000;
+    radius = radius || 200;
+    convertDamage = convertDamage || 1.5;
+    var game = window.game;
+    var player = this.player;
+    var enemies = game.enemies;
+    var target = null, nd = Infinity;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - player.x, dy = e.y - player.y;
+      var d = dx * dx + dy * dy;
+      if (d < nd && d < radius * radius) { nd = d; target = e; }
+    }
+    if (!target) return;
+    // Charm minion: temp friendly entity that damages other enemies
+    var minion = {
+      x: target.x, y: target.y, active: true, category: 'particle', drawLayer: 4,
+      _elapsed: 0, _lifetime: duration / 1000, _damage: Math.floor(convertDamage * 20),
+      _target: null, _attackTimer: 0, _attackRate: 450, _speed: 200,
+      update: function(dt) {
+        this._elapsed += dt;
+        if (this._elapsed >= this._lifetime) { game.removeEntity(this); return; }
+        var enemies = game.enemies;
+        var nearest = null, nnd = Infinity;
+        for (var j = 0; j < enemies.length; j++) {
+          var e = enemies[j];
+          if (!e.active || e === target) continue;
+          var dx = e.x - this.x, dy = e.y - this.y;
+          var d = dx * dx + dy * dy;
+          if (d < nnd && d < 400 * 400) { nnd = d; nearest = e; }
+        }
+        if (nearest) {
+          var dx = nearest.x - this.x, dy = nearest.y - this.y;
+          var dist = Math.sqrt(dx * dx + dy * dy);
+          if (dist > 20) {
+            this.x += (dx / dist) * this._speed * dt;
+            this.y += (dy / dist) * this._speed * dt;
+          }
+          this._attackTimer += dt * 1000;
+          if (this._attackTimer >= this._attackRate && dist < 45) {
+            this._attackTimer -= this._attackRate;
+            nearest.takeDamage(this._damage);
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = Math.max(0.3, 1 - this._elapsed / this._lifetime);
+        ctx.save(); ctx.globalAlpha = a;
+        ctx.fillStyle = '#ff88cc';
+        ctx.beginPath();
+        ctx.moveTo(this.x + 8, this.y);
+        ctx.lineTo(this.x - 5, this.y - 5);
+        ctx.lineTo(this.x - 5, this.y + 5);
+        ctx.closePath();
+        ctx.fill();
+        ctx.strokeStyle = '#ff88cc';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(player.x, player.y);
+        ctx.lineTo(this.x, this.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(minion);
+  }
+
+  /**
+   * Puppet Master: chance to charm enemies in radius to fight for you.
+   */
+  _doPuppetMaster(duration, convertChance, radius) {
+    duration = duration || 4000;
+    convertChance = convertChance || 0.5;
+    radius = radius || 200;
+    var game = window.game;
+    var player = this.player;
+    var enemies = game.enemies;
+    var converted = 0;
+    for (var i = 0; i < enemies.length && converted < 2; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - player.x, dy = e.y - player.y;
+      if (Math.sqrt(dx * dx + dy * dy) > radius) continue;
+      if (Math.random() >= convertChance) continue;
+      converted++;
+      // Charm: pause enemy and spawn a charmed minion that attacks others
+      e._paralyzeTimer = Math.max(e._paralyzeTimer || 0, duration);
+      e.frozenTimer = Math.max(e.frozenTimer || 0, duration);
+      var minion = {
+        x: e.x, y: e.y, active: true, category: 'particle', drawLayer: 4,
+        _elapsed: 0, _lifetime: duration / 1000, _damage: 18,
+        _attackTimer: 0, _attackRate: 500, _speed: 190,
+        update: function(dt) {
+          this._elapsed += dt;
+          if (this._elapsed >= this._lifetime) { game.removeEntity(this); return; }
+          var enemies = game.enemies;
+          var nearest = null, nnd = Infinity;
+          for (var j = 0; j < enemies.length; j++) {
+            var e2 = enemies[j];
+            if (!e2.active || e2 === e) continue;
+            var dx = e2.x - this.x, dy = e2.y - this.y;
+            var d = dx * dx + dy * dy;
+            if (d < nnd && d < 400 * 400) { nnd = d; nearest = e2; }
+          }
+          if (nearest) {
+            var dx = nearest.x - this.x, dy = nearest.y - this.y;
+            var dist = Math.sqrt(dx * dx + dy * dy);
+            if (dist > 20) {
+              this.x += (dx / dist) * this._speed * dt;
+              this.y += (dy / dist) * this._speed * dt;
+            }
+            this._attackTimer += dt * 1000;
+            if (this._attackTimer >= this._attackRate && dist < 45) {
+              this._attackTimer -= this._attackRate;
+              nearest.takeDamage(this._damage);
+            }
+          }
+        },
+        draw: function(ctx) {
+          var a = Math.max(0.3, 1 - this._elapsed / this._lifetime);
+          ctx.save(); ctx.globalAlpha = a;
+          ctx.fillStyle = '#ff66aa';
+          ctx.beginPath(); ctx.arc(this.x, this.y, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.strokeStyle = '#ff66aa';
+          ctx.beginPath();
+          ctx.moveTo(player.x, player.y);
+          ctx.lineTo(this.x, this.y);
+          ctx.stroke();
+          ctx.restore();
+        }
+      };
+      game.addEntity(minion);
+    }
+    if (window.ParticleSystem) window.ParticleSystem.nova(player.x, player.y, '#ff88cc');
+  }
+
+  // ====================================================================
+  //  DECOY / ILLUSION EFFECTS
+  // ====================================================================
+
+  /**
+   * Create Decoy: spawn temporary decoys that distract and fire.
+   */
+  _doCreateDecoy(count, duration) {
+    count = count || 1;
+    duration = duration || 3000;
+    this._doClone(count, duration);
+  }
+
+  /**
+   * Hall of Mirrors: reflect damage and spawn mirror decoys.
+   */
+  _doHallOfMirrors(decoyCount, duration, decoyDamage) {
+    decoyCount = decoyCount || 3;
+    duration = duration || 5000;
+    decoyDamage = decoyDamage || 0.5;
+    this._doClone(decoyCount, duration);
+    this.player._reverseBulletsTimer = Math.max(this.player._reverseBulletsTimer || 0, duration);
+    this.player._reverseBulletsMult = Math.max(this.player._reverseBulletsMult || 0, decoyDamage);
+    if (window.ParticleSystem) window.ParticleSystem.nova(this.player.x, this.player.y, '#88ddff');
+  }
+
+  /**
+   * Kaleidoscope: spawn many decoys that also reflect bullets.
+   */
+  _doKaleidoscope(decoyCount, duration, reflectDamage, decoyDamage) {
+    decoyCount = decoyCount || 5;
+    duration = duration || 6000;
+    reflectDamage = reflectDamage || 0.5;
+    decoyDamage = decoyDamage || 0.6;
+    this._doClone(decoyCount, duration);
+    this.player._reverseBulletsTimer = Math.max(this.player._reverseBulletsTimer || 0, duration);
+    this.player._reverseBulletsRadius = 200;
+    this.player._reverseBulletsMult = Math.max(this.player._reverseBulletsMult || 0, reflectDamage);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.nova(this.player.x, this.player.y, '#ff66ff');
+      window.ParticleSystem.screenFlash('#ff66ff', 150);
+    }
+  }
+
+  /**
+   * Illusion Field: confuse enemies inside and spawn decoys.
+   */
+  _doIllusionField(duration, radius, confuseEnemies, decoyCount) {
+    duration = duration || 5000;
+    radius = radius || 200;
+    decoyCount = decoyCount || 2;
+    if (decoyCount > 0) this._doClone(decoyCount, duration);
+    if (confuseEnemies) {
+      var enemies = window.game.enemies;
+      var player = this.player;
+      for (var i = 0; i < enemies.length; i++) {
+        var e = enemies[i];
+        if (!e.active) continue;
+        var dx = e.x - player.x, dy = e.y - player.y;
+        if (Math.sqrt(dx * dx + dy * dy) < radius) {
+          e._blindTimer = Math.max(e._blindTimer || 0, duration);
+          e._blindAmount = Math.max(e._blindAmount || 0, 0.5);
+        }
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.nova(this.player.x, this.player.y, '#aa88ff');
+  }
+
+  // ====================================================================
+  //  AX / SPEAR / WHIP EFFECTS
+  // ====================================================================
+
+  /**
+   * Ax Whirlwind: spin axes around the player damaging enemies.
+   */
+  _doAxWhirlwind(x, y, damage, duration, radius) {
+    damage = damage || 30;
+    duration = duration || 3000;
+    radius = radius || 160;
+    this._doWhirlwind(x, y, damage, duration, radius, 250);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(x, y, {
+        count: 8, speed: 120, life: 400,
+        colors: ['#ccaa66', '#ddbb77', '#aa8844'], size: 3.5, gravity: -20
+      });
+    }
+  }
+
+  /**
+   * Spear Whirlwind: spin spears around the player damaging enemies.
+   */
+  _doSpearWhirlwind(x, y, damage, duration, radius) {
+    damage = damage || 30;
+    duration = duration || 2500;
+    radius = radius || 160;
+    this._doWhirlwind(x, y, damage, duration, radius, 200);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(x, y, {
+        count: 8, speed: 130, life: 400,
+        colors: ['#99ccff', '#88bbdd', '#77aacc'], size: 3, gravity: -20
+      });
+    }
+  }
+
+  /**
+   * Whip Cascade: rapid multi-hit whip strikes.
+   */
+  _doWhipCascade(x, y, damage, hits, radius) {
+    damage = damage || 25;
+    hits = hits || 5;
+    radius = radius || 180;
+    var self = this;
+    for (var i = 0; i < hits; i++) {
+      (function(idx) {
+        setTimeout(function() {
+          self._doShockwave(x, y, damage, radius);
+        }, idx * 150);
+      })(i);
+    }
+    if (window.ParticleSystem) window.ParticleSystem.screenFlash('#ffddaa', 80);
+  }
+
+  /**
+   * Whip Snare: entangle the attacker with a whip.
+   */
+  _doWhipSnare(duration, slowAmount) {
+    duration = duration || 2000;
+    slowAmount = slowAmount || 0.4;
+    var player = this.player;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    nearest.slowTimer = Math.max(nearest.slowTimer || 0, duration);
+    nearest.slowAmount = Math.max(nearest.slowAmount || 0, slowAmount);
+    nearest.frozenTimer = Math.max(nearest.frozenTimer || 0, duration * 0.5);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(nearest.x, nearest.y, {
+        count: 8, speed: 90, life: 400,
+        colors: ['#ffddaa', '#ffcc88', '#ffbb66'], size: 2.5, gravity: -10
+      });
+    }
+  }
+
+  // ====================================================================
+  //  DRAGON / PHOENIX EFFECTS
+  // ====================================================================
+
+  /**
+   * Dragon Ascend: draconic flame aura damaging and burning enemies.
+   */
+  _doDragonAscend(x, y, damage, duration, radius, burnDamage) {
+    damage = damage || 50;
+    duration = duration || 5000;
+    radius = radius || 300;
+    burnDamage = burnDamage || 15;
+    var game = window.game;
+    var player = this.player;
+    var tickInterval = 400;
+    var entity = {
+      x: player.x, y: player.y, radius: radius, active: true, category: 'particle', drawLayer: 4,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this.x = player.x; this.y = player.y;
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.takeDamage(damage);
+              e.burnTimer = Math.max(e.burnTimer || 0, 2000);
+              e.burnDamage = Math.max(e.burnDamage || 0, burnDamage);
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.45 * (1 - this._elapsed / duration);
+        ctx.save();
+        var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+        grad.addColorStop(0, 'rgba(255,120,20,' + (a * 0.4) + ')');
+        grad.addColorStop(0.5, 'rgba(255,80,30,' + (a * 0.2) + ')');
+        grad.addColorStop(1, 'rgba(200,40,20,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,180,60,' + (a * 0.6) + ')';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * (0.4 + 0.6 * Math.sin(this._elapsed * 0.004)), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Rebirth: revive with a heal and damage enemies around.
+   */
+  _doRebirth(healPercent, radius, damage) {
+    healPercent = healPercent || 0.5;
+    radius = radius || 300;
+    damage = damage || 80;
+    var player = this.player;
+    if (!player) return;
+    var healAmount = Math.floor(player.maxHp * healPercent);
+    player.hp = Math.min(player.hp + healAmount, player.maxHp);
+    player._recalculateStats();
+    player.invincibleTimer = Math.max(player.invincibleTimer || 0, 2000);
+    this._doShockwave(player.x, player.y, damage, radius);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.layeredExplosion(player.x, player.y, 'big');
+      window.ParticleSystem.screenFlash('#ffaa88', 300);
+    }
+    if (window.ui) window.ui.showToast('🦅 涅槃重生! +' + healAmount + ' HP', 2000, '#ffaa66');
+  }
+
+  /**
+   * Stalk: enter stealth and boost next attack.
+   */
+  _doStalk(duration, stealth, nextAttackBonus) {
+    duration = duration || 4000;
+    stealth = stealth !== false;
+    nextAttackBonus = nextAttackBonus || 2.0;
+    var player = this.player;
+    if (stealth) {
+      player._stealthTimer = Math.max(player._stealthTimer || 0, duration);
+    }
+    this._applyTempStatMod({ stat: 'attack', op: 'multiply', value: nextAttackBonus }, duration);
+    player._stalkAttackBoost = Math.max(player._stalkAttackBoost || 0, nextAttackBonus);
+    setTimeout(function() {
+      if (player) player._stalkAttackBoost = 0;
+    }, duration);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(player.x, player.y, {
+        count: 12, speed: 60, life: 500,
+        colors: ['#666699', '#8888bb', '#444466'], size: 3, gravity: -10
+      });
+    }
+  }
+
+  // ====================================================================
+  //  MAGNET / FIELD / EMP EFFECTS
+  // ====================================================================
+
+  /**
+   * EMP: destroy enemy bullets and shock all enemies.
+   */
+  _doEmp(radius, destroyBullets, damage) {
+    radius = radius || 300;
+    destroyBullets = destroyBullets !== false;
+    damage = damage || 40;
+    var game = window.game;
+    if (destroyBullets && game.enemyBullets) {
+      for (var i = game.enemyBullets.length - 1; i >= 0; i--) {
+        var b = game.enemyBullets[i];
+        if (!b.active) continue;
+        var dx = b.x - this.player.x, dy = b.y - this.player.y;
+        if (Math.sqrt(dx * dx + dy * dy) < radius) {
+          if (typeof b._deactivate === 'function') b._deactivate();
+          else { b.active = false; game.removeEntity(b); }
+          if (window.ParticleSystem) window.ParticleSystem.spark(b.x, b.y);
+        }
+      }
+    }
+    var enemies = game.enemies;
+    for (var j = 0; j < enemies.length; j++) {
+      var e = enemies[j];
+      if (!e.active) continue;
+      var edx = e.x - this.player.x, edy = e.y - this.player.y;
+      if (Math.sqrt(edx * edx + edy * edy) < radius) {
+        e.takeDamage(damage);
+        e._shockedTimer = Math.max(e._shockedTimer || 0, 2000);
+        e._paralyzeTimer = Math.max(e._paralyzeTimer || 0, 800);
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.nova(this.player.x, this.player.y, '#aaffff');
+      window.ParticleSystem.screenFlash('#aaffff', 200);
+    }
+    game.addShake(6);
+  }
+
+  /**
+   * Attract: pull all items/XP toward the player.
+   */
+  _doAttract(pullRadius, pullForce) {
+    pullRadius = pullRadius || 250;
+    pullForce = pullForce || 200;
+    var player = this.player;
+    // Temporarily boost pickup range for a strong magnet effect
+    this._applyTempStatMod({ stat: 'pickupRange', op: 'add', value: pullRadius }, 3000);
+    // Directly pull existing items toward the player for an immediate effect
+    var game = window.game;
+    if (game.items) {
+      for (var i = 0; i < game.items.length; i++) {
+        var it = game.items[i];
+        if (!it.active) continue;
+        var dx = player.x - it.x, dy = player.y - it.y;
+        var dist = Math.sqrt(dx * dx + dy * dy);
+        if (dist < pullRadius && dist > 5) {
+          var pull = pullForce * (1 - dist / pullRadius);
+          it.x += (dx / dist) * pull;
+          it.y += (dy / dist) * pull;
+        }
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(player.x, player.y, {
+        count: 16, speed: 200, life: 600,
+        colors: ['#4488ff', '#66aaff', '#ffffff'], size: 3, gravity: -30
+      });
+    }
+  }
+
+  /**
+   * Magnetic Field: deflect bullets and pull items around the player.
+   */
+  _doMagneticField(duration, radius, bulletDeflect, itemPull) {
+    duration = duration || 6000;
+    radius = radius || 220;
+    var player = this.player;
+    if (bulletDeflect) {
+      player._reverseBulletsTimer = Math.max(player._reverseBulletsTimer || 0, duration);
+      player._reverseBulletsRadius = Math.max(player._reverseBulletsRadius || 0, radius);
+    }
+    if (itemPull) {
+      this._applyTempStatMod({ stat: 'pickupRange', op: 'add', value: radius }, duration);
+    }
+    var game = window.game;
+    game.addEntity({
+      x: player.x, y: player.y, active: true, category: 'particle', drawLayer: 4,
+      _age: 0, lifetime: duration / 1000,
+      update: function(dt) {
+        this._age += dt;
+        if (this._age >= this.lifetime) { game.removeEntity(this); return; }
+        if (game.player && game.player.active) { this.x = game.player.x; this.y = game.player.y; }
+      },
+      draw: function(ctx) {
+        var a = 0.35 * (1 - this._age / this.lifetime);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(120,120,255,' + a + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, radius * (0.3 + 0.1 * Math.sin(this._age * 3)), 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, radius * 0.2, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+    });
+  }
+
+  /**
+   * Repulsion Field: push enemies back and reflect bullets.
+   */
+  _doRepulsionField(x, y, damage, radius, pushForce, bulletReflect) {
+    damage = damage || 100;
+    radius = radius || 350;
+    pushForce = pushForce || 300;
+    var player = this.player;
+    if (bulletReflect) {
+      player._reverseBulletsTimer = Math.max(player._reverseBulletsTimer || 0, 3000);
+      player._reverseBulletsRadius = Math.max(player._reverseBulletsRadius || 0, radius);
+    }
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      var ed = Math.sqrt(dx * dx + dy * dy);
+      if (ed < radius && ed > 5) {
+        e.x += (dx / ed) * pushForce;
+        e.y += (dy / ed) * pushForce;
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.screenFlash('#8888ff', 150);
+    window.game.addShake(6);
+  }
+
+  /**
+   * Gold Magnet: attract items and grant bonus score over time.
+   */
+  _doGoldMagnet(radius, duration, goldPerSecond) {
+    radius = radius || 400;
+    duration = duration || 5000;
+    goldPerSecond = goldPerSecond || 5;
+    var player = this.player;
+    this._applyTempStatMod({ stat: 'pickupRange', op: 'add', value: radius }, duration);
+    // Grant score continuously
+    var game = window.game;
+    var entity = {
+      x: player.x, y: player.y, active: true, category: 'particle', drawLayer: 4,
+      _elapsed: 0, _tickTimer: 0, _tickInterval: 1000,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this.x = player.x; this.y = player.y;
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= this._tickInterval) {
+          this._tickTimer -= this._tickInterval;
+          if (game) game.score += goldPerSecond;
+          if (window.ParticleSystem) {
+            window.ParticleSystem.damageNumber(player.x, player.y - 30, '+' + goldPerSecond + ' 金币', '#ffcc44');
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.4 * (1 - this._elapsed / duration);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,220,80,' + a + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, radius * 0.25, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Midas: temporarily multiply score gains.
+   */
+  _doMidas(goldMultiplier, duration) {
+    goldMultiplier = goldMultiplier || 2.0;
+    duration = duration || 3000;
+    var player = this.player;
+    this._applyTempStatMod({ stat: 'scoreMultiplier', op: 'multiply', value: goldMultiplier }, duration);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(player.x, player.y, {
+        count: 12, speed: 140, life: 600,
+        colors: ['#ffdd44', '#ffcc00', '#ffaa00'], size: 3.5, gravity: -30
+      });
+      window.ParticleSystem.damageNumber(player.x, player.y - 30, '金币翻倍!', '#ffcc00');
+    }
+  }
+
+  // ====================================================================
+  //  HEALING ZONES / BUFF AURAS
+  // ====================================================================
+
+  /**
+   * Nano Field: heal the player and boost cooldown recovery.
+   */
+  _doNanoField(healPerSec, duration, radius, cooldownBoost) {
+    healPerSec = healPerSec || 8;
+    duration = duration || 5000;
+    radius = radius || 180;
+    cooldownBoost = cooldownBoost || 0.2;
+    var player = this.player;
+    if (cooldownBoost) {
+      this._applyTempStatMod({ stat: 'cooldownReduction', op: 'add', value: cooldownBoost }, duration);
+    }
+    var game = window.game;
+    var tickInterval = 500;
+    var entity = {
+      x: player.x, y: player.y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this.x = player.x; this.y = player.y;
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          player.heal(Math.max(1, Math.floor(healPerSec * tickInterval / 1000)));
+          if (window.ParticleSystem) window.ParticleSystem.healEffect(player.x, player.y);
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.4 * (1 - this._elapsed / duration);
+        ctx.save();
+        var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+        grad.addColorStop(0, 'rgba(100,255,200,' + (a * 0.4) + ')');
+        grad.addColorStop(1, 'rgba(60,200,150,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(120,255,210,' + (a * 0.6) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius * (0.5 + 0.5 * Math.sin(this._elapsed * 0.005)), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Tranquility: calm field that heals and slows enemies.
+   */
+  _doTranquility(healPerSec, duration, radius, enemySlow) {
+    healPerSec = healPerSec || 10;
+    duration = duration || 5000;
+    radius = radius || 200;
+    enemySlow = enemySlow || 0.3;
+    var game = window.game;
+    var player = this.player;
+    var tickInterval = 500;
+    var entity = {
+      x: player.x, y: player.y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this.x = player.x; this.y = player.y;
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          player.heal(Math.max(1, Math.floor(healPerSec * tickInterval / 1000)));
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.slowTimer = Math.max(e.slowTimer || 0, 600);
+              e.slowAmount = Math.max(e.slowAmount || 0, enemySlow);
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.35 * (1 - this._elapsed / duration);
+        ctx.save();
+        var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
+        grad.addColorStop(0, 'rgba(140,255,200,' + (a * 0.4) + ')');
+        grad.addColorStop(1, 'rgba(100,220,170,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(160,255,210,' + (a * 0.5) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, 12 + 4 * Math.sin(this._elapsed * 0.005), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Territory: mark a zone that damages enemies and buffs allies.
+   */
+  _doTerritory(x, y, damage, duration, radius, allyBuff) {
+    damage = damage || 20;
+    duration = duration || 6000;
+    radius = radius || 250;
+    allyBuff = allyBuff || 0.2;
+    var player = this.player;
+    if (allyBuff) {
+      this._applyTempStatMod({ stat: 'attack', op: 'multiply', value: allyBuff }, duration);
+    }
+    var game = window.game;
+    var tickInterval = 500;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickInterval) {
+          this._tickTimer -= tickInterval;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.takeDamage(damage);
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.35 * (1 - this._elapsed / duration);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(255,200,80,' + a + ')';
+        ctx.lineWidth = 2;
+        ctx.setLineDash([12, 8]);
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.stroke();
+        ctx.setLineDash([]);
+        ctx.fillStyle = 'rgba(255,200,80,' + (a * 0.15) + ')';
+        ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  /**
+   * Destiny Manifest: manifest destiny, boosting all stats nearby.
+   */
+  _doDestinyManifest(duration, allStatsBonus, radius) {
+    duration = duration || 5000;
+    allStatsBonus = allStatsBonus || 0.3;
+    radius = radius || 200;
+    var player = this.player;
+    this._applyTempStatMod({ stat: 'attack', op: 'multiply', value: allStatsBonus }, duration);
+    this._applyTempStatMod({ stat: 'defense', op: 'add', value: allStatsBonus }, duration);
+    var game = window.game;
+    game.addEntity({
+      x: player.x, y: player.y, active: true, category: 'particle', drawLayer: 4,
+      _age: 0, lifetime: duration / 1000,
+      update: function(dt) {
+        this._age += dt;
+        if (this._age >= this.lifetime) { game.removeEntity(this); return; }
+        if (game.player && game.player.active) { this.x = game.player.x; this.y = game.player.y; }
+      },
+      draw: function(ctx) {
+        var a = 0.35 * (1 - this._age / this.lifetime);
+        ctx.save();
+        var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, radius);
+        grad.addColorStop(0, 'rgba(255,255,160,' + (a * 0.4) + ')');
+        grad.addColorStop(1, 'rgba(255,220,80,0)');
+        ctx.fillStyle = grad;
+        ctx.beginPath(); ctx.arc(this.x, this.y, radius, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,240,120,' + (a * 0.6) + ')';
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.arc(this.x, this.y, 22 + 6 * Math.sin(this._age * 4), 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+      }
+    });
+  }
+
+  /**
+   * Arcane Storm: storm of arcane energy damaging enemies over time.
+   */
+  _doArcaneStorm(x, y, damage, duration, radius, tickRate) {
+    damage = damage || 35;
+    duration = duration || 4000;
+    radius = radius || 220;
+    tickRate = tickRate || 300;
+    var game = window.game;
+    var entity = {
+      x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 3,
+      _elapsed: 0, _tickTimer: 0,
+      update: function(dt) {
+        this._elapsed += dt * 1000;
+        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        this._tickTimer += dt * 1000;
+        if (this._tickTimer >= tickRate) {
+          this._tickTimer -= tickRate;
+          var enemies = game.enemies;
+          for (var i = 0; i < enemies.length; i++) {
+            var e = enemies[i];
+            if (!e.active) continue;
+            var dx = e.x - this.x, dy = e.y - this.y;
+            if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+              e.takeDamage(damage);
+            }
+          }
+        }
+      },
+      draw: function(ctx) {
+        var a = 0.4 * (1 - this._elapsed / duration);
+        ctx.save();
+        ctx.strokeStyle = 'rgba(170,120,255,' + a + ')';
+        ctx.lineWidth = 2;
+        for (var i = 0; i < 6; i++) {
+          var ba = this._elapsed * 0.006 + (i / 6) * Math.PI * 2;
+          var rr = this.radius * (0.3 + 0.7 * ((i % 3) / 3));
+          var bx = this.x + Math.cos(ba) * rr;
+          var by = this.y + Math.sin(ba) * rr;
+          ctx.beginPath(); ctx.moveTo(this.x, this.y); ctx.lineTo(bx, by); ctx.stroke();
+        }
+        ctx.restore();
+      }
+    };
+    game.addEntity(entity);
+  }
+
+  // ====================================================================
+  //  KARMA / FATE EFFECTS
+  // ====================================================================
+
+  /**
+   * Karma Balance: strike a target and heal for damage dealt.
+   */
+  _doKarmaBalance(damage, healAmount) {
+    damage = damage || 30;
+    healAmount = healAmount || 15;
+    var player = this.player;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    nearest.takeDamage(damage);
+    player.heal(Math.max(1, Math.floor(healAmount)));
+    if (window.ParticleSystem) {
+      window.ParticleSystem.damageNumber(player.x, player.y - 30, '+' + healAmount, '#66ff88');
+      window.ParticleSystem.damageNumber(nearest.x, nearest.y - 20, damage, '#ffaa66');
+    }
+  }
+
+  /**
+   * Karma Cycle: cycle damage across enemies, consuming stacks for bonus.
+   */
+  _doKarmaCycle(x, y, damage, radius, stackConsume, bonusPerStack) {
+    damage = damage || 60;
+    radius = radius || 250;
+    bonusPerStack = bonusPerStack || 0.1;
+    this._doShockwave(x, y, damage, radius);
+    // Consume karma stacks on the player for bonus damage
+    var player = this.player;
+    var stacks = (player._karmaStacks || 0);
+    if (stackConsume && stacks > 0) {
+      var bonus = Math.floor(damage * stacks * bonusPerStack);
+      var enemies = window.game.enemies;
+      for (var i = 0; i < enemies.length; i++) {
+        var e = enemies[i];
+        if (!e.active) continue;
+        var dx = e.x - x, dy = e.y - y;
+        if (Math.sqrt(dx * dx + dy * dy) < radius) {
+          e.takeDamage(bonus);
+        }
+      }
+      player._karmaStacks = 0;
+    } else {
+      player._karmaStacks = (player._karmaStacks || 0) + 1;
+    }
+    if (window.ParticleSystem) window.ParticleSystem.nova(x, y, '#ffaa66');
+  }
+
+  /**
+   * Fate Mark: mark enemies to take bonus damage.
+   */
+  _doFateMark(duration, bonusDamage) {
+    duration = duration || 5000;
+    bonusDamage = bonusDamage || 0.3;
+    var player = this.player;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    nearest._vulnerableTimer = Math.max(nearest._vulnerableTimer || 0, duration);
+    nearest._vulnerableMult = Math.max(nearest._vulnerableMult || 0, 1 + bonusDamage);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(nearest.x, nearest.y, {
+        count: 6, speed: 50, life: 500,
+        colors: ['#ffcc44', '#ffdd66', '#ffbb22'], size: 3, gravity: -20
+      });
+    }
+  }
+
+  /**
+   * Fate Redemption: heal and damage marked enemies.
+   */
+  _doFateRedemption(healPercent, markedEnemyDamage) {
+    healPercent = healPercent || 0.4;
+    markedEnemyDamage = markedEnemyDamage || 100;
+    var player = this.player;
+    if (!player) return;
+    player.heal(Math.floor(player.maxHp * healPercent));
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active || !e._vulnerableTimer) continue;
+      e.takeDamage(markedEnemyDamage);
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.healEffect(player.x, player.y);
+      window.ParticleSystem.damageNumber(player.x, player.y - 30, '+' + Math.floor(player.maxHp * healPercent), '#ffcc44');
+    }
+  }
+
+  // ====================================================================
+  //  BLOOD / CHAOS / PSYCHIC / RUNE EFFECTS
+  // ====================================================================
+
+  /**
+   * Blood Ritual: sacrifice HP to boost damage and scorch enemies.
+   */
+  _doBloodRitual(hpCost, damageBoost, duration, radius) {
+    hpCost = hpCost || 20;
+    damageBoost = damageBoost || 1.5;
+    duration = duration || 5000;
+    radius = radius || 250;
+    var player = this.player;
+    if (!player) return;
+    var cost = Math.min(hpCost, Math.floor(player.hp - 1));
+    if (cost > 0) {
+      player.takeDamage(cost);
+    }
+    this._applyTempStatMod({ stat: 'attack', op: 'multiply', value: damageBoost }, duration);
+    this._doShockwave(player.x, player.y, Math.floor(cost * 2), radius);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.nova(player.x, player.y, '#cc2244');
+      window.ParticleSystem.screenFlash('#cc2244', 150);
+    }
+    window.game.addShake(4);
+  }
+
+  /**
+   * Blood Nova: sacrifice a portion of HP to unleash a devastating nova.
+   */
+  _doBloodNova(x, y, hpCostRatio, damagePerHp, radius) {
+    hpCostRatio = hpCostRatio || 0.3;
+    damagePerHp = damagePerHp || 2;
+    radius = radius || 350;
+    var player = this.player;
+    if (!player) return;
+    var cost = Math.floor(player.maxHp * hpCostRatio);
+    var actual = Math.min(cost, Math.floor(player.hp - 1));
+    if (actual > 0) player.takeDamage(actual);
+    this._doShockwave(x, y, Math.max(1, actual * damagePerHp), radius);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.layeredExplosion(x, y, 'big');
+      window.ParticleSystem.screenFlash('#cc2244', 250);
+    }
+    window.game.addShake(8);
+  }
+
+  /**
+   * Wild Magic: chaotic nova that applies a random status to enemies.
+   */
+  _doWildMagic(x, y, damage, radius, chaosMultiplierBoost) {
+    damage = damage || 60;
+    radius = radius || 220;
+    chaosMultiplierBoost = chaosMultiplierBoost || 0.5;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    var statuses = ['burn', 'poison', 'freeze', 'slow', 'shock', 'blind'];
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) > radius) continue;
+      var s = statuses[Math.floor(Math.random() * statuses.length)];
+      if (s === 'burn') {
+        e.burnTimer = Math.max(e.burnTimer || 0, 2000);
+        e.burnDamage = Math.max(e.burnDamage || 0, Math.floor(8 * chaosMultiplierBoost));
+      } else if (s === 'poison') {
+        e.poisonTimer = Math.max(e.poisonTimer || 0, 2500);
+        e.poisonDamage = Math.max(e.poisonDamage || 0, Math.floor(10 * chaosMultiplierBoost));
+      } else if (s === 'freeze') {
+        e.frozenTimer = Math.max(e.frozenTimer || 0, 1200);
+      } else if (s === 'slow') {
+        e.slowTimer = Math.max(e.slowTimer || 0, 2000);
+        e.slowAmount = Math.max(e.slowAmount || 0, 0.4);
+      } else if (s === 'shock') {
+        e._shockedTimer = Math.max(e._shockedTimer || 0, 1500);
+        e._paralyzeTimer = Math.max(e._paralyzeTimer || 0, 800);
+      } else {
+        e._blindTimer = Math.max(e._blindTimer || 0, 1500);
+        e._blindAmount = Math.max(e._blindAmount || 0, 0.5);
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(x, y, {
+        count: 24, speed: 220, life: 600,
+        colors: ['#ff66ff', '#66ffff', '#ffff66', '#ffffff'], size: 4, gravity: -20
+      });
+    }
+    window.game.addShake(5);
+  }
+
+  /**
+   * Chaos Orb: orb of chaos with a random secondary effect.
+   */
+  _doChaosOrb(x, y, damage, radius, randomEffect) {
+    damage = damage || 35;
+    radius = radius || 140;
+    this._doShockwave(x, y, damage, radius);
+    if (randomEffect) {
+      var roll = Math.floor(Math.random() * 3);
+      var enemies = window.game.enemies;
+      for (var i = 0; i < enemies.length; i++) {
+        var e = enemies[i];
+        if (!e.active) continue;
+        var dx = e.x - x, dy = e.y - y;
+        if (Math.sqrt(dx * dx + dy * dy) > radius) continue;
+        if (roll === 0) {
+          e.burnTimer = Math.max(e.burnTimer || 0, 2000);
+          e.burnDamage = Math.max(e.burnDamage || 0, 6);
+        } else if (roll === 1) {
+          e.poisonTimer = Math.max(e.poisonTimer || 0, 2000);
+          e.poisonDamage = Math.max(e.poisonDamage || 0, 8);
+        } else {
+          e._paralyzeTimer = Math.max(e._paralyzeTimer || 0, 1000);
+        }
+      }
+    }
+    if (window.ParticleSystem) window.ParticleSystem.nova(x, y, '#ff66ff');
+  }
+
+  /**
+   * Betray: damage and confuse the attacker, causing friendly fire.
+   */
+  _doBetray(damage, confuseEnemy, duration) {
+    damage = damage || 35;
+    duration = duration || 2000;
+    var player = this.player;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    nearest.takeDamage(damage);
+    if (confuseEnemy) {
+      nearest._blindTimer = Math.max(nearest._blindTimer || 0, duration);
+      nearest._blindAmount = Math.max(nearest._blindAmount || 0, 0.5);
+      nearest.frozenTimer = Math.max(nearest.frozenTimer || 0, duration * 0.5);
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(nearest.x, nearest.y, {
+        count: 8, speed: 100, life: 400,
+        colors: ['#aa88aa', '#cc99cc', '#886688'], size: 3, gravity: -20
+      });
+    }
+  }
+
+  /**
+   * Psychic Burst: psychic nova that marks all enemies vulnerable.
+   */
+  _doPsychicBurst(x, y, damage, radius, markAll) {
+    damage = damage || 55;
+    radius = radius || 200;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e._vulnerableTimer = Math.max(e._vulnerableTimer || 0, 3000);
+        e._vulnerableMult = Math.max(e._vulnerableMult || 0, 1.3);
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(x, y, {
+        count: 20, speed: 200, life: 500,
+        colors: ['#cc88ff', '#eeaaff', '#ffffff'], size: 3.5, gravity: -25
+      });
+    }
+    window.game.addShake(4);
+  }
+
+  /**
+   * Predict Shot: mark the nearest enemy, dealing bonus damage later.
+   */
+  _doPredictShot(bonusDamage, predictRange) {
+    bonusDamage = bonusDamage || 30;
+    predictRange = predictRange || 300;
+    var player = this.player;
+    var nearest = this._findNearestEnemy(player.x, player.y);
+    if (!nearest) return;
+    nearest.takeDamage(bonusDamage);
+    nearest._vulnerableTimer = Math.max(nearest._vulnerableTimer || 0, 3000);
+    nearest._vulnerableMult = Math.max(nearest._vulnerableMult || 0, 1.2);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.lightning(player.x, player.y, nearest.x, nearest.y, '#cc88ff');
+    }
+  }
+
+  /**
+   * Rune Explosion: explode rune energy around the player.
+   */
+  _doRuneExplosion(x, y, damage, radius, runeEffectBoost) {
+    damage = damage || 50;
+    radius = radius || 250;
+    runeEffectBoost = runeEffectBoost || 0.5;
+    this._doShockwave(x, y, damage, radius);
+    var enemies = window.game.enemies;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x, dy = e.y - y;
+      if (Math.sqrt(dx * dx + dy * dy) < radius) {
+        e._vulnerableTimer = Math.max(e._vulnerableTimer || 0, 2000);
+        e._vulnerableMult = Math.max(e._vulnerableMult || 0, 1 + runeEffectBoost);
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(x, y, {
+        count: 16, speed: 180, life: 500,
+        colors: ['#cc66ff', '#ff66cc', '#ffcc66', '#ffffff'], size: 3.5, gravity: -25
+      });
+      window.ParticleSystem.screenFlash('#cc66ff', 150);
+    }
+    window.game.addShake(4);
+  }
+  // ====================================================================
   //  TEMPORARY STAT BUFFS
   // ====================================================================
 
@@ -5800,6 +10377,7 @@ class SkillManager {
       stat: mod.stat,
       op: mod.op || 'add',
       value: mod.value,
+      condition: mod.condition || null,
       _tempId: tempId
     };
 
@@ -5971,6 +10549,30 @@ class SkillManager {
       remaining.splice(idx, 1);
     }
     return result;
+  }
+
+  /**
+   * Find the nearest active enemy to a position.
+   * @param {number} x - Origin X
+   * @param {number} y - Origin Y
+   * @returns {object|null} Nearest enemy or null
+   */
+  _findNearestEnemy(x, y) {
+    var enemies = window.game.enemies;
+    var nearest = null;
+    var nearestDist = Infinity;
+    for (var i = 0; i < enemies.length; i++) {
+      var e = enemies[i];
+      if (!e.active) continue;
+      var dx = e.x - x;
+      var dy = e.y - y;
+      var d = dx * dx + dy * dy;
+      if (d < nearestDist) {
+        nearestDist = d;
+        nearest = e;
+      }
+    }
+    return nearest;
   }
 }
 

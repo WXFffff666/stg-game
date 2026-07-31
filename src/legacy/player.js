@@ -2014,29 +2014,69 @@ class Player {
     this._recalculateStats();
   }
 
+  /**
+   * Evaluate a modifier's condition against the current HP ratio.
+   * Supported conditions:
+   *   'lowHp'  — active while below 30% HP
+   *   'highHp' — active while at/above 70% HP
+   * Unknown conditions default to true for forward compatibility.
+   * @param {string} condition
+   * @param {number} hpRatio - Current hp / maxHp
+   * @returns {boolean}
+   */
+  _conditionMet(condition, hpRatio) {
+    if (condition === 'lowHp') return hpRatio < 0.3;
+    if (condition === 'highHp') return hpRatio >= 0.7;
+    return true;
+  }
+
   // Rebuild `this.stats` from base + modifiers, then update derived properties
   _recalculateStats() {
     // Start with a clone of base stats
     var s = Object.assign({}, this._baseStats);
 
+    // Current HP ratio, used to evaluate conditional modifiers
+    // (e.g. 'lowHp' passives only apply while below 30% HP).
+    var hpRatio = this.hp / Math.max(this.maxHp, 1);
+
     // Apply each stat's accumulated modifiers
     for (var stat in this._modifiers) {
       if (!this._modifiers.hasOwnProperty(stat)) continue;
       var mods = this._modifiers[stat];
+      var setVal;
       var multSum = 0;
       var addSum = 0;
 
       for (var i = 0; i < mods.length; i++) {
-        if (mods[i].op === 'multiply') {
-          multSum += mods[i].value;
-        } else if (mods[i].op === 'add') {
-          addSum += mods[i].value;
+        var mod = mods[i];
+
+        // Skip modifiers whose condition is not currently met
+        if (mod.condition && !this._conditionMet(mod.condition, hpRatio)) continue;
+
+        if (mod.op === 'multiply') {
+          multSum += mod.value;
+        } else if (mod.op === 'add') {
+          addSum += mod.value;
+        } else if (mod.op === 'set') {
+          // 'set' replaces the base value; the last one wins
+          setVal = mod.value;
         }
       }
 
       // Base value — fall back to 0 for stats not in baseStats
       var base = (s[stat] !== undefined) ? s[stat] : 0;
-      s[stat] = base * (1 + multSum) + addSum;
+
+      if (setVal !== undefined) {
+        // Flag stats (e.g. droneBlock/fireTrail) are assigned directly;
+        // numeric 'set' still accumulates multiply/add on top of the set value.
+        if (typeof setVal === 'boolean') {
+          s[stat] = setVal;
+        } else {
+          s[stat] = setVal * (1 + multSum) + addSum;
+        }
+      } else {
+        s[stat] = base * (1 + multSum) + addSum;
+      }
     }
 
     // Armor penetration stat (default 0 if not set by faction/talent)
@@ -2071,9 +2111,8 @@ class Player {
     } else {
       this.hp = Math.max(0, Math.min(this.hp, this.maxHp));
     }
-    if (this.hp <= 0) {
-      this.hp = this.maxHp;
-    }
+    // hp <= 0 is left untouched: a dead player must not be revived here.
+    // Reviving is exclusively handled by revive mechanics (reviveCount, revive token).
 
     // Speed
     if (s.speed !== undefined) {
@@ -2203,6 +2242,12 @@ class Player {
       });
     }
 
+    // HP changed — re-evaluate conditional (e.g. lowHp) stat modifiers.
+    // Only recompute while alive: _recalculateStats preserves hp (incl. 0 when dead).
+    if (this.hp > 0) {
+      this._recalculateStats();
+    }
+
     return this.hp > 0;
   }
 
@@ -2218,6 +2263,8 @@ class Player {
     if (actualHeal > 0) {
       ParticleSystem.damageNumber(this.x, this.y - 20, '+' + Math.round(actualHeal), '#44ff44');
       ParticleSystem.healEffect(this.x, this.y);
+      // HP changed — re-evaluate conditional (e.g. lowHp) stat modifiers
+      this._recalculateStats();
     }
   }
 }

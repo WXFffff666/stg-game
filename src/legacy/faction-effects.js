@@ -1448,6 +1448,523 @@
     }
   };
 
+  // ===== Mass-content ext factions (20) =====
+  // extFac_* handlers reuse the themed templates above; keyed by full faction id
+  // (player.factionId === FACTIONS key, e.g. 'extFac_blaze').
+  HANDLERS.extFac_blaze = {
+    onBulletHit: function(ctx) {
+      var p = ctx.player;
+      ctx.enemy.burnTimer = Math.max(ctx.enemy.burnTimer || 0, stat(p, 'burnDuration', 2500));
+      ctx.enemy.burnDamage = stat(p, 'burnDamage', 8);
+      if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(ctx.enemy.x, ctx.enemy.y, {
+        count: 5, speed: 40, life: 600, colors: ['#ff4400', '#ff8800'], size: 3, gravity: -20
+      });
+    },
+    onKill: function(ctx) {
+      enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, 80).forEach(function(e) {
+        e.burnTimer = 1800; e.burnDamage = stat(ctx.player, 'burnDamage', 8) * 0.6;
+      });
+      if (ctx.ParticleSystem) ctx.ParticleSystem.explosion(ctx.enemy.x, ctx.enemy.y, 'small');
+    }
+  };
+
+  HANDLERS.extFac_frost = {
+    onBulletHit: function(ctx) {
+      var p = ctx.player;
+      if (Math.random() < stat(p, 'freezeChance', 0.08)) {
+        ctx.enemy.frozenTimer = Math.max(ctx.enemy.frozenTimer || 0, 1200);
+        if (ctx.ParticleSystem) ctx.ParticleSystem.shatterEffect(ctx.enemy.x, ctx.enemy.y);
+      } else {
+        ctx.enemy.slowTimer = Math.max(ctx.enemy.slowTimer || 0, stat(p, 'slowDuration', 2000));
+        ctx.enemy.slowAmount = stat(p, 'slowAmount', 0.4);
+      }
+    },
+    onKill: function(ctx) {
+      enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, 90).forEach(function(e) {
+        e.slowTimer = Math.max(e.slowTimer || 0, 1000); e.slowAmount = 0.3;
+      });
+      if (ctx.ParticleSystem) ctx.ParticleSystem.shatterEffect(ctx.enemy.x, ctx.enemy.y);
+    }
+  };
+
+  HANDLERS.extFac_storm = {
+    onBulletHit: function(ctx) {
+      var p = ctx.player;
+      if (Math.random() >= stat(p, 'chainLightningChance', 0.3)) return;
+      var dmg = Math.floor(ctx.damage * stat(p, 'chainDamage', 0.5));
+      if (ctx.chainDamage) ctx.chainDamage(ctx.enemy, dmg, 0);
+      else chainFrom(ctx, ctx.enemy, dmg, 0, Math.floor(stat(p, 'chainCount', 3)), stat(p, 'chainRange', 150) || 150, 0.7, '#ffdd44');
+    },
+    onKill: function(ctx) {
+      var n = nearestEnemy(ctx.game, ctx.enemy.x, ctx.enemy.y, 200, ctx.enemy);
+      if (n && ctx.ParticleSystem) {
+        ctx.ParticleSystem.lightning(ctx.enemy.x, ctx.enemy.y, n.x, n.y, '#ffdd44');
+        n.takeDamage(Math.floor(ctx.damage * 0.4));
+      }
+    }
+  };
+
+  HANDLERS.extFac_void = {
+    onBulletHit: function(ctx) {
+      var e = ctx.enemy, thresh = stat(ctx.player, 'voidExecuteThreshold', 0.15);
+      if (e.hp && e.maxHp && e.hp / e.maxHp < thresh && Math.random() < stat(ctx.player, 'voidExecuteChance', 0.2)) {
+        e.takeDamage(9999);
+        if (ctx.ParticleSystem) ctx.ParticleSystem.implosion(e.x, e.y);
+        return;
+      }
+      e._voidMark = (e._voidMark || 0) + stat(ctx.player, 'voidDamage', 8);
+      if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(e.x, e.y, {
+        count: 5, speed: 70, life: 450, color: '#8844cc', size: 3
+      });
+    },
+    onKill: function(ctx) {
+      ctx.player._voidExecutions = (ctx.player._voidExecutions || 0) + 1;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.implosion(ctx.enemy.x, ctx.enemy.y);
+    }
+  };
+
+  HANDLERS.extFac_holy = {
+    onBulletHit: function(ctx) {
+      ctx.player.heal(stat(ctx.player, 'healAuraAmount', 1.5) * 0.3);
+      ctx.enemy._holyBrand = 2000;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(ctx.enemy.x, ctx.enemy.y, {
+        count: 5, speed: 50, life: 500, color: '#ffeeaa', size: 3
+      });
+    },
+    onKill: function(ctx) {
+      ctx.player.heal(3);
+      if (ctx.ParticleSystem) ctx.ParticleSystem.healEffect(ctx.enemy.x, ctx.enemy.y);
+    }
+  };
+
+  HANDLERS.extFac_shadow = {
+    onBulletHit: function(ctx) {
+      ctx.enemy._shadowMarked = 2500;
+      ctx.enemy._shadowBonus = stat(ctx.player, 'stealthDamageBonus', 1.5) * 0.1;
+      if (Math.random() < 0.15) {
+        ctx.player._shadowStrikeReady = true;
+        if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(ctx.enemy.x, ctx.enemy.y, {
+          count: 4, speed: 40, life: 600, color: '#444466', size: 4
+        });
+      }
+    },
+    onKill: function(ctx) {
+      ctx.player._shadowKillCount = (ctx.player._shadowKillCount || 0) + 1;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.shieldBreak(ctx.enemy.x, ctx.enemy.y, '#555588');
+    }
+  };
+
+  HANDLERS.extFac_nature = {
+    onBulletHit: function(ctx) {
+      if (Math.random() < stat(ctx.player, 'vineRoot', 0.1)) {
+        ctx.enemy.slowTimer = Math.max(ctx.enemy.slowTimer || 0, 1500);
+        ctx.enemy._vineRooted = true;
+      }
+      spawnBurst(ctx.ParticleSystem, ctx.enemy.x, ctx.enemy.y, '#44cc66', 4);
+    },
+    onKill: function(ctx) { ctx.player.heal(Math.floor(stat(ctx.player, 'regenRate', 0.003) * ctx.player.maxHp * 5)); }
+  };
+
+  HANDLERS.extFac_steel = {
+    onBulletHit: function(ctx) {
+      ctx.enemy._shieldCrack = (ctx.enemy._shieldCrack || 0) + ctx.damage * 0.05;
+      ctx.enemy._armorShred = (ctx.enemy._armorShred || 0) + stat(ctx.player, 'armorPierce', 0.1);
+      if (ctx.ParticleSystem) ctx.ParticleSystem.shieldBreak(ctx.enemy.x, ctx.enemy.y, '#888899');
+    },
+    onKill: function(ctx) {
+      if (ctx.player.shield !== undefined) {
+        ctx.player.shield = Math.min(ctx.player.maxShield || 200, (ctx.player.shield || 0) + 6);
+      }
+    }
+  };
+
+  HANDLERS.extFac_chaos = {
+    onBulletHit: function(ctx) {
+      if (Math.random() >= stat(ctx.player, 'randomEffectChance', 0.15)) return;
+      var e = ctx.enemy, r = Math.floor(Math.random() * 5);
+      if (r === 0) { e.burnTimer = 1500; e.burnDamage = 6; }
+      else if (r === 1) { e.poisonTimer = 2000; e.poisonDamage = 5; }
+      else if (r === 2) { e.frozenTimer = 800; }
+      else if (r === 3) { e.slowTimer = 1500; e.slowAmount = 0.35; }
+      else e.takeDamage(Math.floor(ctx.damage * stat(ctx.player, 'chaosMultiplier', 0.2)));
+      if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(e.x, e.y, { count: 8, speed: 100, life: 400, colors: ['#ff66ff', '#44ffaa', '#ffaa44'], size: 2 });
+    },
+    onKill: function(ctx) {
+      if (Math.random() < 0.2) enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, 100).forEach(function(e) { e.takeDamage(Math.floor(ctx.damage * 0.25)); });
+    }
+  };
+
+  HANDLERS.extFac_crystal = {
+    onBulletHit: function(ctx) {
+      var shards = stat(ctx.player, 'crystalShards', 4) || stat(ctx.player, 'crystalShardCount', 1);
+      for (var i = 0; i < shards; i++) {
+        var ang = (i / shards) * Math.PI * 2;
+        var tx = ctx.enemy.x + Math.cos(ang) * 20, ty = ctx.enemy.y + Math.sin(ang) * 20;
+        var n = nearestEnemy(ctx.game, tx, ty, 80, ctx.enemy);
+        if (n) n.takeDamage(Math.floor(ctx.damage * stat(ctx.player, 'shatterDamage', 0.7) * 0.15));
+      }
+      if (ctx.ParticleSystem) ctx.ParticleSystem.shatterEffect(ctx.enemy.x, ctx.enemy.y);
+      ctx.enemy._crystalEmbedded = 2000;
+    },
+    onKill: function(ctx) {
+      enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, 90).forEach(function(e) {
+        if (Math.random() < 0.35) e.takeDamage(Math.floor(ctx.damage * stat(ctx.player, 'shatterDamage', 0.7) * 0.3));
+      });
+      if (ctx.ParticleSystem) ctx.ParticleSystem.shatterEffect(ctx.enemy.x, ctx.enemy.y);
+    }
+  };
+
+  HANDLERS.extFac_blood = {
+    onBulletHit: function(ctx) {
+      ctx.enemy._bloodRite = (ctx.enemy._bloodRite || 0) + 1;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.screenFlash('rgba(204,0,0,0.08)', 80);
+    },
+    onKill: function(ctx) {
+      var bonus = stat(ctx.player, 'bloodRageDamage', 0.7);
+      ctx.player._bloodFrenzy = 3000;
+      ctx.player._bloodFrenzyMult = 1 + bonus * 0.1;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.explosion(ctx.enemy.x, ctx.enemy.y, 'small');
+    }
+  };
+
+  HANDLERS.extFac_wind = {
+    onBulletHit: function(ctx) {
+      var force = stat(ctx.player, 'windPushForce', 80);
+      pushEnemyFrom(ctx.player.x, ctx.player.y, ctx.enemy, force * 0.15);
+      ctx.enemy._windShear = 1200;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(ctx.enemy.x, ctx.enemy.y, {
+        count: 6, speed: 110, life: 350, color: '#66ffaa', size: 2
+      });
+    },
+    onKill: function(ctx) {
+      enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, stat(ctx.player, 'windPushRadius', 180)).forEach(function(e) {
+        pushEnemyFrom(ctx.enemy.x, ctx.enemy.y, e, 40);
+      });
+    }
+  };
+
+  HANDLERS.extFac_poison = {
+    onBulletHit: function(ctx) {
+      var p = ctx.player;
+      ctx.enemy.poisonTimer = Math.max(ctx.enemy.poisonTimer || 0, stat(p, 'poisonDuration', 3000));
+      ctx.enemy.poisonDamage = stat(p, 'poisonDamage', 8);
+      ctx.enemy._poisonStacks = (ctx.enemy._poisonStacks || 0) + 1;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(ctx.enemy.x, ctx.enemy.y, {
+        count: 6, speed: 30, life: 800, colors: ['#66cc44', '#88ff66'], size: 2.5, gravity: -10
+      });
+    },
+    onKill: function(ctx) {
+      if (Math.random() > stat(ctx.player, 'poisonSpread', 0.2)) return;
+      var near = nearestEnemy(ctx.game, ctx.enemy.x, ctx.enemy.y, 120, ctx.enemy);
+      if (near) {
+        near.poisonTimer = 2500;
+        near.poisonDamage = stat(ctx.player, 'poisonDamage', 8) * 0.7;
+      }
+      if (ctx.ParticleSystem) ctx.ParticleSystem.paralyzeEffect(ctx.enemy.x, ctx.enemy.y);
+    }
+  };
+
+  HANDLERS.extFac_mech = {
+    onBulletHit: function(ctx) {
+      ctx.enemy._mechTagged = 2000;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.spark(ctx.enemy.x, ctx.enemy.y);
+    },
+    onKill: function(ctx) {
+      ctx.player.heal(Math.floor(ctx.player.maxHp * stat(ctx.player, 'repairRate', 0.01)));
+      ctx.player._robotCharge = (ctx.player._robotCharge || 0) + 1;
+    }
+  };
+
+  HANDLERS.extFac_star = {
+    onBulletHit: function(ctx) {
+      ctx.player._starCharge = Math.min(stat(ctx.player, 'maxStarCharge', 100), (ctx.player._starCharge || 0) + stat(ctx.player, 'chargeRate', 5));
+      if (ctx.player._starCharge >= stat(ctx.player, 'maxStarCharge', 100)) {
+        enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, 120).forEach(function(e) { e.takeDamage(stat(ctx.player, 'chargeRate', 5) * 8); });
+        ctx.player._starCharge = 0;
+        if (ctx.ParticleSystem) ctx.ParticleSystem.nova(ctx.enemy.x, ctx.enemy.y, '#ffff88');
+      }
+    },
+    onKill: function(ctx) {
+      ctx.player._starCharge = Math.min(stat(ctx.player, 'maxStarCharge', 100), (ctx.player._starCharge || 0) + 10);
+    }
+  };
+
+  HANDLERS.extFac_time = {
+    onBulletHit: function(ctx) {
+      ctx.enemy.slowTimer = Math.max(ctx.enemy.slowTimer || 0, stat(ctx.player, 'timeSlowDuration', 3000));
+      ctx.enemy.slowAmount = Math.max(ctx.enemy.slowAmount || 0, stat(ctx.player, 'timeSlowAmount', 0.3));
+      ctx.enemy._timeWarped = true;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(ctx.enemy.x, ctx.enemy.y, {
+        count: 3, speed: 20, life: 700, color: '#ffcc00', size: 4
+      });
+    },
+    onKill: function(ctx) {
+      ctx.player._timeKillBoost = 2000;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.screenFlash('rgba(255,204,0,0.15)', 150);
+    }
+  };
+
+  HANDLERS.extFac_gravity = {
+    onBulletHit: function(ctx) {
+      var p = ctx.player, rad = stat(p, 'gravityRadius', 200);
+      enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, rad).forEach(function(e) {
+        if (e === ctx.enemy) return;
+        pullEnemyToward(ctx.enemy.x, ctx.enemy.y, e, stat(p, 'gravitySlow', 0.35) * 18);
+        e.slowTimer = Math.max(e.slowTimer || 0, 600);
+        e.slowAmount = Math.max(e.slowAmount || 0, stat(p, 'gravitySlow', 0.35));
+      });
+      if (ctx.ParticleSystem) ctx.ParticleSystem.implosion(ctx.enemy.x, ctx.enemy.y);
+    },
+    onKill: function(ctx) {
+      ctx.enemy._gravityWell = { x: ctx.enemy.x, y: ctx.enemy.y, life: 1.5 };
+      if (ctx.ParticleSystem) ctx.ParticleSystem.nova(ctx.enemy.x, ctx.enemy.y, '#6644aa');
+    }
+  };
+
+  HANDLERS.extFac_sonic = {
+    onBulletHit: function(ctx) {
+      var r = stat(ctx.player, 'sonicRadius', 120);
+      enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, r).forEach(function(e) {
+        e._sonicStun = Math.max(e._sonicStun || 0, 400);
+        e.takeDamage(Math.floor(ctx.damage * stat(ctx.player, 'sonicDamage', 0.5) * 0.15));
+      });
+      if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(ctx.enemy.x, ctx.enemy.y, {
+        count: 10, speed: 130, life: 350, color: '#cc88ff', size: 2
+      });
+    },
+    onKill: function(ctx) {
+      if (ctx.ParticleSystem) ctx.ParticleSystem.reactionEffect(ctx.enemy.x, ctx.enemy.y, 'sonic');
+    }
+  };
+
+  HANDLERS.extFac_plague = {
+    onBulletHit: function(ctx) {
+      ctx.enemy._decayStacks = (ctx.enemy._decayStacks || 0) + 1;
+      ctx.enemy._decayRate = stat(ctx.player, 'decayRate', 0.04);
+      ctx.enemy._decayDuration = stat(ctx.player, 'decayDuration', 4) * 1000;
+      ctx.enemy.poisonTimer = Math.max(ctx.enemy.poisonTimer || 0, stat(ctx.player, 'poisonDuration', 3000));
+      ctx.enemy.poisonDamage = stat(ctx.player, 'poisonDamage', 8);
+      if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(ctx.enemy.x, ctx.enemy.y, { count: 4, speed: 25, life: 900, color: '#88aa44', size: 2 });
+    },
+    onKill: function(ctx) {
+      enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, 110).forEach(function(e) {
+        e._decayStacks = (e._decayStacks || 0) + 1;
+        e._decayRate = stat(ctx.player, 'decayRate', 0.04);
+      });
+      if (ctx.ParticleSystem) ctx.ParticleSystem.paralyzeEffect(ctx.enemy.x, ctx.enemy.y);
+    }
+  };
+
+  HANDLERS.extFac_rune = {
+    onBulletHit: function(ctx) {
+      if (Math.random() < stat(ctx.player, 'runeDrop', 0.15)) {
+        ctx.enemy._runeMark = stat(ctx.player, 'runeDuration', 5000);
+        ctx.enemy._runePower = stat(ctx.player, 'runeEffect', 0.3);
+      }
+      spawnBurst(ctx.ParticleSystem, ctx.enemy.x, ctx.enemy.y, '#cc66ff', 4);
+    },
+    onKill: function(ctx) {
+      ctx.player._runeCharges = (ctx.player._runeCharges || 0) + 1;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.nova(ctx.enemy.x, ctx.enemy.y, '#cc66ff');
+    }
+  };
+
+  // ===== W3-29: New ext factions (8) =====
+  HANDLERS.extFac_necro = {
+    onBulletHit: function(ctx) {
+      ctx.enemy._necroCurse = (ctx.enemy._necroCurse || 0) + stat(ctx.player, 'necroCurseDamage', 0.1);
+      ctx.enemy._necroCurseTimer = 3000;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(ctx.enemy.x, ctx.enemy.y, {
+        count: 5, speed: 40, life: 700, color: '#5c8a4a', size: 3
+      });
+    },
+    onKill: function(ctx) {
+      var skel = stat(ctx.player, 'necroSkeletonCount', 0);
+      if (skel > 0 && ctx.game && ctx.game.addEntity) {
+        ctx.game.addEntity({
+          x: ctx.enemy.x, y: ctx.enemy.y, size: 16, _age: 0, lifetime: 5, active: true,
+          category: 'particle', drawLayer: 2, _skeleton: true, _dmg: stat(ctx.player, 'necroCurseDamage', 0.1) * 8,
+          update: function(dt) {
+            this._age += dt;
+            if (this._age >= this.lifetime) { this.active = false; ctx.game.removeEntity(this); return; }
+            var n = nearestEnemy(ctx.game, this.x, this.y, 180, this);
+            if (n && n.active) { n.takeDamage(Math.floor(this._dmg)); n.poisonTimer = Math.max(n.poisonTimer || 0, 1200); n.poisonDamage = Math.max(n.poisonDamage || 0, 3); }
+          },
+          draw: function(c) { c.save(); c.fillStyle = 'rgba(124,160,80,0.85)'; c.fillRect(this.x - 8, this.y - 8, 16, 16); c.restore(); }
+        });
+      }
+      if (ctx.ParticleSystem) ctx.ParticleSystem.paralyzeEffect(ctx.enemy.x, ctx.enemy.y);
+    }
+  };
+
+  HANDLERS.extFac_iceberg = {
+    onBulletHit: function(ctx) {
+      var p = ctx.player, slam = stat(p, 'icebergSlamDamage', 8);
+      if (slam > 0) {
+        enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, 90).forEach(function(e) {
+          if (e !== ctx.enemy) e.takeDamage(Math.floor(slam));
+        });
+      }
+      if (Math.random() < stat(p, 'slowChance', 0.2)) {
+        ctx.enemy.slowTimer = Math.max(ctx.enemy.slowTimer || 0, 1500);
+        ctx.enemy.slowAmount = Math.max(ctx.enemy.slowAmount || 0, 0.35);
+      }
+      if (ctx.ParticleSystem) ctx.ParticleSystem.shatterEffect(ctx.enemy.x, ctx.enemy.y);
+    },
+    onKill: function(ctx) {
+      if (stat(ctx.player, 'icebergCrush', 0)) {
+        enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, 110).forEach(function(e) {
+          e.slowTimer = Math.max(e.slowTimer || 0, 1800);
+          e.slowAmount = Math.max(e.slowAmount || 0, 0.4);
+        });
+      }
+      if (ctx.ParticleSystem) ctx.ParticleSystem.shatterEffect(ctx.enemy.x, ctx.enemy.y);
+    }
+  };
+
+  HANDLERS.extFac_voidwalker = {
+    onBulletHit: function(ctx) {
+      var p = ctx.player;
+      if (Math.random() < stat(p, 'voidwalkerStrikeChance', 0.1)) {
+        ctx.enemy.takeDamage(Math.floor(ctx.damage * (stat(p, 'voidwalkerDamage', 0.5))));
+        if (ctx.ParticleSystem) ctx.ParticleSystem.implosion(ctx.enemy.x, ctx.enemy.y);
+      }
+      ctx.enemy._voidPhaseMark = 1500;
+      if (ctx.ParticleSystem) spawnBurst(ctx.ParticleSystem, ctx.enemy.x, ctx.enemy.y, '#8a6fe0', 4);
+    },
+    onKill: function(ctx) {
+      if (stat(ctx.player, 'voidPhaseShift', 0)) {
+        ctx.player._phantomBlink = 400;
+      }
+      if (ctx.ParticleSystem) ctx.ParticleSystem.nova(ctx.enemy.x, ctx.enemy.y, '#8a6fe0');
+    }
+  };
+
+  HANDLERS.extFac_alchemist = {
+    onBulletHit: function(ctx) {
+      if (Math.random() < stat(ctx.player, 'alchemyPotionChance', 0.15)) {
+        ctx.player.heal(2);
+        if (ctx.ParticleSystem) ctx.ParticleSystem.healEffect(ctx.enemy.x, ctx.enemy.y);
+      }
+      ctx.enemy._alchemyMark = 2000;
+      if (ctx.ParticleSystem) spawnBurst(ctx.ParticleSystem, ctx.enemy.x, ctx.enemy.y, '#d4a017', 5);
+    },
+    onKill: function(ctx) {
+      var bonus = 1 + stat(ctx.player, 'alchemyGoldBonus', 0.15);
+      ctx.player._bonusGold = (ctx.player._bonusGold || 0) + Math.floor(2 * bonus);
+      if (ctx.ParticleSystem) ctx.ParticleSystem.levelUpEffect(ctx.enemy.x, ctx.enemy.y);
+    }
+  };
+
+  HANDLERS.extFac_berserker = {
+    onBulletHit: function(ctx) {
+      var gain = stat(ctx.player, 'berserkerRageGain', 0.05);
+      ctx.player._berserkerRage = Math.min(100, (ctx.player._berserkerRage || 0) + gain * 20);
+      ctx.enemy._berserkMark = 1500;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(ctx.enemy.x, ctx.enemy.y, {
+        count: 3, speed: 90, life: 300, color: '#e04830', size: 2
+      });
+    },
+    onKill: function(ctx) {
+      ctx.player._berserkerRage = Math.min(100, (ctx.player._berserkerRage || 0) + 10);
+      if (ctx.ParticleSystem) ctx.ParticleSystem.explosion(ctx.enemy.x, ctx.enemy.y, 'small');
+    },
+    tick: function(player, dt) {
+      var rage = player._berserkerRage || 0;
+      if (rage > 0) {
+        player._berserkAttackMult = 1 + rage / 100 * 0.5;
+        player._berserkSpeedMult = 1 + rage / 100 * 0.4;
+        if (stat(player, 'berserkerUnstoppable', 0)) {
+          player._berserkSpeedMult = Math.max(player._berserkSpeedMult, 1.6);
+        }
+      }
+    }
+  };
+
+  HANDLERS.extFac_hexblade = {
+    onBulletHit: function(ctx) {
+      if (Math.random() < stat(ctx.player, 'hexbladeHexChance', 0.1)) {
+        ctx.enemy._hexbladeMark = 3000;
+        ctx.enemy._hexbladeBonus = stat(ctx.player, 'critMult', 1.5) * 0.15;
+        ctx.enemy._vulnerableTimer = Math.max(ctx.enemy._vulnerableTimer || 0, 2000);
+        ctx.enemy._vulnerableMult = Math.max(ctx.enemy._vulnerableMult || 0, 1 + ctx.enemy._hexbladeBonus);
+        if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(ctx.enemy.x, ctx.enemy.y, {
+          count: 5, speed: 60, life: 500, color: '#a44cd6', size: 2
+        });
+      }
+    },
+    onKill: function(ctx) {
+      var burst = stat(ctx.player, 'hexbladeBurstDamage', 0);
+      if (burst > 0) {
+        enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, 110).forEach(function(e) {
+          e.takeDamage(Math.floor(burst * 0.3));
+        });
+        if (ctx.ParticleSystem) ctx.ParticleSystem.nova(ctx.enemy.x, ctx.enemy.y, '#a44cd6');
+      }
+      if (stat(ctx.player, 'hexbladeChain', 0)) {
+        var n = nearestEnemy(ctx.game, ctx.enemy.x, ctx.enemy.y, 140, ctx.enemy);
+        if (n) { n._hexbladeMark = 2500; n._vulnerableTimer = 1500; n._vulnerableMult = 1.2; }
+      }
+    }
+  };
+
+  HANDLERS.extFac_titan = {
+    onBulletHit: function(ctx) {
+      var p = ctx.player, slam = stat(p, 'titanSlamDamage', 8);
+      if (slam > 0) {
+        enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, 100).forEach(function(e) {
+          if (e !== ctx.enemy) e.takeDamage(Math.floor(slam * 0.6));
+        });
+      }
+      if (Math.random() < stat(p, 'titanStunChance', 0.1)) {
+        ctx.enemy.frozenTimer = Math.max(ctx.enemy.frozenTimer || 0, 500);
+      }
+      if (ctx.game && ctx.game.addShake) ctx.game.addShake(2);
+      if (ctx.ParticleSystem) ctx.ParticleSystem.explosion(ctx.enemy.x, ctx.enemy.y, 'small');
+    },
+    onKill: function(ctx) {
+      enemiesInRadius(ctx.game, ctx.enemy.x, ctx.enemy.y, 90).forEach(function(e) {
+        e.takeDamage(Math.floor(stat(ctx.player, 'titanSlamDamage', 8)));
+      });
+      if (ctx.game && ctx.game.addShake) ctx.game.addShake(4);
+    }
+  };
+
+  HANDLERS.extFac_hive = {
+    onBulletHit: function(ctx) {
+      var sting = stat(ctx.player, 'hiveStingDamage', 3);
+      if (sting > 0) {
+        ctx.enemy.poisonTimer = Math.max(ctx.enemy.poisonTimer || 0, 2000);
+        ctx.enemy.poisonDamage = Math.max(ctx.enemy.poisonDamage || 0, sting);
+      }
+      ctx.enemy._hiveStung = (ctx.enemy._hiveStung || 0) + 1;
+      if (ctx.ParticleSystem) ctx.ParticleSystem.spawn(ctx.enemy.x, ctx.enemy.y, {
+        count: 3, speed: 50, life: 400, color: '#e8b030', size: 2
+      });
+    },
+    onKill: function(ctx) {
+      var stingers = stat(ctx.player, 'hiveStingers', 2);
+      if (stat(ctx.player, 'hiveSwarm', 0) && ctx.game && ctx.game.addEntity) {
+        for (var i = 0; i < stingers; i++) {
+          ctx.game.addEntity({
+            x: ctx.enemy.x, y: ctx.enemy.y, size: 6, _age: 0, lifetime: 3, active: true,
+            category: 'particle', drawLayer: 2, _sting: true, _dmg: stat(ctx.player, 'hiveStingDamage', 3),
+            _vx: Math.cos(i * 2.1) * 60, _vy: Math.sin(i * 2.1) * 60,
+            update: function(dt) {
+              this._age += dt;
+              this.x += this._vx * dt; this.y += this._vy * dt;
+              if (this._age >= this.lifetime) { this.active = false; ctx.game.removeEntity(this); return; }
+              var n = nearestEnemy(ctx.game, this.x, this.y, 60, this);
+              if (n && n.active) { n.takeDamage(Math.floor(this._dmg)); n.poisonTimer = 1000; n.poisonDamage = Math.max(n.poisonDamage || 0, 2); this.active = false; }
+            },
+            draw: function(c) { c.save(); c.fillStyle = '#e8b030'; c.fillRect(this.x - 3, this.y - 3, 6, 6); c.restore(); }
+          });
+        }
+      }
+      if (ctx.ParticleSystem) ctx.ParticleSystem.paralyzeEffect(ctx.enemy.x, ctx.enemy.y);
+    }
+  };
+
   // Remove any stray placeholder keys
   delete HANDLERS._BATCH41_;
   delete HANDLERS._BATCH61_;
@@ -1460,7 +1977,12 @@
     'light','dark','lava','steam','dust','metal','glass','silk','bone','arrow','spear','hammer','whip','sword','ax',
     'dagger','staff','bow','wolf','bear','eagle','snake','lion','tiger','fox','crane','dragon','phoenix',
     'nightmare','fate','destiny','karma','order','truth','lies','forest','mountain','river','ocean','desert','tundra',
-    'phantom','chain','decay','crystal','momentum','pact','dream','forge','rebound','shroud'
+    'phantom','chain','decay','crystal','momentum','pact','dream','forge','rebound','shroud',
+    'extFac_blaze','extFac_frost','extFac_storm','extFac_void','extFac_holy','extFac_shadow','extFac_nature',
+    'extFac_steel','extFac_chaos','extFac_crystal','extFac_blood','extFac_wind','extFac_poison','extFac_mech',
+    'extFac_star','extFac_time','extFac_gravity','extFac_sonic','extFac_plague','extFac_rune',
+    'extFac_necro','extFac_iceberg','extFac_voidwalker','extFac_alchemist','extFac_berserker',
+    'extFac_hexblade','extFac_titan','extFac_hive'
   ];
 
   function _call(method, factionId, arg) {

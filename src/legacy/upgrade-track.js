@@ -34,9 +34,14 @@ var UpgradeTrack = {
   _checkMilestone(type, id, level) {
     if (UPGRADE_MILESTONES.indexOf(level) < 0) return;
     var ui = window.ui;
-    var label = type === 'weapon' ? '武器' : (type === 'skill' ? '技能' : '流派');
+    var label = type === 'weapons' ? '武器' : (type === 'skills' ? '技能' : '流派');
     var name = id;
-    if (type === 'weapon' && GAME_CONFIG.WEAPONS[id]) name = GAME_CONFIG.WEAPONS[id].name;
+    if (type === 'weapons' && GAME_CONFIG.WEAPONS[id]) name = GAME_CONFIG.WEAPONS[id].name;
+    if (type === 'skills' && GAME_CONFIG.SKILLS) {
+      for (var i = 0; i < GAME_CONFIG.SKILLS.length; i++) {
+        if (GAME_CONFIG.SKILLS[i].id === id) { name = GAME_CONFIG.SKILLS[i].name; break; }
+      }
+    }
     if (ui && ui.showToast) {
       ui.showToast('⭐ ' + label + ' [' + name + '] 达到 Lv.' + level + ' 里程碑！', 2500, '#ffdd00');
     }

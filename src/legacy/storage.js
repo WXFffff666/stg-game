@@ -24,6 +24,29 @@ var _safeStorage = (function() {
     console.warn('localStorage unavailable, using memory fallback (data won\'t persist)');
   }
 
+  /**
+   * True when the error indicates the storage quota was exhausted
+   * (QuotaExceededError, Firefox's NS_ERROR_DOM_QUOTA_REACHED, or legacy code 22).
+   */
+  function _isQuotaError(e) {
+    if (!e) return false;
+    return e.name === 'QuotaExceededError' ||
+           e.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
+           e.code === 22;
+  }
+
+  /**
+   * Surface a storage-full warning instead of silently discarding writes.
+   */
+  function _warnQuota() {
+    console.warn('localStorage quota exceeded — write rejected');
+    try {
+      if (window.ui && typeof window.ui.showToast === 'function') {
+        window.ui.showToast('存储空间不足，进度可能无法保存', 3000, '#ff6644');
+      }
+    } catch (e) { /* ignore */ }
+  }
+
   return {
     getItem: function(key) {
       if (useMemory) return memoryStore.hasOwnProperty(key) ? memoryStore[key] : null;
@@ -31,14 +54,57 @@ var _safeStorage = (function() {
     },
     setItem: function(key, value) {
       if (useMemory) { memoryStore[key] = value; return; }
-      try { localStorage.setItem(key, value); } catch (e) { memoryStore[key] = value; }
+      try {
+        localStorage.setItem(key, value);
+      } catch (e) {
+        if (_isQuotaError(e)) {
+          // Quota exceeded: warn the player and do NOT silently fall back to
+          // memory (data would appear saved but be lost on reload).
+          _warnQuota();
+          return;
+        }
+        // Other failures (e.g. storage disabled mid-session): switch to memory
+        // so later reads stay symmetric with this write.
+        useMemory = true;
+        memoryStore[key] = value;
+      }
     },
     removeItem: function(key) {
       if (useMemory) { delete memoryStore[key]; return; }
-      try { localStorage.removeItem(key); } catch (e) { delete memoryStore[key]; }
+      try { localStorage.removeItem(key); } catch (e) { useMemory = true; delete memoryStore[key]; }
     }
   };
 })();
+
+// ====================================================================
+//  CRC-32 (IEEE 802.3, reflected polynomial 0xEDB88320)
+//  Zero-dependency implementation used for save integrity checks.
+// ====================================================================
+
+var _crcTable = (function () {
+  var table = new Array(256);
+  for (var i = 0; i < 256; i++) {
+    var c = i;
+    for (var j = 0; j < 8; j++) {
+      c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+    }
+    table[i] = c >>> 0;
+  }
+  return table;
+})();
+
+/**
+ * Compute the standard CRC-32 of a string.
+ * @param {string} str — input string (code units are processed as bytes)
+ * @returns {number} unsigned 32-bit CRC
+ */
+function _crc32(str) {
+  var crc = 0xFFFFFFFF;
+  for (var i = 0; i < str.length; i++) {
+    crc = _crcTable[(crc ^ str.charCodeAt(i)) & 0xFF] ^ (crc >>> 8);
+  }
+  return (crc ^ 0xFFFFFFFF) >>> 0;
+}
 
 // ====================================================================
 //  StorageManager — game progress save/load
@@ -46,14 +112,23 @@ var _safeStorage = (function() {
 
 var StorageManager = {
   _KEY: 'stg_save',
-  _VERSION: 1,
+  _VERSION: 2,
 
   /**
-   * Compute a simple checksum over numeric values in state.
-   * XOR of all numbers found at the top level and inside learnedSkills lengths.
-   * Prevents casual editing of saved data.
+   * Compute the save checksum: CRC-32 over the serialized state.
+   * Full-content hash (unlike the field-selective XOR used by v1), so any
+   * byte change in the payload invalidates the checksum.
    */
   _checksum: function (state) {
+    return _crc32(JSON.stringify(state));
+  },
+
+  /**
+   * Legacy XOR checksum used by v1 saves — kept only so old saves remain
+   * loadable. XOR of all numbers found at the top level and inside
+   * learnedSkills lengths.
+   */
+  _checksumLegacy: function (state) {
     var hash = 0;
     // Top-level numeric fields
     if (typeof state.score === 'number') hash ^= state.score;
@@ -89,6 +164,19 @@ var StorageManager = {
       }
     }
     return hash >>> 0; // unsigned 32-bit
+  },
+
+  /**
+   * Version-migration hook. Called by loadGame whenever a save is older than
+   * the current _VERSION. Currently a no-op placeholder — the v1 schema is
+   * already compatible with v2; future field changes should be applied here.
+   * @param {Object} state       — decoded save state (may be mutated in place)
+   * @param {number} fromVersion — the version the save was written with
+   * @returns {Object} the (possibly migrated) state
+   */
+  _migrate: function (state, fromVersion) {
+    // Migration hook — currently a no-op (v1 schema is v2-compatible).
+    return state;
   },
 
   /**
@@ -130,17 +218,30 @@ var StorageManager = {
       if (!raw) return null;
 
       var payload = JSON.parse(raw);
-      if (!payload || payload.v !== this._VERSION || typeof payload.c !== 'number' || typeof payload.d !== 'string') {
+      if (!payload || typeof payload.c !== 'number' || typeof payload.d !== 'string') {
+        return null;
+      }
+
+      var version = payload.v;
+      if (typeof version !== 'number' || version < 1 || version > this._VERSION) {
         return null;
       }
 
       var jsonStr = decodeURIComponent(escape(atob(payload.d)));
       var state = JSON.parse(jsonStr);
 
-      // Verify checksum
-      if (this._checksum(state) !== payload.c) {
+      // Verify checksum — v1 saves used the legacy XOR checksum, v2+ uses CRC-32.
+      var checksumOk = (version < 2)
+        ? (this._checksumLegacy(state) === payload.c)
+        : (this._checksum(state) === payload.c);
+      if (!checksumOk) {
         console.warn('StorageManager: checksum mismatch — save may have been tampered');
         return null;
+      }
+
+      // Migrate older saves to the current format.
+      if (version < this._VERSION) {
+        this._migrate(state, version);
       }
 
       // Convert learnedSkills from array of [key, count] pairs back to Map
