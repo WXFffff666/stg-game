@@ -677,6 +677,14 @@ Item.prototype = {
         player.heal(-val);
         break;
 
+      case 'catalystFire':
+      case 'catalystVoid':
+        // 融合剂: 直接加入融合材料背包 (SkillManager)
+        if (window.skillManager && typeof window.skillManager.addCatalyst === 'function') {
+          window.skillManager.addCatalyst(effect, 1);
+        }
+        break;
+
       default:
         break;
     }
@@ -694,11 +702,16 @@ Item.prototype = {
     // this is a no-op fallback in case particles aren't initialized.
   },
 
-  /** Mark item as dead and remove from game. */
+  /** Mark item as dead, return to pool and remove from game. */
   _deactivate: function () {
+    if (!this.active) return; // guard: never return the same object twice
     this.active = false;
-    if (window.game && typeof window.game.removeEntity === 'function') {
-      window.game.removeEntity(this);
+    var g = window.game;
+    if (g && typeof g.removeEntity === 'function') {
+      g.removeEntity(this);
+    }
+    if (g && g.itemPool) {
+      g.returnToPool(g.itemPool, this, 100);
     }
   },
 
@@ -735,7 +748,7 @@ ItemSpawner.prototype = {
     var cx = Math.max(margin, Math.min(GAME_CONFIG.BALANCE.CANVAS_WIDTH - margin, x));
     var cy = Math.max(margin, Math.min(GAME_CONFIG.BALANCE.CANVAS_HEIGHT - margin, y));
 
-    var item = new Item(cx, cy, itemCfg);
+    var item = window.createItem(cx, cy, itemCfg);
 
     if (window.game && typeof window.game.addEntity === 'function') {
       window.game.addEntity(item);
@@ -775,7 +788,7 @@ ItemSpawner.prototype = {
   spawnById: function (id, x, y) {
     var cfg = this.getConfigById(id);
     if (!cfg) return null;
-    var item = new Item(x, y, cfg);
+    var item = window.createItem(x, y, cfg);
     if (window.game && typeof window.game.addEntity === 'function') {
       window.game.addEntity(item);
     }
@@ -822,6 +835,16 @@ ItemSpawner.prototype = {
 };
 
 // ==================== GoldCoin ====================
+
+// Module-level cache of radial gradients, one per item type. A CanvasGradient
+// is an immutable color-stop definition interpreted in the user space active at
+// fill time, so a single object is reused across frames: ctx.translate repositions
+// it, ctx.scale(r/GRAD_R) resizes it (path and gradient scale together, keeping
+// their relative geometry pixel-identical to a freshly created per-frame gradient).
+var _gradientCache = {};
+// Fixed reference radius the cached gradients are defined at; scaled to the
+// animated radius at draw time.
+var GRAD_R = 10;
 
 /**
  * Physical gold coin that drops from killed enemies.
@@ -946,20 +969,24 @@ GoldCoin.prototype = {
     ctx.fillStyle = 'rgba(218,165,32,0.2)';
     ctx.fill();
 
-    // Gold gradient body
-    var grad = ctx.createRadialGradient(
-      this.x - r * 0.2, this.y - r * 0.3, 0,
-      this.x, this.y, r
-    );
-    grad.addColorStop(0, '#FFF8DC');
-    grad.addColorStop(0.3, '#FFD700');
-    grad.addColorStop(0.7, '#DAA520');
-    grad.addColorStop(1, '#B8860B');
-
+    // Gold gradient body (cached gradient; translate+scale reposition/resize it)
+    var grad = _gradientCache.coin;
+    if (!grad) {
+      grad = ctx.createRadialGradient(-GRAD_R * 0.2, -GRAD_R * 0.3, 0, 0, 0, GRAD_R);
+      grad.addColorStop(0, '#FFF8DC');
+      grad.addColorStop(0.3, '#FFD700');
+      grad.addColorStop(0.7, '#DAA520');
+      grad.addColorStop(1, '#B8860B');
+      _gradientCache.coin = grad;
+    }
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.scale(r / GRAD_R, r / GRAD_R);
     ctx.beginPath();
-    ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+    ctx.arc(0, 0, GRAD_R, 0, Math.PI * 2);
     ctx.fillStyle = grad;
     ctx.fill();
+    ctx.restore();
 
     // Shine highlight (upper-left)
     ctx.beginPath();
@@ -974,18 +1001,21 @@ GoldCoin.prototype = {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       ctx.fillStyle = '#FFD700';
-      ctx.shadowColor = 'rgba(0,0,0,0.6)';
-      ctx.shadowBlur = 2;
       ctx.fillText(Math.floor(this.value), this.x, this.y - r - 3);
       ctx.restore();
     }
   },
 
-  /** Mark coin inactive and remove from game engine. */
+  /** Mark coin inactive, return to pool and remove from game engine. */
   _deactivate: function () {
+    if (!this.active) return; // guard: never return the same object twice
     this.active = false;
-    if (window.game && typeof window.game.removeEntity === 'function') {
-      window.game.removeEntity(this);
+    var g = window.game;
+    if (g && typeof g.removeEntity === 'function') {
+      g.removeEntity(this);
+    }
+    if (g && g.itemPool) {
+      g.returnToPool(g.itemPool, this, 100);
     }
   },
 
@@ -1106,20 +1136,24 @@ XPOrb.prototype = {
     ctx.fillStyle = 'rgba(68,136,255,0.25)';
     ctx.fill();
 
-    // Blue gradient body
-    var grad = ctx.createRadialGradient(
-      this.x - r * 0.2, this.y - r * 0.3, 0,
-      this.x, this.y, r
-    );
-    grad.addColorStop(0, '#cceeff');
-    grad.addColorStop(0.3, '#66aaff');
-    grad.addColorStop(0.7, '#3388ff');
-    grad.addColorStop(1, '#1155cc');
-
+    // Blue gradient body (cached gradient; translate+scale reposition/resize it)
+    var grad = _gradientCache.orb;
+    if (!grad) {
+      grad = ctx.createRadialGradient(-GRAD_R * 0.2, -GRAD_R * 0.3, 0, 0, 0, GRAD_R);
+      grad.addColorStop(0, '#cceeff');
+      grad.addColorStop(0.3, '#66aaff');
+      grad.addColorStop(0.7, '#3388ff');
+      grad.addColorStop(1, '#1155cc');
+      _gradientCache.orb = grad;
+    }
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.scale(r / GRAD_R, r / GRAD_R);
     ctx.beginPath();
-    ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
+    ctx.arc(0, 0, GRAD_R, 0, Math.PI * 2);
     ctx.fillStyle = grad;
     ctx.fill();
+    ctx.restore();
 
     // Inner shine
     ctx.beginPath();
@@ -1134,23 +1168,73 @@ XPOrb.prototype = {
       ctx.textAlign = 'center';
       ctx.textBaseline = 'bottom';
       ctx.fillStyle = '#66aaff';
-      ctx.shadowColor = 'rgba(0,0,0,0.6)';
-      ctx.shadowBlur = 2;
       ctx.fillText(Math.floor(this.value), this.x, this.y - r - 3);
       ctx.restore();
     }
   },
 
   _deactivate: function () {
+    if (!this.active) return; // guard: never return the same object twice
     this.active = false;
-    if (window.game && typeof window.game.removeEntity === 'function') {
-      window.game.removeEntity(this);
+    var g = window.game;
+    if (g && typeof g.removeEntity === 'function') {
+      g.removeEntity(this);
+    }
+    if (g && g.itemPool) {
+      g.returnToPool(g.itemPool, this, 100);
     }
   },
 
 };
 
 // ==================== Export to Global ====================
+
+// ==================== Pool-backed creation ====================
+// Reuse objects from game.itemPool. Recycled objects are fully re-initialized
+// by re-running their constructor via `.call()` (Item/GoldCoin/XPOrb are plain
+// function constructors, so every field is reset). Cross-type flags are cleared
+// so a recycled GoldCoin reused as a plain Item doesn't keep acting like a coin.
+function _getItemFromPool(reinit, fresh) {
+  var g = window.game;
+  if (g && typeof g.getFromPool === 'function' && g.itemPool) {
+    return g.getFromPool(g.itemPool, function(obj) {
+      if (obj) { reinit(obj); return obj; }
+      return fresh();
+    });
+  }
+  return fresh();
+}
+
+window.createItem = function(x, y, cfg) {
+  return _getItemFromPool(
+    function(obj) {
+      delete obj._isGoldCoin;
+      delete obj._isXPOrb;
+      Item.call(obj, x, y, cfg);
+    },
+    function() { return new Item(x, y, cfg); }
+  );
+};
+
+window.createGoldCoin = function(x, y, value, vx, vy) {
+  return _getItemFromPool(
+    function(obj) {
+      delete obj._isXPOrb;
+      GoldCoin.call(obj, x, y, value, vx, vy);
+    },
+    function() { return new GoldCoin(x, y, value, vx, vy); }
+  );
+};
+
+window.createXPOrb = function(x, y, value, vx, vy) {
+  return _getItemFromPool(
+    function(obj) {
+      delete obj._isGoldCoin;
+      XPOrb.call(obj, x, y, value, vx, vy);
+    },
+    function() { return new XPOrb(x, y, value, vx, vy); }
+  );
+};
 
 window.BuffManager = BuffManager;
 window.Item = Item;

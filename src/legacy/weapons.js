@@ -685,9 +685,22 @@ class WeaponManager {
     }
     if (!stats) stats = this._getStats();
 
-    // Fire-time copy — never mutate GAME_CONFIG.WEAPONS (chainDamage was stacking → freeze)
+    // Fire-time working config — reuse a per-instance scratch object so this hot
+    // path never allocates. Never mutate GAME_CONFIG.WEAPONS (chainDamage was
+    // stacking → freeze); baseCfg stays read-only.
     var baseCfg = cfg;
-    cfg = Object.assign({}, baseCfg);
+    var fireCfg = this._fireCfg;
+    if (!fireCfg) fireCfg = this._fireCfg = {};
+    var _k;
+    // Drop fields from a previous weapon that this config doesn't define, so
+    // reusing the scratch cannot leak state between different weapons.
+    for (_k in fireCfg) {
+      if (!(_k in baseCfg)) delete fireCfg[_k];
+    }
+    for (_k in baseCfg) {
+      fireCfg[_k] = baseCfg[_k];
+    }
+    cfg = fireCfg;
 
     var x = this.player ? this.player.x : 0;
     var y = this.player ? this.player.y : 0;
@@ -724,11 +737,16 @@ class WeaponManager {
       if (factionMods.bounceCount !== undefined)   cfg.bounceCount   = Math.max(cfg.bounceCount   || 0, factionMods.bounceCount);
       if (factionMods.bounceRetention !== undefined) cfg.bounceRetention = factionMods.bounceRetention;
     }
-    // Store pending faction data so BulletPatterns._create can inject them into each bullet
-    window._pendingFactionMods = factionMods;
-    window._pendingFactionId = playerFactionId;
-    window._pendingWeaponId = weaponId;
-    window._pendingWeaponCfg = cfg;
+    // Scoped per-fire bullet context — BulletPatterns._create injects these into
+    // each player bullet. Stored on the pattern singleton (never window) and
+    // cleared when this call finishes, so firing a different weapon later cannot
+    // leak this state into bullets.
+    var _bulletCtx = this._bulletCtx || (this._bulletCtx = {});
+    _bulletCtx.factionMods = factionMods;
+    _bulletCtx.factionId = playerFactionId;
+    _bulletCtx.weaponId = weaponId;
+    _bulletCtx.weaponCfg = cfg;
+    if (window.BulletPatterns) window.BulletPatterns._bulletCtx = _bulletCtx;
     var _patternElements = {
       iceShard: 'ice', frostCannon: 'ice', frostMine: 'ice', frostStorm: 'ice',
       frostMissile: 'ice', thunderIce: 'ice', stormBlade: 'ice',
@@ -738,7 +756,7 @@ class WeaponManager {
       magmaCannon: 'fire', venomFlame: 'fire', iceFlame: 'fire',
       venomGun: 'poison', acidSplash: 'poison', plagueFlame: 'poison'
     };
-    window._pendingWeaponElement = cfg.element || _patternElements[weaponId] || _patternElements[cfg.pattern] || null;
+    _bulletCtx.element = cfg.element || _patternElements[weaponId] || _patternElements[cfg.pattern] || null;
 
     // === RANDOM ELEMENTS ===
     var critChance = (stats.critRate || 0) + 0.10;
@@ -751,9 +769,6 @@ class WeaponManager {
     }
 
     var bulletCount = cfg.bulletCount || 5;
-    if (cfg.pattern === 'spread') {
-      bulletCount = Math.max(3, bulletCount + Math.floor(Math.random() * 5) - 2);
-    }
 
     // Track DPS stats: record this weapon's damage output
     var trackBullets = bulletCount;
@@ -780,7 +795,7 @@ class WeaponManager {
       case 'spread':
         if (B) {
           var spreadRad = (cfg.spreadAngle || 25) * (Math.PI / 180);
-          B.spreadAimed(x, y, bulletCount, spreadRad, spd, dmg, angleUp, color, trail);
+          B.spreadAimed(x, y, bulletCount, spreadRad, spd, dmg, angleUp, color, trail, 'playerBullet');
         }
         break;
 
@@ -1150,6 +1165,9 @@ class WeaponManager {
       this._fireExtraBullets(x, y, extra, spd, dmg, color, trail);
     }
     this._notePlayerBulletFired();
+    // Fire complete — release the scoped bullet context so nothing later in this
+    // frame (other weapons, skills, enemies) can read this weapon's data.
+    if (window.BulletPatterns) window.BulletPatterns._bulletCtx = null;
   }
 
   /**
@@ -1425,7 +1443,18 @@ class WeaponManager {
       var jitter = 8;
       var mx = x1 + (x2 - x1) * t + (Math.random() - 0.5) * jitter;
       var my = y1 + (y2 - y1) * t + (Math.random() - 0.5) * jitter;
-      game.addEntity(new ArcParticle(mx, my, color));
+      // Reuse ArcParticle instances from the pool instead of allocating 5 per bolt
+      var p = game.getFromPool(_arcParticlePool, function (existing) {
+        var particle = existing || new ArcParticle(mx, my, color);
+        particle.x = mx;
+        particle.y = my;
+        particle.color = color;
+        particle.life = 0.25;
+        particle.maxLife = 0.25;
+        particle.active = true;
+        return particle;
+      });
+      game.addEntity(p);
     }
   }
 }
@@ -1551,6 +1580,10 @@ OrbitalDrone.prototype = {
 //  ARC LIGHTNING VISUAL PARTICLE
 // ================================================================
 
+// Reusable pool for ArcParticle instances (one per lightning segment).
+// Returned to the pool when the particle expires; capped to avoid growth.
+var _arcParticlePool = [];
+
 /**
  * Short-lived particle for chain lightning visuals.
  * Registered as category 'particle' for foreground draw layering.
@@ -1574,6 +1607,7 @@ ArcParticle.prototype = {
     if (this.life <= 0) {
       this.active = false;
       game.removeEntity(this);
+      game.returnToPool(_arcParticlePool, this, 64);
     }
   },
 

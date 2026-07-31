@@ -149,10 +149,60 @@ class Particle {
 // ============ Damage Number System ============
 var _damageNumberPool = [];
 var _activeDamageNumberCount = 0;
+var _activeDamageNumbers = [];    // active (spawned) numbers, used for the merge scan
+var _damageNumberGlyphBase = 32;  // base font size of pre-rendered digit bitmaps
+var _damageNumberGlyphs = {};     // key: color + '|' + char -> {canvas, w, h}
+var _damageNumberGlyphCount = 0;
 
 function _countActiveDamageNumbers() {
   return _activeDamageNumberCount;
 }
+
+// Get (or lazily render) a pre-rendered glyph bitmap for a char in a given color.
+// The bitmap bakes the dark outline + colored fill so the hot draw path only uses drawImage.
+function _damageNumberGlyph(ch, color) {
+  var key = color + '|' + ch;
+  var g = _damageNumberGlyphs[key];
+  if (g) return g;
+  if (typeof document === 'undefined') return null;
+  var base = _damageNumberGlyphBase;
+  var c = document.createElement('canvas');
+  var ctx = c.getContext('2d');
+  if (!ctx) return null;
+  var pad = 4;
+  ctx.font = 'bold ' + base + 'px monospace';
+  var w = Math.ceil(ctx.measureText(ch).width) + pad * 2;
+  var h = base + pad * 2;
+  c.width = w;
+  c.height = h;
+  ctx = c.getContext('2d');
+  ctx.font = 'bold ' + base + 'px monospace';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+  ctx.lineWidth = 4.5;
+  ctx.strokeText(ch, pad, h / 2);
+  ctx.fillStyle = color;
+  ctx.fillText(ch, pad, h / 2);
+  g = { canvas: c, w: w, h: h };
+  if (_damageNumberGlyphCount >= 600) {
+    // Keep the cache bounded (colors x chars stay small in practice)
+    _damageNumberGlyphs = {};
+    _damageNumberGlyphCount = 0;
+  }
+  _damageNumberGlyphs[key] = g;
+  _damageNumberGlyphCount++;
+  return g;
+}
+
+// Pre-render digits 0-9 and common units once into offscreen canvases.
+function _preRenderDigits() {
+  var chars = '0123456789+-.%/,';
+  for (var i = 0; i < chars.length; i++) {
+    _damageNumberGlyph(chars.charAt(i), '#ffffff');
+  }
+}
+_preRenderDigits();
 
 function _createDamageNumber() {
   return {
@@ -169,6 +219,9 @@ function _createDamageNumber() {
     _scale: 1,
     _isCrit: false,
     _isReact: false,
+    _spawnTime: 0,
+    _spawnX: 0,
+    _spawnY: 0,
 
     init: function(x, y, value, color, vx, isCrit, isReact) {
       this.x = x;
@@ -181,6 +234,8 @@ function _createDamageNumber() {
       this.maxLife = this.life;
       this.active = true;
       _activeDamageNumberCount++;
+      _activeDamageNumbers.push(this);
+      this._spawnTime = performance.now();
       this._vx = vx || ((Math.random() - 0.5) * 40);
       this._vy = -(40 + Math.random() * 60);
       this._isCrit = !!isCrit;
@@ -199,6 +254,8 @@ function _createDamageNumber() {
       if (this.life <= 0) {
         this.active = false;
         _activeDamageNumberCount = Math.max(0, _activeDamageNumberCount - 1);
+        var _idx = _activeDamageNumbers.indexOf(this);
+        if (_idx >= 0) _activeDamageNumbers.splice(_idx, 1);
         _damageNumberPool.push(this);
         if (window.game) window.game.removeEntity(this);
       }
@@ -211,18 +268,40 @@ function _createDamageNumber() {
       ctx.save();
       ctx.globalAlpha = alpha;
       ctx.translate(this.x, this.y);
-      ctx.scale(this._scale, this._scale);
-      ctx.fillStyle = this.color;
-      var fontSize = this._isCrit ? 20 : (this._isReact ? 16 : 14);
-      var fontStyle = this._isCrit ? 'bold ' + fontSize + 'px monospace' : 'bold ' + fontSize + 'px monospace';
-      ctx.font = fontStyle;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      // Outline for readability
-      ctx.strokeStyle = 'rgba(0,0,0,0.5)';
-      ctx.lineWidth = this._isCrit ? 3 : 2;
-      ctx.strokeText(this.value, 0, 0);
-      ctx.fillText(this.value, 0, 0);
+
+      // Pre-rendered glyph bitmap path: pure drawImage, no fillText/strokeText.
+      var chars = Array.from(String(this.value));
+      var glyphs = [];
+      var totalW = 0;
+      for (var i = 0; i < chars.length; i++) {
+        var g = _damageNumberGlyph(chars[i], this.color);
+        if (!g) break;
+        glyphs.push(g);
+        totalW += g.w;
+      }
+      if (glyphs.length === chars.length && glyphs.length > 0) {
+        var fontSize = this._isCrit ? 20 : (this._isReact ? 16 : 14);
+        var s = this._scale * (fontSize / _damageNumberGlyphBase);
+        var x = -totalW * s / 2;
+        for (i = 0; i < glyphs.length; i++) {
+          g = glyphs[i];
+          ctx.drawImage(g.canvas, x, -g.h * s / 2, g.w * s, g.h * s);
+          x += g.w * s;
+        }
+      } else {
+        // Fallback for unsupported chars (rare, e.g. system-font symbols)
+        ctx.scale(this._scale, this._scale);
+        ctx.fillStyle = this.color;
+        var fbFontSize = this._isCrit ? 20 : (this._isReact ? 16 : 14);
+        ctx.font = 'bold ' + fbFontSize + 'px monospace';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        // Outline for readability
+        ctx.strokeStyle = 'rgba(0,0,0,0.5)';
+        ctx.lineWidth = this._isCrit ? 3 : 2;
+        ctx.strokeText(this.value, 0, 0);
+        ctx.fillText(this.value, 0, 0);
+      }
       ctx.restore();
     }
   };
@@ -607,6 +686,31 @@ var ParticleSystem = {
     var g = window.game;
     if (!g) return;
     var dn;
+
+    // Merge: absorb into a nearby freshly-spawned numeric damage number (48px / 150ms).
+    if (typeof value === 'number' && _activeDamageNumbers.length > 0) {
+      var now = performance.now();
+      for (var i = 0; i < _activeDamageNumbers.length; i++) {
+        dn = _activeDamageNumbers[i];
+        if (!dn || !dn.active) continue;
+        if (now - dn._spawnTime >= 150) continue;
+        if (!/^-?[\d.]+$/.test(dn.value)) continue;
+        var dx = dn._spawnX - x;
+        var dy = dn._spawnY - y;
+        if (dx * dx + dy * dy < 48 * 48) {
+          dn.value = String((parseFloat(dn.value) || 0) + value);
+          return;
+        }
+      }
+    }
+
+    // Budget pre-check BEFORE init so a rejected spawn cannot inflate the active count.
+    var cfg = (typeof GAME_CONFIG !== 'undefined' && GAME_CONFIG.BALANCE) ? GAME_CONFIG.BALANCE : null;
+    var dnMax = g.isMobile
+      ? (cfg && cfg.MAX_DAMAGE_NUMBERS_MOBILE) || 30
+      : (cfg && cfg.MAX_DAMAGE_NUMBERS) || 48;
+    if (_countActiveDamageNumbers() >= dnMax) return;
+
     if (_damageNumberPool.length > 0) {
       dn = _damageNumberPool.pop();
     } else {
@@ -615,11 +719,30 @@ var ParticleSystem = {
     color = color || '#ff4444';
     var offX = (Math.random() - 0.5) * 30;
     var offY = (Math.random() - 0.5) * 10;
+    dn._spawnX = x;
+    dn._spawnY = y;
     dn.init(x + offX, y + offY, value, color, undefined, isCrit, isReact);
     g.addEntity(dn);
+    // If addEntity still refuses (rare total-entity cap), roll the counter back so no drift.
+    if (g.entities.length >= 800 && g.pendingAdd.indexOf(dn) < 0) {
+      dn.active = false;
+      _activeDamageNumberCount = Math.max(0, _activeDamageNumberCount - 1);
+      var rIdx = _activeDamageNumbers.indexOf(dn);
+      if (rIdx >= 0) _activeDamageNumbers.splice(rIdx, 1);
+      _damageNumberPool.push(dn);
+    }
   },
 
   _countActiveDamageNumbers: _countActiveDamageNumbers,
+
+  // Clear all damage-number bookkeeping. Called on scene reset / new game so
+  // stale cross-run references and the ratcheting counter do not leak between
+  // runs (see M3). Live entities are dropped along with clearAllEntities, so
+  // only the module-level arrays/counter need to be reset here.
+  resetDamageNumbers: function() {
+    _activeDamageNumbers.length = 0;
+    _activeDamageNumberCount = 0;
+  },
 
   // ================================================================
   //  SCREEN FLASH: Full-screen color overlay
@@ -1566,40 +1689,43 @@ var ParticleSystem = {
    */
   _spawnReactionRing: function(x, y, color, maxRadius) {
     var g = window.game;
-    g.addEntity({
-      x: x, y: y,
-      radius: 10,
-      maxRadius: maxRadius,
-      active: true,
-      category: 'particle',
-      drawLayer: 6,
-      lifetime: 0.5,
-      _age: 0,
-      _color: color,
+    if (!g || !g.getFromPool || !g.particlePool) return;
 
-      update: function(dt) {
-        this._age += dt;
-        this.radius += (this.maxRadius * 2) * dt;
-        if (this._age >= this.lifetime) {
-          this.active = false;
-          g.removeEntity(this);
-        }
-      },
-
-      draw: function(ctx) {
-        var alpha = 1 - (this._age / this.lifetime);
-        ctx.save();
-        ctx.globalAlpha = alpha * 0.6;
-        ctx.strokeStyle = this._color;
-        ctx.lineWidth = 2 * alpha;
-        ctx.beginPath();
-        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
-        ctx.stroke();
-        ctx.restore();
+    // Pooled ring: a real Particle re-initialized via init(), driven by the
+    // built-in _customUpdate/_customDraw hooks so the pool stays homogeneous
+    // (particlePool must only ever contain actual Particle instances).
+    var ring = g.getFromPool(g.particlePool, function() { return new Particle(); });
+    ring.init(x, y, { speed: 0, life: 500, size: 1, colors: [color] });
+    ring.radius = 10;
+    ring.maxRadius = maxRadius;
+    ring._age = 0;
+    ring.lifetime = 0.5;
+    ring._color = color;
+    ring._customUpdate = function(dt) {
+      this._age += dt;
+      this.radius += (this.maxRadius * 2) * dt;
+      if (this._age >= this.lifetime) {
+        this.active = false;
+        var g2 = window.game;
+        g2.returnToPool(g2.particlePool, this, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+        g2.removeEntity(this);
       }
-    });
+    };
+    ring._customDraw = function(ctx) {
+      var alpha = 1 - (this._age / this.lifetime);
+      ctx.save();
+      ctx.globalAlpha = alpha * 0.6;
+      ctx.strokeStyle = this._color;
+      ctx.lineWidth = 2 * alpha;
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    };
+    g.addEntity(ring);
   }
 };
 
 // ============ Export ============
+window.Particle = Particle; // exposed so other modules can use the pool's dynamic factory
 window.ParticleSystem = ParticleSystem;

@@ -67,6 +67,17 @@ function patchDamageNumberBudget(): void {
     tryPatch();
     if (++n > 80) window.clearInterval(id);
   }, 100);
+
+  // 每 30s 清理超过 5s 未更新的 cell key，防止 _dmgCellTimes 键数无界增长
+  window.setInterval(() => {
+    const ps = (window as StgWindow).ParticleSystem;
+    const times = ps?._dmgCellTimes;
+    if (!times) return;
+    const cutoff = performance.now() - 5000;
+    for (const key of Object.keys(times)) {
+      if (times[key] < cutoff) delete times[key];
+    }
+  }, 30_000);
 }
 
 function patchBulletRecycle(): void {

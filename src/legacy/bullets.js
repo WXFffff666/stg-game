@@ -173,11 +173,11 @@ class Bullet {
     const dyMoved = this.y - prevY;
     this._traveledDist += Math.sqrt(dxMoved * dxMoved + dyMoved * dyMoved);
 
-    // --- Gravity well: pull enemies toward this bullet ---
+    // --- Gravity well: pull enemies toward this bullet (空间网格窄相查询) ---
     if (this.wellRadius && this.pullForce) {
-      var enemies = window.game.enemies;
-      for (var i = 0; i < enemies.length; i++) {
-        var e = enemies[i];
+      var nearby = this._getNearbyEnemies(this.x, this.y, this.wellRadius);
+      for (var i = 0; i < nearby.length; i++) {
+        var e = nearby[i];
         if (!e.active) continue;
         var dx = this.x - e.x;
         var dy = this.y - e.y;
@@ -220,6 +220,8 @@ class Bullet {
       else if (gq === 'low') trailInterval = 0.14;
       else if (gq === 'high') trailInterval = 0.07;
     }
+    // Entity budget: packed screen (>600 entities) -> halve trail frequency
+    if (window.game && window.game.entities.length > 600) trailInterval *= 2;
     if (this._trailTimer >= trailInterval) {
       this._trailTimer -= trailInterval;
       this._emitTrail();
@@ -698,7 +700,8 @@ class Bullet {
   // ============================================================
   _emitTrail() {
     var game = window.game;
-    if (game.particles.length >= GAME_CONFIG.BALANCE.MAX_PARTICLES) return;
+    // Particle budget: pause trails once pool is 80% full
+    if (game.particles.length >= GAME_CONFIG.BALANCE.MAX_PARTICLES * 0.8) return;
 
     // Use particle pool instead of creating new objects (prevents GC pressure)
     var p = game.getFromPool(game.particlePool, function() { return new Particle(); });
@@ -933,8 +936,10 @@ class Bullet {
 
   _doExplosion() {
     var game = window.game;
+    // 玩家子弹爆炸：空间网格窄相查询，只扫爆炸半径覆盖的网格窗口，而非全部敌人；
+    // 敌方子弹爆炸只针对玩家，玩家不在网格内，保持原全量扫描（玩家数量极少）
     var targets = (this.category === 'playerBullet')
-      ? game.enemies
+      ? this._getNearbyEnemies(this.x, this.y, this.explosionRadius)
       : game.players;
 
     for (var i = targets.length - 1; i >= 0; i--) {
@@ -955,6 +960,44 @@ class Bullet {
     if (window.ParticleSystem && game.particles.length < GAME_CONFIG.BALANCE.MAX_PARTICLES) {
       window.ParticleSystem.spawn(this.x, this.y, GAME_CONFIG.PARTICLE_PRESETS.smallExplosion);
     }
+  }
+
+  // ============================================================
+  //  SPATIAL GRID QUERY（空间网格窄相查询）
+  // ============================================================
+
+  /**
+   * 收集 (x, y) 附近 radius 范围内的活跃敌人。
+   * 敌人已由 core.js `_buildCollisionGrid` 放入 16×24 碰撞网格；
+   * 这里按半径计算覆盖的网格行列窗口，只扫描窗口内的格子，
+   * 将 game.enemies 全量遍历降为 O(窗口内格子 × 格内敌人数)。
+   * 窗口加一个格子余量，保证 `explosionRadius + hitRadius` 外沿不被截断。
+   * @param {number} x - 查询中心 x
+   * @param {number} y - 查询中心 y
+   * @param {number} radius - 查询半径（px）
+   * @returns {Array} 敌人实体列表（复用本实例 scratch，仅限本次同步消费）
+   */
+  _getNearbyEnemies(x, y, radius) {
+    var game = window.game;
+    var out = this._nearbyEnemiesScratch || (this._nearbyEnemiesScratch = []);
+    out.length = 0;
+    var cellW = game.gridCellW;
+    var cellH = game.gridCellH;
+    var margin = Math.max(cellW, cellH);
+    var minCol = Math.max(0, Math.floor((x - radius - margin) / cellW));
+    var maxCol = Math.min(game.gridCols - 1, Math.floor((x + radius + margin) / cellW));
+    var minRow = Math.max(0, Math.floor((y - radius - margin) / cellH));
+    var maxRow = Math.min(game.gridRows - 1, Math.floor((y + radius + margin) / cellH));
+    for (var r = minRow; r <= maxRow; r++) {
+      for (var c = minCol; c <= maxCol; c++) {
+        var cell = game.collisionGrid[r * game.gridCols + c];
+        for (var i = 0; i < cell.length; i++) {
+          var ent = cell[i];
+          if (ent.category === 'enemy') out.push(ent);
+        }
+      }
+    }
+    return out;
   }
 
   // ============================================================
@@ -992,11 +1035,14 @@ var BulletPatterns = {
    * Returns the bullet (already active and registered).
    */
   _create: function(props) {
-    // Inject pending faction modifiers (set by WeaponManager._fireWeapon)
-    if (window._pendingFactionMods) {
-      var fm = window._pendingFactionMods;
-      // Only apply to player bullets; skip if props already has these set explicitly
-      if (props.category === 'playerBullet') {
+    // Scoped per-fire context injected by WeaponManager._fireWeapon — set and
+    // cleared within a single synchronous fire call, so it never leaks across
+    // frames or between different weapons. Only applies to player bullets.
+    var ctx = this._bulletCtx;
+    if (ctx && props.category === 'playerBullet') {
+      // Inject faction modifiers; skip if props already has these set explicitly
+      var fm = ctx.factionMods;
+      if (fm) {
         if (fm.chainCount !== undefined   && props.chainCount === undefined)   props.chainCount   = fm.chainCount;
         if (fm.chainRange !== undefined   && props.chainRange === undefined)   props.chainRange   = fm.chainRange;
         if (fm.chainDamage !== undefined  && props.chainDamage === undefined)  props.chainDamage  = fm.chainDamage;
@@ -1024,30 +1070,28 @@ var BulletPatterns = {
         if (fm.factionCritBonus !== undefined && props.factionCritBonus === undefined) props.factionCritBonus = fm.factionCritBonus;
         if (fm.critRate !== undefined && props.factionCritBonus === undefined) props.factionCritBonus = fm.critRate;
         // Attach faction ID for on-hit effects
-        props.factionId = window._pendingFactionId || null;
+        props.factionId = ctx.factionId || null;
       }
-    }
-    // Inject per-weapon config status (slow/burn/poison/chain etc. from WEAPONS entry)
-    if (window._pendingWeaponCfg && props.category === 'playerBullet') {
-      var wc = window._pendingWeaponCfg;
-      if (wc.slowAmount !== undefined && props.slowAmount === undefined) props.slowAmount = wc.slowAmount;
-      if (wc.slowDuration !== undefined && props.slowDuration === undefined) props.slowDuration = wc.slowDuration;
-      if (wc.burnDamage !== undefined && props.burnDamage === undefined) props.burnDamage = wc.burnDamage;
-      if (wc.burnDuration !== undefined && props.burnDuration === undefined) props.burnDuration = wc.burnDuration;
-      if (wc.poisonDamage !== undefined && props.poisonDamage === undefined) props.poisonDamage = wc.poisonDamage;
-      if (wc.poisonDuration !== undefined && props.poisonDuration === undefined) props.poisonDuration = wc.poisonDuration;
-      if (wc.executeThreshold !== undefined && props.executeThreshold === undefined) props.executeThreshold = wc.executeThreshold;
-      if (wc.lifestealOnHit !== undefined && props.lifesteal === undefined) props.lifesteal = wc.lifestealOnHit;
-      if (wc.lifestealPercent !== undefined && props.lifesteal === undefined) props.lifesteal = wc.lifestealPercent;
-      if (wc.chainCount !== undefined && props.chainCount === undefined) props.chainCount = wc.chainCount;
-      if (wc.chainRange !== undefined && props.chainRange === undefined) props.chainRange = wc.chainRange;
-      if (wc.shatterDamage !== undefined && props.shatterDamage === undefined) props.shatterDamage = wc.shatterDamage;
-      if (wc.shatterRadius !== undefined && props.shatterRadius === undefined) props.shatterRadius = wc.shatterRadius;
-      if (wc.explosionRadius !== undefined && props.explosionRadius === undefined) props.explosionRadius = wc.explosionRadius;
-    }
-    if (props.category === 'playerBullet') {
-      if (window._pendingWeaponId && !props.weaponId) props.weaponId = window._pendingWeaponId;
-      if (window._pendingWeaponElement && !props.element) props.element = window._pendingWeaponElement;
+      // Inject per-weapon config status (slow/burn/poison/chain etc. from WEAPONS entry)
+      var wc = ctx.weaponCfg;
+      if (wc) {
+        if (wc.slowAmount !== undefined && props.slowAmount === undefined) props.slowAmount = wc.slowAmount;
+        if (wc.slowDuration !== undefined && props.slowDuration === undefined) props.slowDuration = wc.slowDuration;
+        if (wc.burnDamage !== undefined && props.burnDamage === undefined) props.burnDamage = wc.burnDamage;
+        if (wc.burnDuration !== undefined && props.burnDuration === undefined) props.burnDuration = wc.burnDuration;
+        if (wc.poisonDamage !== undefined && props.poisonDamage === undefined) props.poisonDamage = wc.poisonDamage;
+        if (wc.poisonDuration !== undefined && props.poisonDuration === undefined) props.poisonDuration = wc.poisonDuration;
+        if (wc.executeThreshold !== undefined && props.executeThreshold === undefined) props.executeThreshold = wc.executeThreshold;
+        if (wc.lifestealOnHit !== undefined && props.lifesteal === undefined) props.lifesteal = wc.lifestealOnHit;
+        if (wc.lifestealPercent !== undefined && props.lifesteal === undefined) props.lifesteal = wc.lifestealPercent;
+        if (wc.chainCount !== undefined && props.chainCount === undefined) props.chainCount = wc.chainCount;
+        if (wc.chainRange !== undefined && props.chainRange === undefined) props.chainRange = wc.chainRange;
+        if (wc.shatterDamage !== undefined && props.shatterDamage === undefined) props.shatterDamage = wc.shatterDamage;
+        if (wc.shatterRadius !== undefined && props.shatterRadius === undefined) props.shatterRadius = wc.shatterRadius;
+        if (wc.explosionRadius !== undefined && props.explosionRadius === undefined) props.explosionRadius = wc.explosionRadius;
+      }
+      if (ctx.weaponId && !props.weaponId) props.weaponId = ctx.weaponId;
+      if (ctx.element && !props.element) props.element = ctx.element;
     }
     var game = window.game;
     var b = game.getFromPool(game.bulletPool, function(existing) {
@@ -1115,8 +1159,9 @@ var BulletPatterns = {
   // ----------------------------------------------------------
   //  2b. spreadAimed — N bullets in an arc toward a specific direction
   // ----------------------------------------------------------
-  spreadAimed: function(x, y, count, spreadAngle, speed, damage, baseAngle, color, trailColor) {
+  spreadAimed: function(x, y, count, spreadAngle, speed, damage, baseAngle, color, trailColor, category) {
     var bullets = [];
+    var isPlayer = (category === 'playerBullet');
     var startAngle = baseAngle - spreadAngle / 2;
     var step = count > 1 ? spreadAngle / (count - 1) : 0;
     for (var i = 0; i < count; i++) {
@@ -1129,11 +1174,11 @@ var BulletPatterns = {
         damage: damage,
         color: color,
         trailColor: trailColor || color,
-        category: 'enemyBullet',
-        size: 5,
-        hitRadius: 4,
-        lifetime: 4,
-        drawLayer: 2
+        category: isPlayer ? 'playerBullet' : 'enemyBullet',
+        size: isPlayer ? 3.5 : 5,
+        hitRadius: isPlayer ? 2.8 : 4,
+        lifetime: isPlayer ? 2.5 : 4,
+        drawLayer: isPlayer ? 4 : 2
       });
       bullets.push(bullet);
     }

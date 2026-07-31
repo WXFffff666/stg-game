@@ -15,7 +15,34 @@ class AudioManager {
     this._bgmNodes = [];
     this._bgmRunning = false;
     this._bgmVolume = 0.15;
+    // 音效音量系数(默认 1.0 = 不改变现有听感)
+    this._sfxVolume = 1.0;
     this._initialized = false;
+    // 高频音效并发计数(key -> 当前活跃数),超限丢弃新请求
+    this._activeSfx = {};
+    this._sfxLimit = 8;
+    // 从持久化设置恢复音量(SettingsManager / stg_settings)
+    this._applyPersistedSettings();
+  }
+
+  // ─── PERSISTED SETTINGS ────────────────────────────────────────
+  /**
+   * 从 SettingsManager(stg_settings)恢复持久化的音量设置。
+   * 无存档时 load() 返回 _DEFAULTS(master 1.0 / music 0.7 / sfx 1.0),
+   * 同样作为启动音量应用;存档存在时按用户保存值应用。
+   */
+  _applyPersistedSettings() {
+    try {
+      if (typeof window === 'undefined' || !window.SettingsManager ||
+          typeof window.SettingsManager.load !== 'function') return;
+      const s = window.SettingsManager.load();
+      if (!s) return;
+      if (typeof s.masterVolume === 'number') this._volume = Math.max(0, Math.min(1, s.masterVolume));
+      if (typeof s.musicVolume === 'number') this._bgmVolume = Math.max(0, Math.min(1, s.musicVolume));
+      if (typeof s.sfxVolume === 'number') this._sfxVolume = Math.max(0, Math.min(1, s.sfxVolume));
+    } catch (e) {
+      // 设置读取失败时保持引擎默认音量
+    }
   }
 
   // ─── LAZY INIT ───────────────────────────────────────────────
@@ -37,6 +64,16 @@ class AudioManager {
     }
   }
 
+  get sfxVolume() { return this._sfxVolume; }
+  set sfxVolume(v) {
+    this._sfxVolume = Math.max(0, Math.min(1, v));
+  }
+
+  get bgmVolume() { return this._bgmVolume; }
+  set bgmVolume(v) {
+    this.setBGMVolume(v);
+  }
+
   get muted() { return this._muted; }
 
   mute() {
@@ -50,78 +87,127 @@ class AudioManager {
   }
 
   // ─── SOUND HELPERS ──────────────────────────────────────────
+  /**
+   * 高频音效并发节制：同 key 并发超过限制时丢弃新请求。
+   * @param {string} key 音效类型
+   * @returns {boolean} true 表示放行
+   */
+  _sfxAcquire(key) {
+    if (!key) return true;
+    const n = (this._activeSfx[key] || 0) + 1;
+    if (n > this._sfxLimit) return false;
+    this._activeSfx[key] = n;
+    return true;
+  }
+
+  _sfxRelease(key) {
+    if (!key) return;
+    if (this._activeSfx[key] > 0) this._activeSfx[key]--;
+  }
+
   /** Simple oscillator-based sound with frequency sweep */
-  _playTone(type, startFreq, endFreq, duration, vol) {
+  _playTone(type, startFreq, endFreq, duration, vol, sfxKey) {
     this._ensureContext();
     if (this._muted) return;
-    const ctx = this._ctx;
-    const now = ctx.currentTime;
+    // If AudioContext creation failed (_ctx null), bail BEFORE acquire so the
+    // concurrency counter never gets stuck (M4).
+    if (!this._ctx) return;
+    if (!this._sfxAcquire(sfxKey)) return;
+    try {
+      const ctx = this._ctx;
+      const now = ctx.currentTime;
 
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
-    osc.type = type;
-    osc.frequency.setValueAtTime(Math.max(startFreq, 0.01), now);
-    osc.frequency.exponentialRampToValueAtTime(Math.max(endFreq, 0.01), now + duration);
-    gain.gain.setValueAtTime(vol, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-    osc.connect(gain);
-    gain.connect(this._masterGain);
-    osc.start(now);
-    osc.stop(now + duration + 0.01);
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(Math.max(startFreq, 0.01), now);
+      osc.frequency.exponentialRampToValueAtTime(Math.max(endFreq, 0.01), now + duration);
+      gain.gain.setValueAtTime(vol * this._sfxVolume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+      osc.connect(gain);
+      gain.connect(this._masterGain);
+      osc.start(now);
+      osc.stop(now + duration + 0.01);
+      osc.onended = () => {
+        try { osc.disconnect(); } catch (e) { /* already stopped */ }
+        try { gain.disconnect(); } catch (e) { /* already stopped */ }
+        this._sfxRelease(sfxKey);
+      };
+    } catch (e) {
+      // If start/stop or setup throws, onended never fires — release manually
+      // so the concurrency count cannot leak (M4).
+      this._sfxRelease(sfxKey);
+    }
   }
 
   /** Noise burst (uses buffer source with random data) */
-  _playNoise(duration, vol, filterCutoff) {
+  _playNoise(duration, vol, filterCutoff, sfxKey) {
     this._ensureContext();
     if (this._muted) return;
-    const ctx = this._ctx;
-    const now = ctx.currentTime;
+    // Bail BEFORE acquire if the AudioContext is unavailable (M4).
+    if (!this._ctx) return;
+    if (!this._sfxAcquire(sfxKey)) return;
+    try {
+      const ctx = this._ctx;
+      const now = ctx.currentTime;
 
-    const sampleRate = ctx.sampleRate;
-    const length = Math.floor(sampleRate * duration);
-    const buffer = ctx.createBuffer(1, length, sampleRate);
-    const data = buffer.getChannelData(0);
-    for (let i = 0; i < length; i++) {
-      data[i] = (Math.random() * 2 - 1);
+      const sampleRate = ctx.sampleRate;
+      const length = Math.floor(sampleRate * duration);
+      const buffer = ctx.createBuffer(1, length, sampleRate);
+      const data = buffer.getChannelData(0);
+      for (let i = 0; i < length; i++) {
+        data[i] = (Math.random() * 2 - 1);
+      }
+
+      const source = ctx.createBufferSource();
+      source.buffer = buffer;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(vol * this._sfxVolume, now);
+      gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+
+      let filter = null;
+      if (filterCutoff !== undefined) {
+        filter = ctx.createBiquadFilter();
+        filter.type = 'lowpass';
+        filter.frequency.setValueAtTime(filterCutoff, now);
+        filter.frequency.exponentialRampToValueAtTime(filterCutoff * 0.1, now + duration);
+        filter.Q.value = 1;
+        source.connect(filter);
+        filter.connect(gain);
+      } else {
+        source.connect(gain);
+      }
+
+      gain.connect(this._masterGain);
+      source.start(now);
+      source.stop(now + duration + 0.01);
+      source.onended = () => {
+        try { source.disconnect(); } catch (e) { /* already stopped */ }
+        try { gain.disconnect(); } catch (e) { /* already stopped */ }
+        if (filter) { try { filter.disconnect(); } catch (e) { /* already stopped */ } }
+        this._sfxRelease(sfxKey);
+      };
+    } catch (e) {
+      // onended never fires if start/stop throws — release manually (M4).
+      this._sfxRelease(sfxKey);
     }
-
-    const source = ctx.createBufferSource();
-    source.buffer = buffer;
-
-    const gain = ctx.createGain();
-    gain.gain.setValueAtTime(vol, now);
-    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
-
-    if (filterCutoff !== undefined) {
-      const filter = ctx.createBiquadFilter();
-      filter.type = 'lowpass';
-      filter.frequency.setValueAtTime(filterCutoff, now);
-      filter.frequency.exponentialRampToValueAtTime(filterCutoff * 0.1, now + duration);
-      filter.Q.value = 1;
-      source.connect(filter);
-      filter.connect(gain);
-    } else {
-      source.connect(gain);
-    }
-
-    gain.connect(this._masterGain);
-    source.start(now);
-    source.stop(now + duration + 0.01);
   }
 
   // ─── SFX: COMBAT ────────────────────────────────────────────
   playShoot() {
-    this._playTone('square', 800, 400, 0.05, 0.08);
+    this._playTone('square', 800, 400, 0.05, 0.08, 'shoot');
   }
 
   playExplosion() {
-    this._playNoise(0.2, 0.12, 1000);
+    this._playNoise(0.2, 0.12, 1000, 'explosion');
   }
 
   /** C2: Higher-pitched impact for critical hits */
   playCrit() {
     this._ensureContext();
     if (this._muted) return;
+    if (!this._sfxAcquire('crit')) return;
     var ctx = this._ctx;
     var now = ctx.currentTime;
 
@@ -156,6 +242,15 @@ class AudioManager {
     noiseGain.connect(this._masterGain);
     noiseSource.start(now);
     noiseSource.stop(now + 0.11);
+
+    // 播放结束后将节点从音频图移除
+    osc.onended = () => {
+      try { osc.disconnect(); } catch (e) { /* already stopped */ }
+      try { gain.disconnect(); } catch (e) { /* already stopped */ }
+      try { noiseSource.disconnect(); } catch (e) { /* already stopped */ }
+      try { noiseGain.disconnect(); } catch (e) { /* already stopped */ }
+      this._sfxRelease('crit');
+    };
   }
 
   playBigExplosion() {
@@ -207,11 +302,11 @@ class AudioManager {
   }
 
   playHit() {
-    this._playTone('sine', 1000, 200, 0.03, 0.1);
+    this._playTone('sine', 1000, 200, 0.03, 0.1, 'hit');
   }
 
   playPickup() {
-    this._playTone('sine', 400, 800, 0.1, 0.1);
+    this._playTone('sine', 400, 800, 0.1, 0.1, 'pickup');
   }
 
   playLevelUp() {
@@ -271,7 +366,7 @@ class AudioManager {
   }
 
   playDamage() {
-    this._playNoise(0.1, 0.1, 3000);
+    this._playNoise(0.1, 0.1, 3000, 'damage');
   }
 
   // ─── BACKGROUND MUSIC ───────────────────────────────────────

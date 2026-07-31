@@ -158,10 +158,17 @@ class Game {
     this._nearbyScratch = [];
     this._hudFrame = 0;
 
+    // Swarmer 蜂群 AI 共享质心缓存（每 0.25s 重算一次，避免每帧 O(n²) 遍历）
+    this._swarmCentroid = { x: 0, y: 0, count: 0, valid: false, timer: 0 };
+
     // Entity pools
     this.entities = [];
     this.pendingAdd = [];
     this.pendingRemove = [];
+    // Cursor hint: slot where the last eviction landed at the 800-entity cap.
+    // Lets addEntity find an inactive entity to evict in O(1) amortized instead
+    // of a full O(n) scan on every add (see addEntity).
+    this._inactiveHint = 0;
 
     // Entity categories for fast iteration
     this.players = [];
@@ -171,6 +178,11 @@ class Game {
     this.items = [];
     this.particles = [];
     this.obstacles = [];
+
+    // Draw-layer buckets: every categorized entity (except damage numbers, which
+    // are not drawn by _draw) is also pushed into layerBuckets[drawLayer], so
+    // _draw does 8 bucket traversals instead of 8 layers × 7 category arrays = 56.
+    this.layerBuckets = Array.from({ length: 8 }, () => []);
 
     // Object pools (pre-allocated in _initPools after all classes load)
     this.bulletPool = [];
@@ -283,6 +295,12 @@ class Game {
 
   // ===== ENTITY MANAGEMENT =====
   addEntity(entity) {
+    // Reset reverse pointers: the entity is (re)entering the entity graph.
+    // The indexes are re-assigned in _update (pendingAdd) and _categorizeEntity.
+    entity._arrayIdx = null;
+    entity._catIdx = null;
+    entity._layerIdx = null;
+
     // Per-category entity limits
     var cat = entity.category;
     var limits = this.ENTITY_LIMITS;
@@ -298,18 +316,36 @@ class Game {
           ? (GAME_CONFIG.BALANCE.MAX_DAMAGE_NUMBERS_MOBILE || 30)
           : (GAME_CONFIG.BALANCE.MAX_DAMAGE_NUMBERS || 48);
       }
-      if (_countActiveDamageNumbers && _countActiveDamageNumbers() >= dnMax) return;
+      // `_countActiveDamageNumbers` is module-scoped in particles.js (ES module,
+      // not on window); access it via the exposed ParticleSystem API.
+      if (window.ParticleSystem && typeof window.ParticleSystem._countActiveDamageNumbers === 'function' &&
+          window.ParticleSystem._countActiveDamageNumbers() >= dnMax) return;
     }
 
     // Cap total entities to prevent memory explosion
     if (this.entities.length >= 800) {
-      // Drop oldest inactive entity to make room (swap-and-pop)
-      for (let i = 0; i < this.entities.length; i++) {
-        if (!this.entities[i].active) {
-          this.entities[i] = this.entities[this.entities.length - 1];
-          this.entities.pop();
-          break;
+      // Drop an inactive entity to make room (swap-and-pop).
+      // `_inactiveHint` is a cursor that resumes where the last eviction
+      // stopped, so sweeping out a batch of dead entities costs O(1) amortized
+      // instead of re-scanning the whole array on every single add.
+      const list = this.entities;
+      let h = this._inactiveHint;
+      if (h == null || h < 0 || h >= list.length) h = 0;
+      let i = -1;
+      for (let n = 0; n < list.length; n++) {
+        const idx = (h + n) % list.length;
+        if (!list[idx].active) { i = idx; break; }
+      }
+      if (i >= 0) {
+        const last = list.length - 1;
+        const moved = list[last];
+        if (i !== last) {
+          list[i] = moved;
+          if (moved._arrayIdx != null) moved._arrayIdx = i;
         }
+        list.pop();
+        // Next add re-checks the swapped-in slot (it may also be inactive).
+        this._inactiveHint = moved.active ? (i + 1) % list.length : i;
       }
       if (this.entities.length >= 800) return; // All active, refuse new
     }
@@ -328,19 +364,35 @@ class Game {
     this.items.length = 0;
     this.particles.length = 0;
     this.entities.length = 0;
+    for (let i = 0; i < 8; i++) this.layerBuckets[i].length = 0;
     this.player = null;
+    // Damage-number module state must follow the cleared scene (M3): stale
+    // references + the ratcheting counter would otherwise leak across runs.
+    if (window.ParticleSystem && typeof window.ParticleSystem.resetDamageNumbers === 'function') {
+      window.ParticleSystem.resetDamageNumbers();
+    }
   }
 
   _categorizeEntity(entity) {
+    // Record the category-array index as a reverse pointer so removal is O(1).
     switch (entity.category) {
-      case 'player': this.players.push(entity); break;
-      case 'enemy': this.enemies.push(entity); break;
-      case 'playerBullet': this.playerBullets.push(entity); break;
-      case 'enemyBullet': this.enemyBullets.push(entity); break;
-      case 'item': this.items.push(entity); break;
-      case 'particle': this.particles.push(entity); break;
+      case 'player': this.players.push(entity); entity._catIdx = this.players.length - 1; break;
+      case 'enemy': this.enemies.push(entity); entity._catIdx = this.enemies.length - 1; break;
+      case 'playerBullet': this.playerBullets.push(entity); entity._catIdx = this.playerBullets.length - 1; break;
+      case 'enemyBullet': this.enemyBullets.push(entity); entity._catIdx = this.enemyBullets.length - 1; break;
+      case 'item': this.items.push(entity); entity._catIdx = this.items.length - 1; break;
+      case 'particle': this.particles.push(entity); entity._catIdx = this.particles.length - 1; break;
       case 'damageNumber': break;
-      case 'obstacle': this.obstacles.push(entity); break;
+      case 'obstacle': this.obstacles.push(entity); entity._catIdx = this.obstacles.length - 1; break;
+    }
+    // Bucket by drawLayer (0-7) so _draw can iterate one bucket per layer.
+    // damageNumber is excluded: it is not drawn by _draw (only updated via
+    // _updateEphemeralParticles), so bucketing it would change rendering.
+    if (entity.category !== 'damageNumber') {
+      let layer = entity.drawLayer || 0;
+      if (layer < 0 || layer > 7) layer = 0; // defensive clamp
+      this.layerBuckets[layer].push(entity);
+      entity._layerIdx = this.layerBuckets[layer].length - 1;
     }
   }
 
@@ -356,11 +408,41 @@ class Game {
     };
     const list = lists[entity.category];
     if (list) {
-      const idx = list.indexOf(entity);
+      let idx = entity._catIdx;
+      if (idx == null || idx < 0 || idx >= list.length || list[idx] !== entity) {
+        idx = list.indexOf(entity); // fallback: stale/untracked pointer (old path)
+      }
       if (idx >= 0) {
-        list[idx] = list[list.length - 1];
+        const last = list.length - 1;
+        if (idx !== last) {
+          const moved = list[last];
+          list[idx] = moved;
+          if (moved._catIdx != null) moved._catIdx = idx;
+        }
         list.pop();
       }
+    }
+    // Remove from its draw-layer bucket (swap-and-pop, mirrors the above).
+    // drawLayer is fixed at spawn time, so the bucket index is stable.
+    if (entity.category !== 'damageNumber' && entity._layerIdx != null) {
+      const layer = entity.drawLayer || 0;
+      const bucket = (layer >= 0 && layer <= 7) ? this.layerBuckets[layer] : null;
+      if (bucket) {
+        let idx = entity._layerIdx;
+        if (idx < 0 || idx >= bucket.length || bucket[idx] !== entity) {
+          idx = bucket.indexOf(entity); // fallback: stale/untracked pointer
+        }
+        if (idx >= 0) {
+          const last = bucket.length - 1;
+          if (idx !== last) {
+            const moved = bucket[last];
+            bucket[idx] = moved;
+            if (moved._layerIdx != null) moved._layerIdx = idx;
+          }
+          bucket.pop();
+        }
+      }
+      entity._layerIdx = null;
     }
   }
 
@@ -371,6 +453,7 @@ class Game {
       for (let read = 0; read < list.length; read++) {
         if (list[read].active) {
           list[write] = list[read];
+          list[write]._catIdx = write; // compaction moves entries: keep back-pointer in sync
           write++;
         }
       }
@@ -383,6 +466,21 @@ class Game {
     purgeList(this.items);
     purgeList(this.particles);
     purgeList(this.obstacles);
+
+    // Purge inactive entities from draw-layer buckets too (same compaction,
+    // but fixing _layerIdx instead of _catIdx).
+    const purgeBucket = (bucket) => {
+      let write = 0;
+      for (let read = 0; read < bucket.length; read++) {
+        if (bucket[read].active) {
+          bucket[write] = bucket[read];
+          bucket[write]._layerIdx = write;
+          write++;
+        }
+      }
+      bucket.length = write;
+    };
+    for (let l = 0; l < 8; l++) purgeBucket(this.layerBuckets[l]);
   }
 
   // ===== OBJECT POOL =====
@@ -478,7 +576,7 @@ class Game {
     this._initLowPerfDetection();
   }
 
-  // ===== 空间网格碰撞检测 (4x4网格优化) =====
+  // ===== 空间网格碰撞检测 (16x24网格优化) =====
   _initSpatialGrid() {
     var cols = GAME_CONFIG.BALANCE.COLLISION_GRID_COLS;
     var rows = GAME_CONFIG.BALANCE.COLLISION_GRID_ROWS;
@@ -494,6 +592,7 @@ class Game {
 
   /**
    * 将实体分配到空间网格
+   * 统一收集：敌人 + 玩家子弹 + 重力井范围
    * @param {Array} entities - 实体数组
    */
   _buildCollisionGrid(entities) {
@@ -514,6 +613,30 @@ class Game {
       if (row >= this.gridRows) row = this.gridRows - 1;
       var gridIndex = row * this.gridCols + col;
       this.collisionGrid[gridIndex].push(entity);
+    }
+    // 玩家子弹也纳入网格（用于子弹vs敌人碰撞）
+    for (var bi = 0; bi < this.playerBullets.length; bi++) {
+      var bullet = this.playerBullets[bi];
+      if (!bullet.active) continue;
+      var bCol = Math.floor(bullet.x / this.gridCellW);
+      var bRow = Math.floor(bullet.y / this.gridCellH);
+      if (bCol < 0) bCol = 0;
+      if (bCol >= this.gridCols) bCol = this.gridCols - 1;
+      if (bRow < 0) bRow = 0;
+      if (bRow >= this.gridRows) bRow = this.gridRows - 1;
+      this.collisionGrid[bRow * this.gridCols + bCol].push(bullet);
+    }
+    // 重力井范围也纳入网格（挂在阵亡敌人上，位置固定）
+    for (var wi = 0; wi < this.enemies.length; wi++) {
+      var well = this.enemies[wi]._gravityWell;
+      if (!well) continue;
+      var wCol = Math.floor(well.x / this.gridCellW);
+      var wRow = Math.floor(well.y / this.gridCellH);
+      if (wCol < 0) wCol = 0;
+      if (wCol >= this.gridCols) wCol = this.gridCols - 1;
+      if (wRow < 0) wRow = 0;
+      if (wRow >= this.gridRows) wRow = this.gridRows - 1;
+      this.collisionGrid[wRow * this.gridCols + wCol].push(well);
     }
   }
 
@@ -804,7 +927,12 @@ class Game {
       const entity = this.entities[i];
       if (!entity.active) {
         this._uncategorizeEntity(entity);
-        this.entities[i] = this.entities[this.entities.length - 1];
+        const last = this.entities.length - 1;
+        const moved = this.entities[last];
+        if (i !== last) {
+          this.entities[i] = moved;
+          if (moved._arrayIdx != null) moved._arrayIdx = i;
+        }
         this.entities.pop();
         continue;
       }
@@ -812,7 +940,12 @@ class Game {
         entity.update(dt);
         if (!entity.active) {
           this._uncategorizeEntity(entity);
-          this.entities[i] = this.entities[this.entities.length - 1];
+          const last = this.entities.length - 1;
+          const moved = this.entities[last];
+          if (i !== last) {
+            this.entities[i] = moved;
+            if (moved._arrayIdx != null) moved._arrayIdx = i;
+          }
           this.entities.pop();
         }
       }
@@ -825,11 +958,45 @@ class Game {
     }
   }
 
+  /**
+   * Swarmer 蜂群质心缓存
+   * 每 0.25s 扫一次所有 swarmer 求质心，swarmer 的 update 只读该缓存，
+   * 避免 N 只 swarmer 每帧各自遍历全部敌人（O(n²)）。
+   * 缓存按需重算：swarmer 被清除/重生后，下一次计时到期自动得到新质心，不存在 stale。
+   */
+  _updateSwarmCentroid(dt) {
+    const sc = this._swarmCentroid;
+    if (!sc) return;
+    sc.timer -= dt;
+    if (sc.timer > 0) return; // 缓存仍新鲜
+    sc.timer = 0.25;
+
+    let count = 0, sumX = 0, sumY = 0;
+    const enemies = this.enemies;
+    for (let i = 0; i < enemies.length; i++) {
+      const e = enemies[i];
+      if (e.active && e.type === 'swarmer' && !e.isCharging) {
+        sumX += e.x;
+        sumY += e.y;
+        count++;
+      }
+    }
+    if (count > 0) {
+      sc.x = sumX / count;
+      sc.y = sumY / count;
+      sc.count = count;
+      sc.valid = true;
+    } else {
+      sc.valid = false; // 无 swarmer：swarmer 侧退化为自身
+    }
+  }
+
   _update(dt) {
     // Process pending adds/removes
     if (this.pendingAdd.length > 0) {
       for (const entity of this.pendingAdd) {
         this.entities.push(entity);
+        entity._arrayIdx = this.entities.length - 1; // reverse pointer for O(1) removal
         this._categorizeEntity(entity);
       }
       this.pendingAdd.length = 0;
@@ -837,15 +1004,27 @@ class Game {
 
     if (this.pendingRemove.length > 0) {
       for (const entity of this.pendingRemove) {
-        const idx = this.entities.indexOf(entity);
+        const list = this.entities;
+        let idx = entity._arrayIdx;
+        if (idx == null || idx < 0 || idx >= list.length || list[idx] !== entity) {
+          idx = list.indexOf(entity); // fallback: untracked entity (old path)
+        }
         if (idx >= 0) {
-          this.entities[idx] = this.entities[this.entities.length - 1];
-          this.entities.pop();
+          const last = list.length - 1;
+          const moved = list[last];
+          if (idx !== last) {
+            list[idx] = moved;
+            if (moved._arrayIdx != null) moved._arrayIdx = idx;
+          }
+          list.pop();
         }
         this._uncategorizeEntity(entity);
       }
       this.pendingRemove.length = 0;
     }
+
+    // Swarmer 蜂群质心缓存：每 0.25s 全量扫一遍，swarmer 每帧只读缓存
+    this._updateSwarmCentroid(dt);
 
     // Periodically purge inactive entities from category arrays (every 60 frames ~1 second)
     if (this._purgeCounter === undefined) this._purgeCounter = 0;
@@ -855,20 +1034,8 @@ class Game {
       this._purgeCategoryArrays();
     }
 
-    // 构建空间网格（用于碰撞检测优化）
+    // 构建空间网格（用于碰撞检测优化，统一纳入敌人+玩家子弹+重力井）
     this._buildCollisionGrid(this.enemies);
-    // 也将子弹加入网格（用于子弹vs敌人碰撞）
-    for (var bi = 0; bi < this.playerBullets.length; bi++) {
-      var bullet = this.playerBullets[bi];
-      if (!bullet.active) continue;
-      var col = Math.floor(bullet.x / this.gridCellW);
-      var row = Math.floor(bullet.y / this.gridCellH);
-      if (col < 0) col = 0;
-      if (col >= this.gridCols) col = this.gridCols - 1;
-      if (row < 0) row = 0;
-      if (row >= this.gridRows) row = this.gridRows - 1;
-      this.collisionGrid[row * this.gridCols + col].push(bullet);
-    }
 
     // Update combo timer
     if (this.comboTimer > 0) {
@@ -904,7 +1071,12 @@ class Game {
       if (!entity.active) {
         this._uncategorizeEntity(entity);
         // Swap-and-pop: O(1) removal instead of splice O(N)
-        this.entities[i] = this.entities[this.entities.length - 1];
+        const last = this.entities.length - 1;
+        const moved = this.entities[last];
+        if (i !== last) {
+          this.entities[i] = moved;
+          if (moved._arrayIdx != null) moved._arrayIdx = i;
+        }
         this.entities.pop();
         continue;
       }
@@ -950,22 +1122,17 @@ class Game {
     // Layer 6: foreground particles
     // Layer 7: damage numbers
 
-    const drawLayer = (list, layer) => {
-      for (const entity of list) {
+    // Entities are bucketed by drawLayer in _categorizeEntity, so each layer is
+    // a single pass over its own bucket: 8 traversals instead of
+    // 8 layers × 7 category arrays = 56. The per-entity layer re-check keeps
+    // rendering correct even if a bucket ever goes stale.
+    for (let layer = 0; layer <= 7; layer++) {
+      const bucket = this.layerBuckets[layer];
+      for (const entity of bucket) {
         if (entity.active && entity.draw && (entity.drawLayer || 0) === layer) {
           entity.draw(ctx);
         }
       }
-    };
-
-    for (let layer = 0; layer <= 7; layer++) {
-      drawLayer(this.particles, layer);
-      drawLayer(this.items, layer);
-      drawLayer(this.enemyBullets, layer);
-      drawLayer(this.enemies, layer);
-      drawLayer(this.obstacles, layer);
-      drawLayer(this.playerBullets, layer);
-      drawLayer(this.players, layer);
     }
 
     ctx.restore();

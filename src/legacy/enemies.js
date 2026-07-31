@@ -29,6 +29,15 @@ class Enemy {
    * @param {number} difficulty - Current difficulty level for scaling
    */
   constructor(opts, template, difficulty) {
+    this.setup(opts, template, difficulty);
+  }
+
+  /**
+   * (Re)initialize every enemy field from a template.
+   * Called by the constructor and by the object pool to reset a recycled
+   * enemy before re-use (prevents stale state across spawns).
+   */
+  setup(opts, template, difficulty) {
     const cfg = GAME_CONFIG.BALANCE;
     const diff = difficulty || 0;
 
@@ -43,7 +52,11 @@ class Enemy {
     this.enemyLevel = Math.max(1, Math.floor((_skillManager ? _skillManager.level : 1) + Math.random() * 6 - 3));
 
     // Stats (scaled by difficulty): HP = base × (1 + diff × 0.06)²
-    var hpScale = Math.pow(1 + diff * 0.06, 2);
+    // hpScale 封顶：endless 模式下 difficulty 可无限增长，封顶防止 HP → Infinity。
+    // 上界按 MAX_DIFFICULTY 计算（diff ≤ 100 时该封顶不生效，不改 1-30 波难度）。
+    var _maxDiff = cfg.MAX_DIFFICULTY || 100;
+    var _maxHpScale = Math.pow(1 + _maxDiff * 0.06, 2);
+    var hpScale = Math.min(Math.pow(1 + diff * 0.06, 2), _maxHpScale);
     // 难度曲线：前期HP×0.8，后期HP逐渐增加
     if (window.game && window.game.hpMultiplier) hpScale *= window.game.hpMultiplier;
     this.maxHp = Math.floor(template.hp * hpScale * (1 + (this.enemyLevel - 1) * 0.08));
@@ -200,6 +213,8 @@ class Enemy {
     this.latchInterval = template.latchInterval || 1000;
     this.latchRange = template.latchRange || 50;
     this.latchTimer = 0;
+    // 独立脱附计时器：从附着开始累加，攻击重置 latchTimer 不影响它，达到 5000ms 后自动脱附
+    this._detachTimer = 0;
     this.isLatched = false;
 
     // Devourer
@@ -260,6 +275,21 @@ class Enemy {
     // Homing bullets
     this.homing = template.homing || false;
     this.homingStrength = template.homingStrength || 0.03;
+
+    // Pool/transient state: reset fields that are only ever assigned AFTER
+    // construction (e.g. _spawnedBy, _isMeteor, bossName) so recycled
+    // enemies never leak state from a previous life.
+    this._inPool = false;
+    this._spawnedBy = null;
+    this._isMeteor = false;
+    this.bossName = null;
+    // Elite-affix flags are set inside _applyAffixes() and never reassigned by
+    // the constructor body, so they must be cleared here for pooled reuse.
+    this._volatile = false;
+    this._volatileRadius = 0;
+    this._volatileDamage = 0;
+    this._ghost = false;
+    this._regenRate = 0;
   }
 
   // ---------------------------------------------------------------------------
@@ -827,28 +857,55 @@ class Enemy {
         }
         break;
 
+      case 'sniper':
+        // 站桩狙击：进入屏幕后停在 targetY，瞄准玩家，蓄力（前摇）后射出一发
+        {
+          // Enter screen: dive down to the hold altitude
+          if (this.y < this.targetY) {
+            this.y += this.speed * dt * 2;
+          } else {
+            // Hold position once in place
+            this.y = this.targetY;
+            // Sway slowly while tracking the player horizontally (aiming)
+            this.x = this.startX + Math.sin(this.moveTimer * 0.0015) * 60;
+            if (player && player.active) {
+              this.x += (player.x - this.x) * 0.02;
+            }
+            // Windup (前摇): keep the trigger pressed while charging,
+            // release one aimed shot as soon as the charge completes.
+            this._sniperCharge = (this._sniperCharge || 0) + dt * 1000;
+            if (this._sniperCharge >= 900) {
+              this._sniperCharge = 0;
+              this.fireTimer = this.fireRate; // 蓄满：立即打出一发（_fire 会走 aimed）
+            } else {
+              this.fireTimer = 0; // 蓄力中不开火
+            }
+          }
+        }
+        break;
+
       case 'swarmer':
         // Group movement - weave together
         this.y += this.speed * dt * 0.8;
         this.x = this.startX + Math.sin(this.moveTimer * 0.004 + this.swarmPhase) * 100;
         // Slight vertical bob
         this.y += Math.sin(this.moveTimer * 0.003 + this.swarmPhase * 1.5) * 15;
-        // Drift toward other swarmers
-        if (game && game.enemies) {
-          let swarmCount = 0, avgX = 0, avgY = 0;
-          for (let i = 0; i < game.enemies.length; i++) {
-            const e = game.enemies[i];
-            if (e.active && e !== this && e.type === 'swarmer' && !e.isCharging) {
-              avgX += e.x; avgY += e.y;
-              swarmCount++;
-            }
-          }
-          if (swarmCount > 0) {
-            avgX /= swarmCount;
-            avgY /= swarmCount;
+        // Drift toward swarm centroid (shared cache, recomputed every 0.25s by game._updateSwarmCentroid)
+        if (game && game._swarmCentroid && game._swarmCentroid.valid) {
+          const sc = game._swarmCentroid;
+          // 原逻辑求的是"其他 swarmer"的质心（排除自身），共享缓存含自身，这里做 O(1) 反解
+          if (this.isCharging) {
+            // 冲锋中的 swarmer 不在缓存计数内，直接用整体质心
+            this.x += (sc.x - this.x) * 0.01;
+            this.y += (sc.y - this.y) * 0.005;
+          } else if (sc.count > 1) {
+            const inv = 1 / (sc.count - 1);
+            const avgX = (sc.x * sc.count - this.x) * inv;
+            const avgY = (sc.y * sc.count - this.y) * inv;
             this.x += (avgX - this.x) * 0.01;
             this.y += (avgY - this.y) * 0.005;
           }
+          // count <= 1 且自身未冲锋：无其他 swarmer，质心退化为自身，不移动
         }
         break;
 
@@ -1028,6 +1085,7 @@ class Enemy {
           this.x = player.x + Math.sin(this.moveTimer * 0.01) * 15;
           this.y = player.y - 20 + Math.cos(this.moveTimer * 0.008) * 5;
           this.latchTimer += dt * 1000;
+          this._detachTimer += dt * 1000;
           if (this.latchTimer >= this.latchInterval) {
             this.latchTimer = 0;
             if (game.playerTakeDamage) {
@@ -1036,9 +1094,10 @@ class Enemy {
               player.takeDamage(this.latchDamage);
             }
           }
-          // 附着时间过长自动脱落
-          if (this.latchTimer > 5000) {
+          // 附着时间过长自动脱落（用独立计时器，攻击重置不影响）
+          if (this._detachTimer >= 5000) {
             this.isLatched = false;
+            this._detachTimer = 0;
             this.y -= 50;
           }
         } else {
@@ -1050,6 +1109,7 @@ class Enemy {
             if (dist < this.latchRange) {
               this.isLatched = true;
               this.latchTimer = 0;
+              this._detachTimer = 0;
             } else if (dist > 0) {
               this.x += (dx / dist) * this.speed * dt * 1.3;
               this.y += (dy / dist) * this.speed * dt * 1.3;
@@ -1314,6 +1374,19 @@ class Enemy {
           this.x = centerX + Math.cos(this._orbitAngle) * this._orbitRadius;
           this.y = centerY + Math.sin(this._orbitAngle) * this._orbitRadius * 0.6;
           this.y += this.speed * dt * 0.15; // Slow downward drift
+        }
+        break;
+
+      case 'figure8':
+        // Figure-8 pattern: Lissajous 2:1 (x=sin(t), y=sin(2t)) while descending
+        {
+          const f8t = t * 0.002;
+          const amp = this._patternAmplitude;
+          const centerX = this.startX || W / 2;
+          this.x = centerX + Math.sin(f8t) * amp;
+          // Two-lobed vertical trace (sin of double frequency) with downward drift
+          this.y += this.speed * dt * 0.35;
+          this.y += Math.sin(f8t * 2) * amp * 0.6 * dt;
         }
         break;
 
@@ -1786,7 +1859,7 @@ class Enemy {
       x: this.x + (Math.random() - 0.5) * 60,
       y: this.y + this.size + 10,
     };
-    const minion = new Enemy(opts, template, game.difficulty || 0);
+    const minion = createEnemy(opts, template, game.difficulty || 0);
     minion._spawnedBy = this;
     game.addEntity(minion);
   }
@@ -2019,6 +2092,14 @@ class Enemy {
 
     this.active = false;
 
+    // Return to the pool for reuse. Bosses, clones and afterimages are exempt:
+    // bosses are `new`-allocated, clones/afterimages carry per-instance
+    // monkey-patched state that setup() cannot restore.
+    if (!this.isBoss && !this._isClone && !this._isAfterimage && game.enemyPool && !this._inPool) {
+      this._inPool = true;
+      game.returnToPool(game.enemyPool, this, 120);
+    }
+
     // Score, XP, Combo handled by main.js handleEnemyKilled - DO NOT duplicate
 
     // Screen shake for boss
@@ -2049,7 +2130,7 @@ class Enemy {
             x: this.x + Math.cos(angle) * 20,
             y: this.y + Math.sin(angle) * 10,
           };
-          const splitEnemy = new Enemy(opts, splitTemplate, game.difficulty);
+          const splitEnemy = createEnemy(opts, splitTemplate, game.difficulty);
           game.addEntity(splitEnemy);
         }
       }
@@ -2065,7 +2146,7 @@ class Enemy {
             x: this.x + Math.cos(angle) * 20,
             y: this.y + Math.sin(angle) * 10,
           };
-          const splitEnemy = new Enemy(opts, splitTemplate, game.difficulty);
+          const splitEnemy = createEnemy(opts, splitTemplate, game.difficulty);
           // 如果分裂目标是splitter，赋予它继续分裂的能力（splitLevels-1次）
           if (this.splitLevels > 1 && splitTemplate.type === 'splitter') {
             splitEnemy.splitCount = Math.max(1, this.splitCount - 1);
@@ -4394,6 +4475,28 @@ class Enemy {
 // =============================================================================
 // WAVE SPAWNER (Enhanced with true wave system)
 // =============================================================================
+
+/**
+ * Create a regular Enemy via the shared object pool.
+ * Pooled instances are fully re-initialized through setup() before reuse.
+ * Falls back to a plain `new Enemy` when pooling is unavailable.
+ * Bosses and special spawns (clones, afterimages, boss minions) keep using
+ * `new Enemy` directly.
+ */
+function createEnemy(opts, template, difficulty) {
+  var g = window.game;
+  if (g && typeof g.getFromPool === 'function' && g.enemyPool) {
+    return g.getFromPool(g.enemyPool, function(obj) {
+      if (obj) {
+        obj.setup(opts, template, difficulty);
+        return obj;
+      }
+      return new Enemy(opts, template, difficulty);
+    });
+  }
+  return new Enemy(opts, template, difficulty);
+}
+
 class WaveSpawner {
   constructor() {
     this.timer = 0;
@@ -4646,7 +4749,7 @@ class WaveSpawner {
         hitRadius: size,
       };
 
-      const meteor = new Enemy({ x, y }, meteorTemplate, game.difficulty);
+      const meteor = createEnemy({ x, y }, meteorTemplate, game.difficulty);
       meteor._isMeteor = true;
       game.addEntity(meteor);
 
@@ -5110,7 +5213,7 @@ class WaveSpawner {
       if (w.timer >= w.duration) {
         // Warning expired: spawn the enemy
         const opts = { x: w.x, y: w.y };
-        const enemy = new Enemy(opts, w.config, w.difficulty);
+        const enemy = createEnemy(opts, w.config, w.difficulty);
         game.addEntity(enemy);
         this._spawnWarnings.splice(i, 1);
       }
@@ -5400,8 +5503,8 @@ Destructible.prototype = {
       // Drop 1-3 GoldCoin
       var count = 1 + Math.floor(Math.random() * 3);
       for (var i = 0; i < count; i++) {
-        if (typeof window.GoldCoin === 'function') {
-          game.addEntity(new GoldCoin(
+        if (typeof window.createGoldCoin === 'function') {
+          game.addEntity(window.createGoldCoin(
             this.x + (Math.random() - 0.5) * 20,
             this.y + (Math.random() - 0.5) * 10,
             5 + Math.floor(Math.random() * 15),
@@ -5415,8 +5518,8 @@ Destructible.prototype = {
       if (typeof window._spawnItem === 'function') {
         var items = ['health', 'energy', 'shield'];
         window._spawnItem(this.x, this.y, items[Math.floor(Math.random() * items.length)]);
-      } else if (typeof window.GoldCoin === 'function') {
-        game.addEntity(new GoldCoin(this.x, this.y, 20 + Math.floor(Math.random() * 30), (Math.random() - 0.5) * 80, -150));
+      } else if (typeof window.createGoldCoin === 'function') {
+        game.addEntity(window.createGoldCoin(this.x, this.y, 20 + Math.floor(Math.random() * 30), (Math.random() - 0.5) * 80, -150));
       }
     }
   }
@@ -5505,7 +5608,7 @@ var EventManager = {
             var tpl = GAME_CONFIG.ENEMIES[id];
             if (tpl) {
               for (var s = 0; s < 3; s++) {
-                game.addEntity(new Enemy(
+                game.addEntity(createEnemy(
                   { x: game.width * (0.1 + Math.random() * 0.8), y: -(30 + Math.random() * 80) },
                   tpl, game.difficulty
                 ));
