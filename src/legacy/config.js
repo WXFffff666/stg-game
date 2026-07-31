@@ -27,12 +27,12 @@ const GAME_CONFIG = {
     XP_CURVE: [0, 40, 90, 160, 250, 375, 525, 700, 925, 1200, 3050, 3800, 4700, 5750, 7000, 8500, 10200, 12200, 14600, 17500,
       21000, 25000, 30000, 36000, 43000, 51000, 60000, 70000, 82000, 96000, 112000, 130000, 150000, 172000, 197000, 225000,
       256000, 290000, 328000, 370000, 416000, 466000, 520000, 580000, 645000, 715000, 790000, 870000, 955000, 1045000,
-      // Extended levels 51-100 (formula: 40 * 1.12^(level-1))
-      11560, 12947, 14501, 16241, 18190, 20373, 22818, 25556, 28622, 32057,
-      35904, 40212, 45038, 50442, 56495, 63275, 70868, 79372, 88897, 99564,
-      111512, 124893, 139880, 156666, 175466, 196522, 220104, 246517, 276099, 309230,
-      346338, 387899, 434447, 486580, 544970, 610366, 683610, 765643, 857520, 960423,
-      1075673, 1204754, 1349325, 1511244, 1692593, 1895704, 2123189, 2377971, 2663328, 2982927
+      // Extended levels 51-100 (continuous from level 50: ×1.12 per level)
+      1170400, 1310848, 1468150, 1644328, 1841647, 2062645, 2310162, 2587382, 2897867, 3245611,
+      3635085, 4071295, 4559850, 5107032, 5719876, 6406261, 7175013, 8036014, 9000336, 10080376,
+      11290021, 12644824, 14162203, 15861667, 17765067, 19896875, 22284500, 24958640, 27953677, 31308119,
+      35065093, 39272904, 43985652, 49263931, 55175602, 61796675, 69212276, 77517749, 86819879, 97238264,
+      108906856, 121975679, 136612760, 153006291, 171367046, 191931092, 214962823, 240758361, 269649365, 302007288
     ],
     DIFFICULTY_INTERVAL: 45000,
     DIFFICULTY_MULTIPLIER: 0.05,
@@ -104,9 +104,9 @@ const GAME_CONFIG = {
   POOL_ENEMIES_MOBILE: 35,
   POOL_PARTICLES_MOBILE: 80,
 
-    // 碰撞网格配置 (4x4空间网格)
-    COLLISION_GRID_COLS: 4,
-    COLLISION_GRID_ROWS: 4,
+    // 碰撞网格配置 (16x24空间网格, 每格约37x37px)
+    COLLISION_GRID_COLS: 16,
+    COLLISION_GRID_ROWS: 24,
 
     // 低性能检测阈值
     LOW_FPS_THRESHOLD: 30,         // 帧率阈值
@@ -153,6 +153,8 @@ const GAME_CONFIG = {
       { id: 'healthMega', name: '超级血包', cost: 350, icon: '💝', description: '恢复全部HP+清除Debuff', useEffect: { healFull: true, clearDebuffs: true } },
       { id: 'tempShield', name: '临时护盾', cost: 50, icon: '🛡️', description: '获得50点护盾(持续60秒)', useEffect: { shield: 50, shieldDuration: 60000 } },
       { id: 'fusionCore', name: '融合核心', cost: 150, icon: '🔮', description: '用于武器融合的稀有材料' },
+      { id: 'catalystFire', name: '元素融合剂', cost: 150, icon: '🧪', description: '高级武器融合配方所需的稀有材料' },
+      { id: 'catalystVoid', name: '传奇融合剂', cost: 200, icon: '💠', description: '传奇融合配方所需的顶级材料' },
       { id: 'attackBoost', name: '攻击强化', cost: 100, icon: '⚔️', description: '攻击力+15%' },
       { id: 'speedBoost', name: '速度强化', cost: 80, icon: '💨', description: '移动速度+10%' },
       { id: 'weaponSlot', name: '武器槽+1', cost: 300, icon: '🔫', description: '增加1个武器槽位' },
@@ -400,12 +402,6 @@ const GAME_CONFIG = {
       description: '暗影之力，吞噬光芒',
       baseStats: { attackSpeed: 1.0, attack: 1.15, hp: 90, speed: 295, shadowMeld: 0.1, darkBolt: 15 },
       icon: '🌚'
-    },
-    crystal: {
-      id: 'crystal', name: '💎 水晶流', color: '#00e5ff',
-      description: '水晶晶莹，破片飞散',
-      baseStats: { attackSpeed: 1.0, attack: 1.0, hp: 100, speed: 280, crystalShardCount: 1, shardDamage: 0.3 },
-      icon: '💎'
     },
     lava: {
       id: 'lava', name: '🌋 熔岩流', color: '#bf360c',
@@ -1637,6 +1633,10 @@ const GAME_CONFIG = {
     { id: 'fusion_vampiricShield', name: '吸血护盾', faction: 'any', type: 'active', rarity: 'legendary',
       fused: true, cooldown: 25000,
       effects: [{ action: 'vampiricShield', shieldAmount: 60, duration: 10000, lifestealOnHit: 0.15, reflectDamage: 0.4 }] },
+    { id: 'fusion_voidGravity', name: '虚空引力', faction: 'any', type: 'active', rarity: 'legendary',
+      fused: true, cooldown: 22000,
+      effects: [{ action: 'voidSphere', damage: 30, duration: 4000, radius: 260, pullForce: 200 },
+                { action: 'execute', threshold: 0.25, damage: 60 }] },
 
     // ---- Fused Skills: Generation 3 (5 new) ----
     { id: 'fusion_shadowPoison', name: '暗影剧毒', faction: 'any', type: 'active', rarity: 'legendary',
@@ -1738,6 +1738,73 @@ const GAME_CONFIG = {
       trigger:'onBlind', description:'致盲目标额外伤害', effects:[{stat:'attack',op:'multiply',value:0.25}] },
     { id:'sh_chokingHaze', name:'窒息迷雾', faction:'shroud', type:'passive', rarity:'rare',
       description:'烟雾持续伤害', effects:[{stat:'shroudRadius',op:'add',value:50}] },
+
+    // ============ W3-31: 新增通用技能 20 (7 passive + 7 active + 6 conditional) ============
+    // --- Passive (7) ---
+    { id:'w3_p_firebrand', name:'焚天之力', faction:'any', type:'passive', rarity:'uncommon',
+      description:'火焰亲和，武器附带灼烧，攻击力提升',
+      effects:[{stat:'attack',op:'multiply',value:0.15},{stat:'burnDamage',op:'add',value:4}] },
+    { id:'w3_p_icearmor', name:'冰晶护体', faction:'any', type:'passive', rarity:'common',
+      description:'寒冰铸甲，减伤提升且攻击附带冻结几率',
+      effects:[{stat:'defense',op:'add',value:0.12},{stat:'freezeChance',op:'add',value:0.05}] },
+    { id:'w3_p_thunderveil', name:'雷云蓄能', faction:'any', type:'passive', rarity:'rare',
+      description:'雷霆环绕机身，射速加快并提升电弧连锁概率',
+      effects:[{stat:'attackSpeed',op:'multiply',value:-0.12},{stat:'chainLightningChance',op:'add',value:0.08}] },
+    { id:'w3_p_venomcraft', name:'剧毒淬炼', faction:'any', type:'passive', rarity:'uncommon',
+      description:'弹药浸染毒素，中毒伤害与持续时间提升',
+      effects:[{stat:'poisonDamage',op:'add',value:5},{stat:'poisonDuration',op:'add',value:0.5}] },
+    { id:'w3_p_holyward', name:'圣光庇佑', faction:'any', type:'passive', rarity:'rare',
+      description:'圣光形成护盾，提升护盾上限与自然回复',
+      effects:[{stat:'shieldAmount',op:'add',value:25},{stat:'shieldRegen',op:'add',value:2}] },
+    { id:'w3_p_shadowstep', name:'幽影迅捷', faction:'any', type:'passive', rarity:'epic',
+      description:'身法缥缈，闪避率提升且移动更加迅捷',
+      effects:[{stat:'dodgeChance',op:'add',value:0.08},{stat:'speed',op:'multiply',value:0.15}] },
+    { id:'w3_p_tactician', name:'战场专家', faction:'any', type:'passive', rarity:'epic',
+      description:'身经百战，技能冷却缩短且攻击力提升',
+      effects:[{stat:'cooldownReduction',op:'add',value:0.15},{stat:'attack',op:'multiply',value:0.1}] },
+
+    // --- Active (7) ---
+    { id:'w3_a_skyburn', name:'焚天一击', faction:'any', type:'active', rarity:'uncommon',
+      cooldown:9000, description:'引爆机体能量，释放大规模火焰爆炸',
+      effects:[{action:'explosion',damage:55,radius:200}] },
+    { id:'w3_a_meteorfall', name:'流星陨落', faction:'any', type:'active', rarity:'rare',
+      cooldown:22000, description:'召唤流星雨轰击敌阵，持续造成范围伤害',
+      effects:[{action:'meteorShower',damage:45,count:8,duration:2500,radius:220,fallRadius:120}] },
+    { id:'w3_a_blackhole', name:'黑洞吞噬', faction:'any', type:'active', rarity:'epic',
+      cooldown:30000, description:'凝聚微型黑洞吸附敌人，终结时剧烈坍缩爆炸',
+      effects:[{action:'blackHole',damage:40,duration:3500,radius:200,pullForce:120,finalExplosion:true}] },
+    { id:'w3_a_frostnova', name:'霜冻新星', faction:'any', type:'active', rarity:'uncommon',
+      cooldown:12000, description:'释放环形寒潮，冻结周围所有敌人',
+      effects:[{action:'frostNova',damage:55,radius:240,freezeDuration:1800}] },
+    { id:'w3_a_thunderjudge', name:'雷链审判', faction:'any', type:'active', rarity:'rare',
+      cooldown:10000, description:'雷霆在敌人之间跳跃连锁，越击越烈',
+      effects:[{action:'chainLightning',damage:50,chainCount:5,chainRange:180}] },
+    { id:'w3_a_holyheal', name:'圣光愈合', faction:'any', type:'active', rarity:'common',
+      cooldown:15000, description:'圣光笼罩，立即恢复大量生命值',
+      effects:[{action:'heal',amount:45}] },
+    { id:'w3_a_bladeswarm', name:'万剑归宗', faction:'any', type:'active', rarity:'epic',
+      cooldown:20000, description:'剑刃风暴环绕全身，撕裂周身一切敌人',
+      effects:[{action:'bladeStorm',damage:35,duration:3000,radius:250,tickRate:150,pierce:2}] },
+
+    // --- Conditional (6) ---
+    { id:'w3_c_killblast', name:'亡者爆破', faction:'any', type:'conditional', rarity:'uncommon',
+      trigger:'onKill', cooldown:5000, description:'击杀敌人时引发殉爆，波及附近敌群',
+      effects:[{action:'explosion',damage:30,radius:160}] },
+    { id:'w3_c_souldrain', name:'噬魂虹吸', faction:'any', type:'conditional', rarity:'rare',
+      trigger:'onKill', cooldown:8000, description:'收割亡魂，吸取生命并回复自身',
+      effects:[{action:'soulDrain',damage:25,lifesteal:0.4,duration:2500,radius:180}] },
+    { id:'w3_c_thorned', name:'荆棘反伤', faction:'any', type:'conditional', rarity:'uncommon',
+      trigger:'onHit', cooldown:6000, description:'受击时尖刺反击，弹开附近敌人',
+      effects:[{action:'counterStrike',damage:25,radius:140}] },
+    { id:'w3_c_chaincrit', name:'雷霆暴击', faction:'any', type:'conditional', rarity:'rare',
+      trigger:'onCrit', cooldown:4000, description:'暴击引发电弧，在敌群间连锁传导',
+      effects:[{action:'chainLightning',damage:0.5,chainCount:4,chainRange:150}] },
+    { id:'w3_c_dodgewhirl', name:'闪避漩涡', faction:'any', type:'conditional', rarity:'epic',
+      trigger:'onDodge', cooldown:7000, description:'闪避时原地掀起漩涡，卷袭附近敌人',
+      effects:[{action:'whirlpool',damage:20,duration:2500,radius:180,pullForce:60}] },
+    { id:'w3_c_lowhprage', name:'绝境觉醒', faction:'any', type:'conditional', rarity:'epic',
+      trigger:'onLowHp', cooldown:30000, description:'濒死之际爆发潜能，瞬间回血并大幅增强火力',
+      effects:[{action:'heal',amount:30},{stat:'attack',op:'multiply',value:0.4,duration:5000}] },
   ],
 
   // ============ WEAPONS (20) ============
@@ -2368,6 +2435,23 @@ const GAME_CONFIG = {
       { id: 'w_frostMissile', ingredientA: 'iceShard', ingredientB: 'missile', result: 'frostMissile',
         name: '冰霜导弹', icon: '🧊', description: '冰晶 + 导弹群 = 追踪冰冻导弹',
         colorA: '#88ddff', colorB: '#ff6622' },
+
+      // ---- 新增融合剂配方 (5种) 额外消耗融合剂 ----
+      { id: 'w_infernoVortex', ingredientA: 'flame', ingredientB: 'boomerang', result: 'shockwave',
+        name: '炼狱涡旋', icon: '🌪️', description: '火焰 + 回旋镖 = 灼烧回旋冲击波', catalyst: 'catalystFire',
+        colorA: '#ff6600', colorB: '#ff9944' },
+      { id: 'w_voidRiftBlade', ingredientA: 'voidRift', ingredientB: 'shuriken', result: 'gravityBlade',
+        name: '虚空飞刃', icon: '🌀', description: '虚空裂隙 + 手里剑 = 引力吞噬回旋刃', catalyst: 'catalystVoid',
+        colorA: '#440088', colorB: '#aaaacc' },
+      { id: 'w_thunderSpread', ingredientA: 'lightningBolt', ingredientB: 'spread', result: 'thunderShock',
+        name: '雷霆散射', icon: '⚡', description: '雷电 + 散射弹 = 连锁电弧散射弹', catalyst: 'catalystFire',
+        colorA: '#ffff44', colorB: '#ff8844' },
+      { id: 'w_laserMissile', ingredientA: 'laser', ingredientB: 'missile', result: 'thunderMissile',
+        name: '雷射导弹', icon: '🚀', description: '激光 + 导弹群 = 追踪雷射导弹', catalyst: 'catalystVoid',
+        colorA: '#00ffff', colorB: '#ff6622' },
+      { id: 'w_frostPierce', ingredientA: 'iceShard', ingredientB: 'pierce', result: 'stormBlade',
+        name: '冰封穿刃', icon: '🧊', description: '冰晶 + 穿甲弹 = 冰冻穿透风暴刃', catalyst: 'catalystFire',
+        colorA: '#88ddff', colorB: '#ffffff' },
     ],
     skills: [
       { id: 's_plagueBlizzard', ingredientA: 'ps_venom', ingredientB: 'ic_blizzard', result: 'fusion_plagueBlizzard',
@@ -2399,204 +2483,15 @@ const GAME_CONFIG = {
       { id: 's_timeGravity', ingredientA: 'tm_haste', ingredientB: 'gv_weight', result: 'fusion_timeGravity',
         name: '时空重力', icon: '⏳', description: '加速 + 重力增幅 = 时间减速+冲击波',
         colorA: '#88ccff', colorB: '#9966cc' },
+
+      // ---- 新增融合剂配方 (1种) 额外消耗融合剂 ----
+      { id: 's_ghostVenom', ingredientA: 'sd_ambush', ingredientB: 'vd_voidTouch', result: 'fusion_shadowPoison',
+        name: '幽灵剧毒', icon: '🕷️', description: '暗影伏击 + 虚空触碰 = 隐身施放毒云', catalyst: 'catalystVoid',
+        colorA: '#7755aa', colorB: '#8844cc' },
     ],
     // Both ingredients must reach this level to fuse
     requiredLevel: 5,
   },
-
-  // ============ TALENTS ============
-  // 5 branches: attack/defense/utility/element/ultimate
-  // Each branch has 5 layers, 2-3 options per layer
-  TALENTS: {
-    branches: {
-      attack: {
-        id: 'attack', name: '攻击', icon: '⚔️', color: '#ff4444',
-        layers: [
-          { layer: 1, options: [
-            { id: 't_atk_1a', name: '锋利 I', icon: '🗡️', description: '攻击力 +5%', effects: [{ stat: 'attack', op: 'multiply', value: 0.05 }] },
-            { id: 't_atk_1b', name: '精准 I', icon: '🎯', description: '暴击率 +3%', effects: [{ stat: 'critRate', op: 'add', value: 0.03 }] },
-            { id: 't_atk_1c', name: '连击 I', icon: '⚡', description: '射速 +4%', effects: [{ stat: 'attackSpeed', op: 'multiply', value: -0.04 }] },
-            { id: 't_atk_1d', name: '弹药扩充 I', icon: '🔫', description: '子弹大小 +10%', effects: [{ stat: 'bulletSize', op: 'multiply', value: 0.10 }] },
-          ]},
-          { layer: 2, options: [
-            { id: 't_atk_2a', name: '锋利 II', icon: '🗡️', description: '攻击力 +10%', effects: [{ stat: 'attack', op: 'multiply', value: 0.10 }] },
-            { id: 't_atk_2b', name: '致命打击', icon: '💀', description: '暴击伤害 +25%', effects: [{ stat: 'critMult', op: 'add', value: 0.25 }] },
-            { id: 't_atk_2c', name: '连射', icon: '🏹', description: '射速 +8%', effects: [{ stat: 'attackSpeed', op: 'multiply', value: -0.08 }] },
-            { id: 't_atk_2d', name: '弹道加速', icon: '🚀', description: '子弹速度 +15%，攻击力 +3%', effects: [{ stat: 'bulletSpeed', op: 'multiply', value: 0.15 }, { stat: 'attack', op: 'multiply', value: 0.03 }] },
-          ]},
-          { layer: 3, options: [
-            { id: 't_atk_3a', name: '狂战之力', icon: '🔴', description: '攻击力 +15%，最大生命 -10%', effects: [{ stat: 'attack', op: 'multiply', value: 0.15 }, { stat: 'hp', op: 'multiply', value: -0.10 }] },
-            { id: 't_atk_3b', name: '弹幕强化', icon: '🌊', description: '额外子弹 +1', effects: [{ stat: 'bulletCount', op: 'add', value: 1 }] },
-            { id: 't_atk_3c', name: '精准 II', icon: '🎯', description: '暴击率 +6%', effects: [{ stat: 'critRate', op: 'add', value: 0.06 }] },
-            { id: 't_atk_3d', name: '破甲弹', icon: '🔩', description: '穿透 +1，攻击力 +5%', effects: [{ stat: 'pierceCount', op: 'add', value: 1 }, { stat: 'attack', op: 'multiply', value: 0.05 }] },
-          ]},
-          { layer: 4, options: [
-            { id: 't_atk_4a', name: '毁灭打击', icon: '💥', description: '攻击力 +20%', effects: [{ stat: 'attack', op: 'multiply', value: 0.20 }] },
-            { id: 't_atk_4b', name: '穿透弹', icon: '🔩', description: '穿透 +2', effects: [{ stat: 'pierceCount', op: 'add', value: 2 }] },
-            { id: 't_atk_4c', name: '爆裂弹', icon: '💣', description: '暴击率 +8%，暴击伤害 +30%', effects: [{ stat: 'critRate', op: 'add', value: 0.08 }, { stat: 'critMult', op: 'add', value: 0.30 }] },
-          ]},
-          { layer: 5, options: [
-            { id: 't_atk_5a', name: '战争主宰', icon: '👑', description: '攻击力 +25%，暴击率 +8%，暴击伤害 +40%', effects: [{ stat: 'attack', op: 'multiply', value: 0.25 }, { stat: 'critRate', op: 'add', value: 0.08 }, { stat: 'critMult', op: 'add', value: 0.40 }] },
-            { id: 't_atk_5b', name: '弹幕风暴', icon: '🌪️', description: '额外子弹 +2，射速 +15%', effects: [{ stat: 'bulletCount', op: 'add', value: 2 }, { stat: 'attackSpeed', op: 'multiply', value: -0.15 }] },
-            { id: 't_atk_5c', name: '杀戮本能', icon: '🩸', description: '攻击力 +18%，穿透 +2，吸血 +5%', effects: [{ stat: 'attack', op: 'multiply', value: 0.18 }, { stat: 'pierceCount', op: 'add', value: 2 }, { stat: 'lifesteal', op: 'add', value: 0.05 }] },
-          ]},
-        ],
-      },
-      defense: {
-        id: 'defense', name: '防御', icon: '🛡️', color: '#4488ff',
-        layers: [
-          { layer: 1, options: [
-            { id: 't_def_1a', name: '铁壁 I', icon: '🛡️', description: '最大生命 +15', effects: [{ stat: 'hp', op: 'add', value: 15 }] },
-            { id: 't_def_1b', name: '韧性 I', icon: '💪', description: '减伤 5%', effects: [{ stat: 'defense', op: 'add', value: 0.05 }] },
-            { id: 't_def_1c', name: '疾步 I', icon: '👟', description: '移速 +5%', effects: [{ stat: 'speed', op: 'multiply', value: 0.05 }] },
-            { id: 't_def_1d', name: '回复 I', icon: '💚', description: '每秒回复 1 HP', effects: [{ stat: 'hpRegen', op: 'add', value: 1 }] },
-          ]},
-          { layer: 2, options: [
-            { id: 't_def_2a', name: '铁壁 II', icon: '🛡️', description: '最大生命 +30', effects: [{ stat: 'hp', op: 'add', value: 30 }] },
-            { id: 't_def_2b', name: '护盾生成', icon: '🔮', description: '护盾 +20', effects: [{ stat: 'shieldAmount', op: 'add', value: 20 }] },
-            { id: 't_def_2c', name: '格挡', icon: '🤚', description: '减伤 6%', effects: [{ stat: 'defense', op: 'add', value: 0.06 }] },
-            { id: 't_def_2d', name: '回复 II', icon: '💚', description: '每秒回复 2 HP，最大生命 +15', effects: [{ stat: 'hpRegen', op: 'add', value: 2 }, { stat: 'hp', op: 'add', value: 15 }] },
-          ]},
-          { layer: 3, options: [
-            { id: 't_def_3a', name: '生命汲取', icon: '❤️', description: '吸血 +5%', effects: [{ stat: 'lifesteal', op: 'add', value: 0.05 }] },
-            { id: 't_def_3b', name: '反射之盾', icon: '🪞', description: '反伤 +15%', effects: [{ stat: 'reflectDamage', op: 'add', value: 0.15 }] },
-            { id: 't_def_3c', name: '韧性 II', icon: '💪', description: '减伤 8%', effects: [{ stat: 'defense', op: 'add', value: 0.08 }] },
-            { id: 't_def_3d', name: '铁甲', icon: '🔰', description: '最大生命 +25，减伤 4%', effects: [{ stat: 'hp', op: 'add', value: 25 }, { stat: 'defense', op: 'add', value: 0.04 }] },
-          ]},
-          { layer: 4, options: [
-            { id: 't_def_4a', name: '钢铁意志', icon: '🏔️', description: '最大生命 +50，减伤 10%', effects: [{ stat: 'hp', op: 'add', value: 50 }, { stat: 'defense', op: 'add', value: 0.10 }] },
-            { id: 't_def_4b', name: '护盾强化', icon: '🔵', description: '护盾 +40，护盾回复 +2/s', effects: [{ stat: 'shieldAmount', op: 'add', value: 40 }, { stat: 'shieldRegen', op: 'add', value: 2 }] },
-            { id: 't_def_4c', name: '闪避步伐', icon: '👟', description: '闪避 +8%，移速 +6%', effects: [{ stat: 'dodgeChance', op: 'add', value: 0.08 }, { stat: 'speed', op: 'multiply', value: 0.06 }] },
-          ]},
-          { layer: 5, options: [
-            { id: 't_def_5a', name: '不朽之躯', icon: '🏛️', description: '最大生命 +80，减伤 15%，每秒回复 3 HP', effects: [{ stat: 'hp', op: 'add', value: 80 }, { stat: 'defense', op: 'add', value: 0.15 }, { stat: 'hpRegen', op: 'add', value: 3 }] },
-            { id: 't_def_5b', name: '绝对防御', icon: '🔰', description: '护盾 +60，反伤 +30%，闪避 +10%', effects: [{ stat: 'shieldAmount', op: 'add', value: 60 }, { stat: 'reflectDamage', op: 'add', value: 0.30 }, { stat: 'dodgeChance', op: 'add', value: 0.10 }] },
-            { id: 't_def_5c', name: '生命之泉', icon: '💚', description: '最大生命 +60，吸血 +8%，每秒回复 4 HP', effects: [{ stat: 'hp', op: 'add', value: 60 }, { stat: 'lifesteal', op: 'add', value: 0.08 }, { stat: 'hpRegen', op: 'add', value: 4 }] },
-          ]},
-        ],
-      },
-      utility: {
-        id: 'utility', name: '辅助', icon: '🔧', color: '#44ff88',
-        layers: [
-          { layer: 1, options: [
-            { id: 't_uti_1a', name: '拾取范围 I', icon: '🧲', description: '拾取范围 +30', effects: [{ stat: 'pickupRange', op: 'add', value: 30 }] },
-            { id: 't_uti_1b', name: '经验加成 I', icon: '📈', description: '经验获取 +10%', effects: [{ stat: 'xpMultiplier', op: 'multiply', value: 0.10 }] },
-            { id: 't_uti_1c', name: '幸运 I', icon: '🍀', description: '掉落率 +5%', effects: [{ stat: 'dropRate', op: 'add', value: 0.05 }] },
-            { id: 't_uti_1d', name: '分数加成 I', icon: '📊', description: '分数获取 +8%', effects: [{ stat: 'scoreMultiplier', op: 'multiply', value: 0.08 }] },
-          ]},
-          { layer: 2, options: [
-            { id: 't_uti_2a', name: '磁力场', icon: '🧲', description: '拾取范围 +60', effects: [{ stat: 'pickupRange', op: 'add', value: 60 }] },
-            { id: 't_uti_2b', name: '冷却缩减 I', icon: '⏱️', description: '技能冷却 -10%', effects: [{ stat: 'cooldownReduction', op: 'add', value: 0.10 }] },
-            { id: 't_uti_2c', name: '金币磁铁', icon: '💰', description: '拾取范围 +40，经验 +8%', effects: [{ stat: 'pickupRange', op: 'add', value: 40 }, { stat: 'xpMultiplier', op: 'multiply', value: 0.08 }] },
-            { id: 't_uti_2d', name: '分数猎手', icon: '📊', description: '分数 +12%，掉落率 +4%', effects: [{ stat: 'scoreMultiplier', op: 'multiply', value: 0.12 }, { stat: 'dropRate', op: 'add', value: 0.04 }] },
-          ]},
-          { layer: 3, options: [
-            { id: 't_uti_3a', name: '经验加成 II', icon: '📈', description: '经验获取 +20%', effects: [{ stat: 'xpMultiplier', op: 'multiply', value: 0.20 }] },
-            { id: 't_uti_3b', name: '幸运 II', icon: '🍀', description: '掉落率 +10%', effects: [{ stat: 'dropRate', op: 'add', value: 0.10 }] },
-            { id: 't_uti_3c', name: '冷却缩减 II', icon: '⏱️', description: '技能冷却 -15%', effects: [{ stat: 'cooldownReduction', op: 'add', value: 0.15 }] },
-            { id: 't_uti_3d', name: '双重收获', icon: '🎁', description: '经验 +12%，掉落率 +6%', effects: [{ stat: 'xpMultiplier', op: 'multiply', value: 0.12 }, { stat: 'dropRate', op: 'add', value: 0.06 }] },
-          ]},
-          { layer: 4, options: [
-            { id: 't_uti_4a', name: '寻宝猎人', icon: '💰', description: '掉落率 +15%，分数 +20%', effects: [{ stat: 'dropRate', op: 'add', value: 0.15 }, { stat: 'scoreMultiplier', op: 'multiply', value: 0.20 }] },
-            { id: 't_uti_4b', name: '时间扭曲', icon: '⏳', description: '冷却缩减 +20%，射速 +10%', effects: [{ stat: 'cooldownReduction', op: 'add', value: 0.20 }, { stat: 'attackSpeed', op: 'multiply', value: -0.10 }] },
-            { id: 't_uti_4c', name: '效率大师', icon: '📊', description: '经验 +15%，掉落率 +8%，冷却 -10%', effects: [{ stat: 'xpMultiplier', op: 'multiply', value: 0.15 }, { stat: 'dropRate', op: 'add', value: 0.08 }, { stat: 'cooldownReduction', op: 'add', value: 0.10 }] },
-          ]},
-          { layer: 5, options: [
-            { id: 't_uti_5a', name: '财富之神', icon: '👑', description: '经验 +30%，掉落率 +20%，分数 +30%', effects: [{ stat: 'xpMultiplier', op: 'multiply', value: 0.30 }, { stat: 'dropRate', op: 'add', value: 0.20 }, { stat: 'scoreMultiplier', op: 'multiply', value: 0.30 }] },
-            { id: 't_uti_5b', name: '时空掌控', icon: '🌀', description: '冷却缩减 +25%，拾取范围 +120，移速 +15%', effects: [{ stat: 'cooldownReduction', op: 'add', value: 0.25 }, { stat: 'pickupRange', op: 'add', value: 120 }, { stat: 'speed', op: 'multiply', value: 0.15 }] },
-            { id: 't_uti_5c', name: '全能收割', icon: '🌾', description: '经验 +25%，掉落率 +15%，拾取范围 +80，冷却 -15%', effects: [{ stat: 'xpMultiplier', op: 'multiply', value: 0.25 }, { stat: 'dropRate', op: 'add', value: 0.15 }, { stat: 'pickupRange', op: 'add', value: 80 }, { stat: 'cooldownReduction', op: 'add', value: 0.15 }] },
-          ]},
-        ],
-      },
-      element: {
-        id: 'element', name: '元素', icon: '🔥', color: '#ff8800',
-        layers: [
-          { layer: 1, options: [
-            { id: 't_ele_1a', name: '灼烧 I', icon: '🔥', description: '灼烧伤害 +3', effects: [{ stat: 'burnDamage', op: 'add', value: 3 }] },
-            { id: 't_ele_1b', name: '冰冻 I', icon: '❄️', description: '减速概率 +8%', effects: [{ stat: 'slowChance', op: 'add', value: 0.08 }] },
-            { id: 't_ele_1c', name: '毒素 I', icon: '☠️', description: '毒素伤害 +4', effects: [{ stat: 'poisonDamage', op: 'add', value: 4 }] },
-            { id: 't_ele_1d', name: '元素亲和 I', icon: '🌈', description: '元素伤害加成 +5%', effects: [{ stat: 'elementalBonus', op: 'add', value: 0.05 }] },
-          ]},
-          { layer: 2, options: [
-            { id: 't_ele_2a', name: '灼烧 II', icon: '🔥', description: '灼烧伤害 +6，灼烧时间 +500ms', effects: [{ stat: 'burnDamage', op: 'add', value: 6 }, { stat: 'burnDuration', op: 'add', value: 500 }] },
-            { id: 't_ele_2b', name: '雷电链', icon: '⚡', description: '连锁闪电概率 +10%', effects: [{ stat: 'chainLightningChance', op: 'add', value: 0.10 }] },
-            { id: 't_ele_2c', name: '冰霜之触', icon: '❄️', description: '减速量 +10%，减速时间 +300ms', effects: [{ stat: 'slowAmount', op: 'add', value: 0.10 }, { stat: 'slowDuration', op: 'add', value: 300 }] },
-            { id: 't_ele_2d', name: '毒雾弥漫', icon: '☣️', description: '毒素持续时间 +600ms，扩散率 +6%', effects: [{ stat: 'poisonDuration', op: 'add', value: 600 }, { stat: 'poisonSpread', op: 'add', value: 0.06 }] },
-          ]},
-          { layer: 3, options: [
-            { id: 't_ele_3a', name: '元素增幅', icon: '🌈', description: '元素伤害加成 +15%', effects: [{ stat: 'elementalBonus', op: 'add', value: 0.15 }] },
-            { id: 't_ele_3b', name: '冰冻 II', icon: '❄️', description: '减速概率 +12%，冰冻概率 +5%', effects: [{ stat: 'slowChance', op: 'add', value: 0.12 }, { stat: 'freezeChance', op: 'add', value: 0.05 }] },
-            { id: 't_ele_3c', name: '毒素 II', icon: '☠️', description: '毒素伤害 +8，扩散率 +10%', effects: [{ stat: 'poisonDamage', op: 'add', value: 8 }, { stat: 'poisonSpread', op: 'add', value: 0.10 }] },
-            { id: 't_ele_3d', name: '雷电强化', icon: '⚡', description: '连锁数量 +1，连锁伤害 +15%', effects: [{ stat: 'chainCount', op: 'add', value: 1 }, { stat: 'chainDamage', op: 'multiply', value: 0.15 }] },
-          ]},
-          { layer: 4, options: [
-            { id: 't_ele_4a', name: '烈焰风暴', icon: '🌋', description: '灼烧伤害 +12，灼烧时间 +1000ms，元素加成 +20%', effects: [{ stat: 'burnDamage', op: 'add', value: 12 }, { stat: 'burnDuration', op: 'add', value: 1000 }, { stat: 'elementalBonus', op: 'add', value: 0.20 }] },
-            { id: 't_ele_4b', name: '雷电之主', icon: '🌩️', description: '连锁概率 +20%，连锁数量 +2，连锁伤害 +25%', effects: [{ stat: 'chainLightningChance', op: 'add', value: 0.20 }, { stat: 'chainCount', op: 'add', value: 2 }, { stat: 'chainDamage', op: 'multiply', value: 0.25 }] },
-            { id: 't_ele_4c', name: '瘟疫传播', icon: '☣️', description: '毒素伤害 +12，扩散率 +15%，持续时间 +800ms', effects: [{ stat: 'poisonDamage', op: 'add', value: 12 }, { stat: 'poisonSpread', op: 'add', value: 0.15 }, { stat: 'poisonDuration', op: 'add', value: 800 }] },
-          ]},
-          { layer: 5, options: [
-            { id: 't_ele_5a', name: '元素君王', icon: '👑', description: '所有元素伤害 +25%，元素加成 +30%，减速概率 +20%', effects: [{ stat: 'elementalBonus', op: 'add', value: 0.30 }, { stat: 'slowChance', op: 'add', value: 0.20 }, { stat: 'burnDamage', op: 'add', value: 15 }, { stat: 'poisonDamage', op: 'add', value: 15 }] },
-            { id: 't_ele_5b', name: '冰封领域', icon: '🏔️', description: '冰冻概率 +15%，减速量 +20%，减速时间 +1000ms', effects: [{ stat: 'freezeChance', op: 'add', value: 0.15 }, { stat: 'slowAmount', op: 'add', value: 0.20 }, { stat: 'slowDuration', op: 'add', value: 1000 }] },
-            { id: 't_ele_5c', name: '天罚雷霆', icon: '⚡', description: '连锁概率 +25%，连锁数量 +3，连锁伤害 +40%', effects: [{ stat: 'chainLightningChance', op: 'add', value: 0.25 }, { stat: 'chainCount', op: 'add', value: 3 }, { stat: 'chainDamage', op: 'multiply', value: 0.40 }] },
-          ]},
-        ],
-      },
-      ultimate: {
-        id: 'ultimate', name: '终极', icon: '✨', color: '#ffaa00',
-        layers: [
-          { layer: 1, options: [
-            { id: 't_ult_1a', name: '觉醒 I', icon: '✨', description: '全属性 +3%', effects: [{ stat: 'attack', op: 'multiply', value: 0.03 }, { stat: 'hp', op: 'multiply', value: 0.03 }, { stat: 'speed', op: 'multiply', value: 0.03 }] },
-            { id: 't_ult_1b', name: '潜能 I', icon: '💎', description: '攻击力 +4%，移速 +4%', effects: [{ stat: 'attack', op: 'multiply', value: 0.04 }, { stat: 'speed', op: 'multiply', value: 0.04 }] },
-            { id: 't_ult_1c', name: '韧性觉醒', icon: '💪', description: '最大生命 +5%，减伤 3%', effects: [{ stat: 'hp', op: 'multiply', value: 0.05 }, { stat: 'defense', op: 'add', value: 0.03 }] },
-          ]},
-          { layer: 2, options: [
-            { id: 't_ult_2a', name: '觉醒 II', icon: '✨', description: '全属性 +6%', effects: [{ stat: 'attack', op: 'multiply', value: 0.06 }, { stat: 'hp', op: 'multiply', value: 0.06 }, { stat: 'speed', op: 'multiply', value: 0.06 }] },
-            { id: 't_ult_2b', name: '战意', icon: '🔥', description: '攻击力 +8%，暴击率 +4%', effects: [{ stat: 'attack', op: 'multiply', value: 0.08 }, { stat: 'critRate', op: 'add', value: 0.04 }] },
-            { id: 't_ult_2c', name: '生存本能', icon: '💚', description: '最大生命 +10%，吸血 +3%', effects: [{ stat: 'hp', op: 'multiply', value: 0.10 }, { stat: 'lifesteal', op: 'add', value: 0.03 }] },
-          ]},
-          { layer: 3, options: [
-            { id: 't_ult_3a', name: '超载', icon: '⚡', description: '攻击力 +12%，射速 +10%，暴击伤害 +20%', effects: [{ stat: 'attack', op: 'multiply', value: 0.12 }, { stat: 'attackSpeed', op: 'multiply', value: -0.10 }, { stat: 'critMult', op: 'add', value: 0.20 }] },
-            { id: 't_ult_3b', name: '不死之身', icon: '💀', description: '最大生命 +15%，减伤 10%，回复 +2/s', effects: [{ stat: 'hp', op: 'multiply', value: 0.15 }, { stat: 'defense', op: 'add', value: 0.10 }, { stat: 'hpRegen', op: 'add', value: 2 }] },
-            { id: 't_ult_3c', name: '风行者', icon: '🍃', description: '移速 +12%，闪避 +6%，暴击率 +3%', effects: [{ stat: 'speed', op: 'multiply', value: 0.12 }, { stat: 'dodgeChance', op: 'add', value: 0.06 }, { stat: 'critRate', op: 'add', value: 0.03 }] },
-          ]},
-          { layer: 4, options: [
-            { id: 't_ult_4a', name: '毁灭者', icon: '☄️', description: '攻击力 +18%，暴击率 +8%，穿透 +1', effects: [{ stat: 'attack', op: 'multiply', value: 0.18 }, { stat: 'critRate', op: 'add', value: 0.08 }, { stat: 'pierceCount', op: 'add', value: 1 }] },
-            { id: 't_ult_4b', name: '全能战士', icon: '🌟', description: '全属性 +10%，额外子弹 +1', effects: [{ stat: 'attack', op: 'multiply', value: 0.10 }, { stat: 'hp', op: 'multiply', value: 0.10 }, { stat: 'speed', op: 'multiply', value: 0.10 }, { stat: 'bulletCount', op: 'add', value: 1 }] },
-            { id: 't_ult_4c', name: '暗影步', icon: '🌑', description: '闪避 +12%，移速 +15%，暴击率 +5%', effects: [{ stat: 'dodgeChance', op: 'add', value: 0.12 }, { stat: 'speed', op: 'multiply', value: 0.15 }, { stat: 'critRate', op: 'add', value: 0.05 }] },
-          ]},
-          { layer: 5, options: [
-            { id: 't_ult_5a', name: '天神下凡', icon: '👼', description: '攻击力 +30%，暴击率 +12%，暴击伤害 +50%，额外子弹 +2', effects: [{ stat: 'attack', op: 'multiply', value: 0.30 }, { stat: 'critRate', op: 'add', value: 0.12 }, { stat: 'critMult', op: 'add', value: 0.50 }, { stat: 'bulletCount', op: 'add', value: 2 }] },
-            { id: 't_ult_5b', name: '永恒守护', icon: '🛡️', description: '最大生命 +25%，减伤 20%，吸血 +10%，每秒回复 5 HP', effects: [{ stat: 'hp', op: 'multiply', value: 0.25 }, { stat: 'defense', op: 'add', value: 0.20 }, { stat: 'lifesteal', op: 'add', value: 0.10 }, { stat: 'hpRegen', op: 'add', value: 5 }] },
-            { id: 't_ult_5c', name: '混沌之主', icon: '🌀', description: '全属性 +15%，暴击率 +8%，暴击伤害 +30%，吸血 +5%', effects: [{ stat: 'attack', op: 'multiply', value: 0.15 }, { stat: 'hp', op: 'multiply', value: 0.15 }, { stat: 'speed', op: 'multiply', value: 0.15 }, { stat: 'critRate', op: 'add', value: 0.08 }, { stat: 'critMult', op: 'add', value: 0.30 }, { stat: 'lifesteal', op: 'add', value: 0.05 }] },
-          ]},
-        ],
-      },
-    },
-  },
-
-  // ============ ACHIEVEMENTS (20) ============
-  ACHIEVEMENTS: [
-    { id: 'ach_first_blood', name: '初见血', icon: '🩸', description: '击杀第1个敌人', condition: { type: 'killCount', value: 1 } },
-    { id: 'ach_100_kills', name: '百人斩', icon: '⚔️', description: '累计击杀100个敌人', condition: { type: 'killCount', value: 100 } },
-    { id: 'ach_1000_kills', name: '千人斩', icon: '💀', description: '累计击杀1000个敌人', condition: { type: 'killCount', value: 1000 } },
-    { id: 'ach_first_boss', name: '弑王者', icon: '👑', description: '击败第1个Boss', condition: { type: 'bossKill', value: 1 } },
-    { id: 'ach_5_bosses', name: 'Boss猎手', icon: '🎯', description: '累计击败5个Boss', condition: { type: 'bossKill', value: 5 } },
-    { id: 'ach_survive_5min', name: '生存者', icon: '⏱️', description: '单局存活5分钟', condition: { type: 'surviveTime', value: 300000 } },
-    { id: 'ach_survive_15min', name: '老兵', icon: '🎖️', description: '单局存活15分钟', condition: { type: 'surviveTime', value: 900000 } },
-    { id: 'ach_score_10k', name: '万分选手', icon: '📊', description: '单局得分达到10000', condition: { type: 'score', value: 10000 } },
-    { id: 'ach_score_50k', name: '得分王', icon: '🏆', description: '单局得分达到50000', condition: { type: 'score', value: 50000 } },
-    { id: 'ach_level_10', name: '十级达人', icon: '📈', description: '单局达到10级', condition: { type: 'level', value: 10 } },
-    { id: 'ach_level_25', name: '资深战士', icon: '⭐', description: '单局达到25级', condition: { type: 'level', value: 25 } },
-    { id: 'ach_combo_20', name: '连击大师', icon: '🔥', description: '达成20连击', condition: { type: 'combo', value: 20 } },
-    { id: 'ach_combo_50', name: '连击之神', icon: '🌟', description: '达成50连击', condition: { type: 'combo', value: 50 } },
-    { id: 'ach_no_hit_60s', name: '无伤一分钟', icon: '🛡️', description: '连续60秒不受伤', condition: { type: 'noHitTime', value: 60000 } },
-    { id: 'ach_kill_elite', name: '精英猎人', icon: '🎯', description: '击杀10个精英敌人', condition: { type: 'eliteKill', value: 10 } },
-    { id: 'ach_all_factions', name: '全流派大师', icon: '🌈', description: '使用所有10个流派各通关1次', condition: { type: 'factionWin', value: 10 } },
-    { id: 'ach_fusion_first', name: '初次融合', icon: '🔮', description: '第1次触发武器融合', condition: { type: 'fusion', value: 1 } },
-    { id: 'ach_fusion_5', name: '融合大师', icon: '💎', description: '累计触发5次武器融合', condition: { type: 'fusion', value: 5 } },
-    { id: 'ach_max_weapon', name: '武器巅峰', icon: '🔫', description: '将任意武器升到满级', condition: { type: 'weaponMaxLevel', value: 1 } },
-    { id: 'ach_speed_run', name: '速通达人', icon: '⚡', description: '在3分钟内击败3个Boss', condition: { type: 'speedRun', value: 180000 } },
-  ],
 
   // ============ CHALLENGES (G5 - Challenge Modes) ============
   CHALLENGES: [
@@ -2624,26 +2519,6 @@ const GAME_CONFIG = {
     regenAmount: 0.15,          // 再生回复15%HP
   },
 
-  // ============ CHARACTERS (3) ============
-  // Each character has different base stat modifiers
-  CHARACTERS: {
-    vanguard: {
-      id: 'vanguard', name: '先锋', icon: '⚔️', color: '#ff4444',
-      description: '进攻型角色，攻击力 +15%',
-      statModifiers: { attack: 1.15, hp: 1.0, speed: 1.0, critRate: 0.0, defense: 0.0 },
-    },
-    ironWall: {
-      id: 'ironWall', name: '铁壁', icon: '🛡️', color: '#4488ff',
-      description: '防御型角色，最大生命 +30%',
-      statModifiers: { attack: 1.0, hp: 1.3, speed: 1.0, critRate: 0.0, defense: 0.1 },
-    },
-    agile: {
-      id: 'agile', name: '灵动', icon: '💨', color: '#44ff88',
-      description: '速度型角色，移速 +20%，闪避 +5%',
-      statModifiers: { attack: 1.0, hp: 0.9, speed: 1.2, critRate: 0.05, dodgeChance: 0.05 },
-    },
-  },
-
   // ============ DIFFICULTY MODES (3) ============
   DIFFICULTY_MODES: {
     normal: {
@@ -2660,192 +2535,6 @@ const GAME_CONFIG = {
       id: 'hell', name: '地狱', icon: '🔴', color: '#ff0000',
       description: '敌人强化150%，Boss强化200%，掉落翻倍',
       multipliers: { enemyHp: 2.5, enemyDamage: 2.5, dropRate: 2.0, xpGain: 2.0, spawnRate: 1.8, bossHp: 3.0 },
-    },
-  },
-
-  // ============ ELITE_AFFIXES (15) ============
-  // Elite enemies randomly gain 1-3 affixes
-  ELITE_AFFIXES: {
-    berserk: {
-      id: 'berserk', name: '狂暴', icon: '😡', color: '#ff0000',
-      description: '攻速 +50%，移速 +30%，攻击力 +20%',
-      effects: { attackSpeed: 0.5, speed: 0.3, attack: 0.2 },
-    },
-    splitter: {
-      id: 'splitter', name: '分裂', icon: '✂️', color: '#ff88aa',
-      description: '死亡时分裂为2个小型敌人',
-      effects: { splitOnDeath: true, splitCount: 2 },
-    },
-    shield: {
-      id: 'shield', name: '护盾', icon: '🔵', color: '#4488ff',
-      description: '获得80点护盾，护盾每5秒回复30点',
-      effects: { shieldHp: 80, shieldRegen: 30, shieldRegenDelay: 5000 },
-    },
-    teleport: {
-      id: 'teleport', name: '瞬移', icon: '💫', color: '#cc44ff',
-      description: '每3秒瞬移一次，瞬移距离200',
-      effects: { teleportInterval: 3000, teleportDistance: 200 },
-    },
-    lifesteal: {
-      id: 'lifesteal', name: '吸血', icon: '🧛', color: '#ff3366',
-      description: '攻击回复15%伤害为生命',
-      effects: { lifesteal: 0.15 },
-    },
-    plague: {
-      id: 'plague', name: '瘟疫', icon: '☠️', color: '#55cc44',
-      description: '周围200范围造成每秒8点毒素伤害',
-      effects: { plagueRadius: 200, plagueDamage: 8 },
-    },
-    reflect: {
-      id: 'reflect', name: '反伤', icon: '🪞', color: '#ff6644',
-      description: '反弹25%受到的伤害给玩家',
-      effects: { reflectDamage: 0.25 },
-    },
-    giant: {
-      id: 'giant', name: '巨大化', icon: '🏔️', color: '#884422',
-      description: '体型增大80%，生命 +100%，伤害 +30%',
-      effects: { sizeMultiplier: 1.8, hpMultiplier: 2.0, attackMultiplier: 1.3 },
-    },
-    haste: {
-      id: 'haste', name: '急速', icon: '💨', color: '#44ddff',
-      description: '移速 +60%，射速 +40%',
-      effects: { speed: 0.6, attackSpeed: 0.4 },
-    },
-    lava: {
-      id: 'lava', name: '熔岩', icon: '🌋', color: '#ff6600',
-      description: '死亡时产生半径120的爆炸，造成50伤害',
-      effects: { deathExplosion: true, explosionRadius: 120, explosionDamage: 50 },
-    },
-    frostAura: {
-      id: 'frostAura', name: '冰冻光环', icon: '❄️', color: '#66ddff',
-      description: '周围180范围减速玩家40%',
-      effects: { auraRadius: 180, auraSlowAmount: 0.4 },
-    },
-    thunderBody: {
-      id: 'thunderBody', name: '雷电护体', icon: '⚡', color: '#ffff00',
-      description: '受击时释放闪电链，连锁3个目标，每个造成15伤害',
-      effects: { thunderOnHit: true, chainCount: 3, chainDamage: 15 },
-    },
-    multiShot: {
-      id: 'multiShot', name: '多重射击', icon: '🔱', color: '#ffcc00',
-      description: '同时发射3倍子弹',
-      effects: { bulletCountMultiplier: 3 },
-    },
-    hardened: {
-      id: 'hardened', name: '硬化', icon: '🪨', color: '#888888',
-      description: '受到伤害减少40%，但移速降低20%',
-      effects: { damageReduction: 0.4, speed: -0.2 },
-    },
-    regen: {
-      id: 'regen', name: '再生', icon: '💚', color: '#44ff44',
-      description: '每秒回复最大生命2%',
-      effects: { hpRegenPercent: 0.02 },
-    },
-  },
-
-  // ============ BOSSES (5) ============
-  // Named bosses with unique phases and attack patterns
-  BOSSES: {
-    ironSentinel: {
-      id: 'ironSentinel', name: '铁壁哨兵', icon: '🤖', color: '#888888',
-      description: '装甲型Boss，拥有能量护盾',
-      baseHp: 6000, baseDamage: 30, size: 55, score: 8000, xp: 700,
-      phases: [
-        { hpThreshold: 0.7, name: '护盾阶段', attackPattern: 'shieldBarrage', bulletCount: 12, spreadAngle: 360, fireRate: 800, bulletSpeed: 220, shieldHp: 300 },
-        { hpThreshold: 0.4, name: '狂暴阶段', attackPattern: 'spiralBurst', bulletCount: 18, spreadAngle: 360, fireRate: 500, bulletSpeed: 280, moveSpeed: 60 },
-        { hpThreshold: 0.15, name: '自毁阶段', attackPattern: 'kamikazeMode', bulletCount: 24, spreadAngle: 360, fireRate: 300, bulletSpeed: 350, explodeOnDeath: true, explodeRadius: 200 },
-      ],
-    },
-    plagueDoctor: {
-      id: 'plagueDoctor', name: '瘟疫医生', icon: '☠️', color: '#55cc44',
-      description: '毒素型Boss，释放瘟疫区域',
-      baseHp: 5000, baseDamage: 25, size: 48, score: 7500, xp: 650,
-      phases: [
-        { hpThreshold: 0.7, name: '毒雾阶段', attackPattern: 'poisonCloud', bulletCount: 8, spreadAngle: 360, fireRate: 600, bulletSpeed: 180, poisonRadius: 150, poisonDamage: 12 },
-        { hpThreshold: 0.4, name: '瘟疫扩散', attackPattern: 'plagueSpread', bulletCount: 12, spreadAngle: 360, fireRate: 400, bulletSpeed: 220, poisonRadius: 200, poisonDamage: 18, spawnMinions: true },
-        { hpThreshold: 0.1, name: '剧毒爆发', attackPattern: 'toxicBurst', bulletCount: 20, spreadAngle: 360, fireRate: 250, bulletSpeed: 300, poisonRadius: 250, poisonDamage: 25 },
-      ],
-    },
-    crimsonQueen: {
-      id: 'crimsonQueen', name: '绯红女王', icon: '🧛', color: '#ff3366',
-      description: '吸血型Boss，越战越强',
-      baseHp: 7000, baseDamage: 35, size: 50, score: 9000, xp: 750,
-      phases: [
-        { hpThreshold: 0.7, name: '吸血阶段', attackPattern: 'bloodDrain', bulletCount: 6, spreadAngle: 60, fireRate: 500, bulletSpeed: 300, lifesteal: 0.3 },
-        { hpThreshold: 0.4, name: '血怒阶段', attackPattern: 'bloodRage', bulletCount: 10, spreadAngle: 90, fireRate: 350, bulletSpeed: 350, lifesteal: 0.5, attackBoost: 0.5 },
-        { hpThreshold: 0.15, name: '鲜血风暴', attackPattern: 'bloodStorm', bulletCount: 16, spreadAngle: 360, fireRate: 200, bulletSpeed: 400, lifesteal: 0.8, attackBoost: 1.0 },
-      ],
-    },
-    voidWeaver: {
-      id: 'voidWeaver', name: '虚空编织者', icon: '🕳️', color: '#220044',
-      description: '空间型Boss，扭曲战场',
-      baseHp: 8000, baseDamage: 28, size: 52, score: 10000, xp: 800,
-      phases: [
-        { hpThreshold: 0.65, name: '虚空裂隙', attackPattern: 'voidRifts', bulletCount: 8, spreadAngle: 360, fireRate: 700, bulletSpeed: 200, createRifts: true, riftCount: 2 },
-        { hpThreshold: 0.35, name: '空间折叠', attackPattern: 'spaceFold', bulletCount: 14, spreadAngle: 360, fireRate: 400, bulletSpeed: 280, teleport: true, teleportInterval: 2500 },
-        { hpThreshold: 0.1, name: '虚空吞噬', attackPattern: 'voidDevour', bulletCount: 20, spreadAngle: 360, fireRate: 250, bulletSpeed: 340, gravityPull: true, gravityRadius: 300 },
-      ],
-    },
-    dragonEmperor: {
-      id: 'dragonEmperor', name: '龙皇帝', icon: '🐲', color: '#ff6600',
-      description: '终极Boss，多重元素攻击',
-      baseHp: 12000, baseDamage: 40, size: 65, score: 15000, xp: 1000,
-      phases: [
-        { hpThreshold: 0.75, name: '火焰吐息', attackPattern: 'fireBreath', bulletCount: 10, spreadAngle: 45, fireRate: 400, bulletSpeed: 300, burnDamage: 10, burnDuration: 2000 },
-        { hpThreshold: 0.5, name: '雷电风暴', attackPattern: 'thunderStorm', bulletCount: 15, spreadAngle: 360, fireRate: 350, bulletSpeed: 280, chainLightning: true, chainCount: 4 },
-        { hpThreshold: 0.25, name: '冰霜领域', attackPattern: 'frostDomain', bulletCount: 18, spreadAngle: 360, fireRate: 300, bulletSpeed: 260, freezeChance: 0.3, slowAmount: 0.5 },
-        { hpThreshold: 0.1, name: '末日审判', attackPattern: 'doomsday', bulletCount: 30, spreadAngle: 360, fireRate: 150, bulletSpeed: 400, allElements: true },
-      ],
-    },
-    steelColossus: {
-      id: 'steelColossus', name: '钢铁巨像', icon: '🦾', color: '#666688',
-      description: '重型Boss，砸地冲击波+导弹齐射',
-      baseHp: 10000, baseDamage: 45, size: 70, score: 12000, xp: 900,
-      phases: [
-        { hpThreshold: 0.7, name: '重锤阶段', attackPattern: 'groundSlam', bulletCount: 10, spreadAngle: 180, fireRate: 900, bulletSpeed: 200, shockwaveRadius: 180, shockwaveDamage: 30 },
-        { hpThreshold: 0.4, name: '导弹齐射', attackPattern: 'missileBarrage', bulletCount: 16, spreadAngle: 360, fireRate: 500, bulletSpeed: 260, missileTracking: true, missileCount: 6 },
-        { hpThreshold: 0.15, name: '钢铁风暴', attackPattern: 'steelTempest', bulletCount: 24, spreadAngle: 360, fireRate: 300, bulletSpeed: 340, armorUp: true, damageReduction: 0.5, shockwaveRadius: 250 },
-      ],
-    },
-    shadowAssassin: {
-      id: 'shadowAssassin', name: '暗影刺客', icon: '🗡️', color: '#333355',
-      description: '隐身Boss，瞬移背刺+暗影分身',
-      baseHp: 6500, baseDamage: 50, size: 42, score: 11000, xp: 850,
-      phases: [
-        { hpThreshold: 0.7, name: '潜行阶段', attackPattern: 'stealthStrike', bulletCount: 6, spreadAngle: 45, fireRate: 600, bulletSpeed: 350, stealth: true, stealthDuration: 2000, backstabDamage: 80 },
-        { hpThreshold: 0.4, name: '影分身', attackPattern: 'shadowClone', bulletCount: 10, spreadAngle: 360, fireRate: 400, bulletSpeed: 300, cloneCount: 2, cloneHp: 1000, teleportCooldown: 2000 },
-        { hpThreshold: 0.15, name: '暗影乱舞', attackPattern: 'shadowFrenzy', bulletCount: 16, spreadAngle: 360, fireRate: 200, bulletSpeed: 380, multiTeleport: true, teleportCount: 3, backstabDamage: 120 },
-      ],
-    },
-    elementLord: {
-      id: 'elementLord', name: '元素领主', icon: '🌀', color: '#cc44ff',
-      description: '切换元素形态(火/冰/雷)',
-      baseHp: 8500, baseDamage: 35, size: 55, score: 13000, xp: 950,
-      phases: [
-        { hpThreshold: 0.7, name: '烈焰形态', attackPattern: 'fireElement', bulletCount: 12, spreadAngle: 360, fireRate: 500, bulletSpeed: 280, element: 'fire', burnDamage: 12, burnDuration: 2500, fireRing: true },
-        { hpThreshold: 0.4, name: '寒冰形态', attackPattern: 'iceElement', bulletCount: 14, spreadAngle: 360, fireRate: 450, bulletSpeed: 250, element: 'ice', freezeChance: 0.25, slowAmount: 0.6, iceShardBurst: true },
-        { hpThreshold: 0.15, name: '雷霆形态', attackPattern: 'thunderElement', bulletCount: 18, spreadAngle: 360, fireRate: 300, bulletSpeed: 340, element: 'thunder', chainLightning: true, chainCount: 5, stunChance: 0.2 },
-      ],
-    },
-    hiveMother: {
-      id: 'hiveMother', name: '虫巢母体', icon: '🐛', color: '#668833',
-      description: '召唤虫群+毒雾+产卵',
-      baseHp: 9000, baseDamage: 20, size: 60, score: 11500, xp: 880,
-      phases: [
-        { hpThreshold: 0.7, name: '虫群召唤', attackPattern: 'swarmSummon', bulletCount: 8, spreadAngle: 360, fireRate: 700, bulletSpeed: 180, summonType: 'swarm', summonCount: 5, summonInterval: 3000 },
-        { hpThreshold: 0.4, name: '毒雾弥漫', attackPattern: 'toxicFog', bulletCount: 12, spreadAngle: 360, fireRate: 500, bulletSpeed: 200, poisonRadius: 220, poisonDamage: 15, spawnMinions: true, minionCount: 3 },
-        { hpThreshold: 0.15, name: '虫巢爆发', attackPattern: 'hiveExplosion', bulletCount: 20, spreadAngle: 360, fireRate: 300, bulletSpeed: 260, eggCount: 4, eggHp: 800, eggSpawnType: 'elite', poisonRadius: 280 },
-      ],
-    },
-    timeLord: {
-      id: 'timeLord', name: '时间领主', icon: '⏳', color: '#ffcc00',
-      description: '减速区域+时间倒流+瞬移',
-      baseHp: 7500, baseDamage: 30, size: 50, score: 14000, xp: 1000,
-      phases: [
-        { hpThreshold: 0.7, name: '时间扭曲', attackPattern: 'timeWarp', bulletCount: 10, spreadAngle: 360, fireRate: 600, bulletSpeed: 240, slowField: true, slowRadius: 200, slowAmount: 0.5, slowDuration: 3000 },
-        { hpThreshold: 0.4, name: '时间倒流', attackPattern: 'timeRewind', bulletCount: 14, spreadAngle: 360, fireRate: 400, bulletSpeed: 300, rewindHp: 0.15, rewindCooldown: 15000, teleportCooldown: 2500 },
-        { hpThreshold: 0.15, name: '时间终结', attackPattern: 'timeEnd', bulletCount: 22, spreadAngle: 360, fireRate: 200, bulletSpeed: 360, timeStop: true, timeStopDuration: 1500, timeStopCooldown: 8000, bulletTime: true },
-      ],
     },
   },
 
@@ -3068,6 +2757,13 @@ const GAME_CONFIG = {
       color: '#ff88ff', shape: 'star', size: 18, weight: 5, dropText: 'FUSION CORE!' },
     { id: 'overload_core', name: '超载核心', type: 'buff', effect: 'overloadCore', value: 1.0, duration: 0,
       color: '#ff2222', shape: 'star', size: 18, weight: 4, dropText: 'OVERLOAD!' },
+
+    // --- NEW: 融合剂 (2) 高级融合材料，小概率掉落 ---
+    { id: 'catalyst_fire', name: '元素融合剂', type: 'buff', effect: 'catalystFire', value: 1.0, duration: 0,
+      color: '#ff8844', shape: 'diamond', size: 16, weight: 4, dropText: 'FIRE CATALYST!' },
+    { id: 'catalyst_void', name: '传奇融合剂', type: 'buff', effect: 'catalystVoid', value: 1.0, duration: 0,
+      color: '#cc88ff', shape: 'star', size: 17, weight: 2, dropText: 'VOID CATALYST!' },
+
     { id: 'exp_boost', name: '经验加速', type: 'buff', effect: 'xpBoost', value: 2.0, duration: 60000,
       color: '#aa66ff', shape: 'diamond', size: 16, weight: 10, dropText: 'XP x2!' },
     { id: 'gold_magnet', name: '金币磁铁', type: 'buff', effect: 'goldMagnet', value: 200, duration: 30000,
@@ -4145,7 +3841,7 @@ const GAME_CONFIG = {
       shuriken: { id: 'shuriken', weaponId: 'shuriken', name: '手里剑', icon: '🪃', price: 150, description: '旋转飞镖穿透多次' },
       voidRift: { id: 'voidRift', weaponId: 'voidRift', name: '虚空裂隙', icon: '🕳️', price: 180, description: '召唤虚空裂隙持续伤害并斩杀' },
       lightningBolt:{ id: 'lightningBolt', weaponId: 'lightningBolt', name: '雷电', icon: '⚡', price: 180, description: '闪电链式弹射多个敌人' },
-      iceCrystal:{ id: 'iceCrystal', weaponId: 'iceCrystal', name: '冰晶', icon: '❄️', price: 130, description: '冰冻减速弹幕' },
+      iceShard:  { id: 'iceShard',  weaponId: 'iceShard',  name: '冰晶', icon: '❄️', price: 130, description: '冰冻减速弹幕' },
       rocketBarrage:{ id: 'rocketBarrage', weaponId: 'rocketBarrage', name: '火箭弹幕', icon: '🚀', price: 170, description: '密集火箭弹幕覆盖' },
       spreadBeam: { id: 'spreadBeam', weaponId: 'spreadBeam', name: '散射光束', icon: '💫', price: 95, description: '扇形光束覆盖范围' },
       beamRifle: { id: 'beamRifle', weaponId: 'beamRifle', name: '光束步枪', icon: '🔫', price: 110, description: '聚焦光束穿透敌人' },
