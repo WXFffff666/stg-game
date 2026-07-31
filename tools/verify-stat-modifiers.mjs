@@ -1,0 +1,155 @@
+/**
+ * 统计修正器引擎校验 — op:'set' 支持 + condition('lowHp'/'highHp') 求值
+ * Usage: node tools/verify-stat-modifiers.mjs
+ *
+ * 用 vm 沙箱加载真实 config.js + player.js,避免引入任何依赖。
+ * 覆盖:枚举 config 全部 op 类型与 condition、set 行为断言、
+ *       lowHp/highHp 阈值断言、takeDamage/heal 触发重算断言。
+ */
+import vm from 'vm';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const root = path.join(__dirname, '..');
+const legacy = path.join(root, 'src/legacy');
+
+let errors = 0;
+function ok(msg) { console.log('OK:', msg); }
+function fail(msg) { console.error('FAIL:', msg); errors++; }
+function assert(cond, msg) { cond ? ok(msg) : fail(msg); }
+
+// ---- 加载 config.js + player.js 到共享 vm 沙箱 ----
+const sandbox = {};
+sandbox.window = sandbox;
+sandbox.window.game = { addShake() {} };
+sandbox.window.DEBUG = false;
+sandbox.ParticleSystem = {
+  damageNumber() {}, healEffect() {}, screenFlash() {}, shieldBreak() {}, spark() {},
+};
+sandbox.window.ParticleSystem = sandbox.ParticleSystem;
+vm.createContext(sandbox);
+
+vm.runInContext(fs.readFileSync(path.join(legacy, 'config.js'), 'utf8'), sandbox, { filename: 'config.js' });
+vm.runInContext(fs.readFileSync(path.join(legacy, 'player.js'), 'utf8'), sandbox, { filename: 'player.js' });
+
+const GAME_CONFIG = sandbox.window.GAME_CONFIG;
+const Player = sandbox.window.Player;
+if (!Player) { console.error('FAIL: window.Player not loaded'); process.exit(1); }
+
+// ---- 枚举 config 全部 stat 效果(op 类型 / condition / set 列表) ----
+const opTypes = new Set();
+const conditions = new Set();
+const setEffects = [];
+
+for (const key of Object.keys(GAME_CONFIG)) {
+  const value = GAME_CONFIG[key];
+  if (!Array.isArray(value)) continue;
+  for (const item of value) {
+    if (!item || !Array.isArray(item.effects)) continue;
+    for (const fx of item.effects) {
+      if (fx.stat === undefined) continue;
+      const op = fx.op || 'add';
+      opTypes.add(op);
+      if (fx.condition) conditions.add(fx.condition);
+      if (op === 'set') setEffects.push({ key, id: item.id, fx });
+    }
+  }
+}
+
+console.log('--- 枚举 op 类型 ---');
+console.log('  ops:', [...opTypes].sort().join(', '));
+assert(opTypes.has('set'), `op:'set' 在 config 中被使用(${setEffects.length} 处)`);
+assert(opTypes.has('multiply') && opTypes.has('add'), 'multiply/add 仍然存在(向后兼容)');
+
+console.log('--- 枚举 condition ---');
+console.log('  conditions:', [...conditions].sort().join(', ') || '(none)');
+assert(conditions.has('lowHp') || conditions.has('highHp'), 'HP 条件(lowHp/highHp)在 config 中被使用');
+for (const cond of conditions) {
+  if (cond === 'lowHp' || cond === 'highHp') {
+    ok(`condition "${cond}" 由 _conditionMet 求值`);
+  } else {
+    // 未知 condition(如 voidExecuted)按 always-true 处理,与修复前行为一致
+    console.log(`  (info) condition "${cond}" 非 HP 条件,按 always-true 处理,向后兼容`);
+  }
+}
+
+console.log('--- 枚举 op:set 效果 ---');
+for (const e of setEffects) {
+  console.log(`  ${e.key}#${e.id}: ${e.fx.stat} = ${JSON.stringify(e.fx.value)}`);
+}
+
+// ---- 行为断言 ----
+function newPlayer() {
+  const p = new Player(0, 0);
+  p._baseStats = { attack: 10, hp: 100 };
+  p.hp = 100;
+  p.maxHp = 100;
+  return p;
+}
+
+console.log('--- op:set 行为 ---');
+let p = newPlayer();
+p.applyStatModifiers([{ stat: 'ricochet', op: 'set', value: 3 }]);
+assert(p.stats.ricochet === 3, `set 单独生效: ricochet === 3 (got ${p.stats.ricochet})`);
+
+p = newPlayer();
+p.applyStatModifiers([
+  { stat: 'ricochet', op: 'set', value: 3 },
+  { stat: 'ricochet', op: 'multiply', value: 0.5 },
+  { stat: 'ricochet', op: 'add', value: 2 },
+]);
+assert(p.stats.ricochet === 6.5, `set + multiply + add: 3*(1+0.5)+2 === 6.5 (got ${p.stats.ricochet})`);
+
+p = newPlayer();
+p.applyStatModifiers([
+  { stat: 'ricochet', op: 'set', value: 3 },
+  { stat: 'ricochet', op: 'set', value: 5 },
+]);
+assert(p.stats.ricochet === 5, `最后一个 set 生效: === 5 (got ${p.stats.ricochet})`);
+
+p = newPlayer();
+p.applyStatModifiers([{ stat: 'droneBlock', op: 'set', value: true }]);
+assert(p.stats.droneBlock === true, `布尔 set: droneBlock === true (got ${p.stats.droneBlock})`);
+
+p = newPlayer();
+p._baseStats.critRate = 0.1;
+p.applyStatModifiers([{ stat: 'critRate', op: 'set', value: 0.5 }]);
+assert(p.stats.critRate === 0.5, `set 覆盖 base: critRate === 0.5 (got ${p.stats.critRate})`);
+
+console.log('--- config 中每个 op:set 效果均被引擎应用 ---');
+for (const e of setEffects) {
+  const p2 = newPlayer();
+  p2.applyStatModifiers([{ stat: e.fx.stat, op: 'set', value: e.fx.value }]);
+  const got = p2.stats[e.fx.stat];
+  assert(got === e.fx.value, `${e.key}#${e.id}: ${e.fx.stat} set ${JSON.stringify(e.fx.value)} 生效 (got ${JSON.stringify(got)})`);
+}
+
+console.log('--- condition 求值 ---');
+p = newPlayer();
+p.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: 0.5, condition: 'lowHp' }]);
+assert(p.stats.attack === 10, `lowHp 满血不生效: attack === 10 (got ${p.stats.attack})`);
+p.hp = 20;
+p._recalculateStats();
+assert(p.stats.attack === 15, `lowHp 20% HP 生效: attack === 15 (got ${p.stats.attack})`);
+
+p = newPlayer();
+p.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: 0.2, condition: 'highHp' }]);
+assert(p.stats.attack === 12, `highHp 满血生效: attack === 12 (got ${p.stats.attack})`);
+p.hp = 20;
+p._recalculateStats();
+assert(p.stats.attack === 10, `highHp 20% HP 不生效: attack === 10 (got ${p.stats.attack})`);
+
+console.log('--- HP 变化触发重算 ---');
+p = newPlayer();
+p.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: 0.5, condition: 'lowHp' }]);
+p.hp = 41;
+p.maxHp = 100;
+p.takeDamage(40); // hardCap=maxHp*0.4=40 → hp 41-40=1 (1%)
+assert(p.stats.attack === 15, `takeDamage 触发重算, lowHp 在 1% HP 生效: attack === 15 (got ${p.stats.attack})`);
+p.heal(90); // hp → 91 (91%)
+assert(p.stats.attack === 10, `heal 触发重算, lowHp 在 91% HP 移除: attack === 10 (got ${p.stats.attack})`);
+
+console.log(errors === 0 ? '\n✔ 全部通过' : `\n✘ ${errors} 项失败`);
+process.exit(errors === 0 ? 0 : 1);
