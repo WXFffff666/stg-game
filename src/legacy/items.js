@@ -1186,6 +1186,420 @@ XPOrb.prototype = {
 
 };
 
+// ==================== ActiveItemManager(一次性道具管理器) ====================
+
+/**
+ * 管理玩家携带的一次性道具(3 槽库存)。
+ * 每槽独立冷却;使用后按 effect 分发到 BuffManager.applyBuff 或
+ * 专用即时/持续效果分支。一次性道具:使用后槽位清空。
+ *
+ * 挂载为 window.ActiveItemManager,数据来源 GAME_CONFIG.ACTIVE_ITEMS(config.js)。
+ * T1.3 的 HUD/快捷键读取本实例。
+ */
+var ActiveItemManager = function () {
+  /** 3 槽库存;每槽为配置对象引用或 null */
+  this.slots = [null, null, null];
+  /** 每槽冷却截止时间(performance.now() 毫秒),0 = 无冷却 */
+  this._cooldownUntil = [0, 0, 0];
+};
+
+ActiveItemManager.prototype = {
+
+  /**
+   * 将道具放入第一个空槽(拾取/购买)。
+   * @param {string} itemId - GAME_CONFIG.ACTIVE_ITEMS 中的 id
+   * @returns {boolean} 成功放入返回 true
+   */
+  equip(itemId) {
+    var cfg = this._getConfig(itemId);
+    if (!cfg) return false;
+    var idx = this._findEmptySlot();
+    if (idx < 0) return false;
+    this.slots[idx] = cfg;
+    this._cooldownUntil[idx] = 0;
+    return true;
+  },
+
+  /**
+   * 使用指定槽位的一次性道具。
+   * 空槽或冷却中返回 false;成功后清空槽位并进入冷却。
+   * @param {number} slotIndex - 0/1/2
+   * @returns {boolean}
+   */
+  use(slotIndex) {
+    var cfg = this.slots[slotIndex];
+    if (!cfg) return false;
+    if (this.isOnCooldown(slotIndex)) return false;
+
+    var game = window.game;
+    var player = game && game.player;
+    if (!player || !player.active) return false;
+
+    this._dispatch(cfg, player);
+    this.slots[slotIndex] = null; // 一次性:使用后消耗
+    this._cooldownUntil[slotIndex] = performance.now() + (cfg.cooldownMs || 20000);
+    return true;
+  },
+
+  /** 查询某槽位是否在冷却中。 */
+  isOnCooldown(slotIndex) {
+    if (slotIndex < 0 || slotIndex >= this.slots.length) return false;
+    return performance.now() < this._cooldownUntil[slotIndex];
+  },
+
+  // ---------- 内部 ----------
+
+  _getConfig(itemId) {
+    var list = (window.GAME_CONFIG && GAME_CONFIG.ACTIVE_ITEMS) || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === itemId) return list[i];
+    }
+    return null;
+  },
+
+  _findEmptySlot() {
+    for (var i = 0; i < this.slots.length; i++) {
+      if (!this.slots[i]) return i;
+    }
+    return -1;
+  },
+
+  /**
+   * effect 分发核心。GAME_CONFIG.ACTIVE_ITEMS 的每个合法 effect
+   * 均有对应 case;同 effect 的不同道具经 id 区分(如 ai_blink/ai_xp_burst)。
+   */
+  _dispatch(cfg, player) {
+    var bm = player.buffManager;
+    var val = (typeof cfg.value === 'number') ? cfg.value : 1;
+    var dur = (typeof cfg.duration === 'number') ? cfg.duration : 5000;
+
+    switch (cfg.effect) {
+      // ---- 生存系 ----
+      case 'heal':
+        if (player.heal) player.heal(val);
+        break;
+
+      case 'cleanse':
+        this._applyCleanse(bm);
+        break;
+
+      case 'shield':
+        if (bm) bm.applyBuff('shield', { amount: val, duration: dur });
+        // 直接叠加真实护盾,确保 takeDamage 立即生效
+        if (typeof player.shield === 'number') player.shield += val;
+        break;
+
+      case 'invincible':
+        if (cfg.id === 'ai_blink') {
+          this._applyBlink(player, dur);
+          break;
+        }
+        if (bm) bm.applyBuff('invincible', { duration: dur });
+        if (typeof player.invincibleTimer === 'number') {
+          player.invincibleTimer = Math.max(player.invincibleTimer, dur);
+        }
+        break;
+
+      // ---- 火力系 ----
+      case 'damageUp':
+        if (cfg.id === 'ai_pierce_boost') {
+          this._applyPierceBoost(bm, val, dur);
+          break;
+        }
+        if (bm) bm.applyBuff('damageUp', { multiplier: val, duration: dur });
+        break;
+
+      case 'fireRateUp':
+        if (cfg.id === 'ai_multi_shot') {
+          this._applyMultiShot(bm, dur);
+          break;
+        }
+        if (bm) bm.applyBuff('fireRateUp', { multiplier: val, duration: dur });
+        break;
+
+      // ---- 机动/收集系 ----
+      case 'speedUp':
+        if (bm) bm.applyBuff('speedUp', { multiplier: val, duration: dur });
+        break;
+
+      case 'magnet':
+        if (bm) bm.applyBuff('magnet', { range: val, duration: dur });
+        break;
+
+      // ---- 成长系 ----
+      case 'xpBoost':
+        if (cfg.id === 'ai_xp_burst') {
+          this._applyXpBurst(val);
+          break;
+        }
+        if (bm) bm.applyBuff('xpBoost', { multiplier: val, duration: dur });
+        break;
+
+      case 'scoreBoost':
+        if (bm) bm.applyBuff('scoreBoost', { multiplier: val, duration: dur });
+        break;
+
+      case 'critBoost':
+        if (cfg.id === 'ai_fusion_core') {
+          this._applyFusionCore(player, bm, dur);
+          break;
+        }
+        if (bm) bm.applyBuff('critBoost', { value: val, duration: dur });
+        break;
+
+      case 'slowField':
+        if (bm) bm.applyBuff('slowField', { multiplier: val, duration: dur });
+        break;
+
+      case 'revive':
+        // 复活: 恢复至最大生命的一半
+        if (typeof player.maxHp === 'number') {
+          player.hp = Math.max(player.hp || 0, Math.floor(player.maxHp * 0.5));
+        }
+        break;
+
+      // ---- 战术系 ----
+      case 'smartBomb':
+        this._applySmartBomb();
+        break;
+
+      case 'timeSlow':
+        this._applyTimeSlow(dur);
+        break;
+
+      case 'summon':
+        this._applySummon(player, dur);
+        break;
+
+      default:
+        break;
+    }
+  },
+
+  /** 净化: 逐个移除已知减益 buff,保留正向增益。 */
+  _applyCleanse(bm) {
+    if (!bm || typeof bm.removeBuff !== 'function') return;
+    var debuffs = [
+      'poison', 'speedDown', 'damageDown', 'blind', 'curse',
+      'reverseControl', 'confusion', 'shrink', 'silence',
+      'vulnerability', 'gravityTrap', 'explode',
+    ];
+    for (var i = 0; i < debuffs.length; i++) {
+      if (bm.hasBuff(debuffs[i])) bm.removeBuff(debuffs[i]);
+    }
+  },
+
+  /** 紧急闪现: 朝远离敌群的方向位移,并给予短暂无敌。 */
+  _applyBlink(player, dur) {
+    var game = window.game;
+    var dx = 0, dy = -200, n = 0, sx = 0, sy = 0;
+    if (game && game.enemies && game.enemies.length > 0) {
+      for (var i = 0; i < game.enemies.length; i++) {
+        var e = game.enemies[i];
+        if (e && e.active) { sx += e.x; sy += e.y; n++; }
+      }
+      if (n > 0) {
+        var px = player.x - sx / n, py = player.y - sy / n;
+        var len = Math.sqrt(px * px + py * py) || 1;
+        dx = (px / len) * 200;
+        dy = (py / len) * 200;
+      }
+    }
+    var w = game ? game.width : 600, h = game ? game.height : 900;
+    player.x = Math.max(20, Math.min(w - 20, player.x + dx));
+    player.y = Math.max(20, Math.min(h - 20, player.y + dy));
+    if (typeof player.invincibleTimer === 'number') {
+      player.invincibleTimer = Math.max(player.invincibleTimer, dur || 1000);
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.screenFlash('rgba(150,220,255,0.25)', 150);
+    }
+  },
+
+  /** 多重射击: 记录弹数加成 buff,并以射速提升作为输出代理。 */
+  _applyMultiShot(bm, dur) {
+    if (!bm) return;
+    bm.applyBuff('multiShot', { value: 2, duration: dur });
+    bm.applyBuff('fireRateUp', { multiplier: 1.4, duration: dur });
+  },
+
+  /** 穿透增强: 记录穿透加成 buff,并以伤害提升作为威力代理。 */
+  _applyPierceBoost(bm, pierce, dur) {
+    if (!bm) return;
+    bm.applyBuff('pierceBoost', { value: pierce, duration: dur });
+    bm.applyBuff('damageUp', { multiplier: 1.3, duration: dur });
+  },
+
+  /** 经验爆发: 立即获得大量经验。 */
+  _applyXpBurst(amount) {
+    if (window.skillManager && typeof window.skillManager.addXp === 'function') {
+      window.skillManager.addXp(Math.round(amount));
+    }
+  },
+
+  /** 融合核心: 全面强化(暴击/火力/射速/短暂无敌)。 */
+  _applyFusionCore(player, bm, dur) {
+    if (bm) {
+      bm.applyBuff('critBoost', { value: 0.5, duration: dur });
+      bm.applyBuff('damageUp', { multiplier: 2.0, duration: dur });
+      bm.applyBuff('fireRateUp', { multiplier: 1.8, duration: dur });
+    }
+    if (typeof player.invincibleTimer === 'number') {
+      player.invincibleTimer = Math.max(player.invincibleTimer, 1500);
+    }
+  },
+
+  /** 全屏炸弹: 清屏敌弹 + 对全部敌人造成百分比伤害。 */
+  _applySmartBomb() {
+    var game = window.game;
+    if (!game) return;
+
+    // 清屏敌弹
+    if (game.enemyBullets) {
+      var bullets = game.enemyBullets.slice();
+      for (var i = 0; i < bullets.length; i++) {
+        var b = bullets[i];
+        if (!b) continue;
+        if (typeof b._deactivate === 'function') b._deactivate();
+        else b.active = false;
+      }
+    }
+
+    // 全屏伤害
+    if (game.enemies) {
+      var enemies = game.enemies.slice();
+      for (var j = 0; j < enemies.length; j++) {
+        var e = enemies[j];
+        if (!e || !e.active) continue;
+        if (typeof e.takeDamage !== 'function') continue;
+        var dmg = Math.floor((e.maxHp || 300) * 0.3) + 100;
+        e.takeDamage(dmg);
+      }
+    }
+
+    if (window.ParticleSystem) {
+      window.ParticleSystem.screenFlash('rgba(255,120,60,0.35)', 250);
+    }
+  },
+
+  /** 时间减速: 临时降低全局 timeScale,到期恢复原值。 */
+  _applyTimeSlow(dur) {
+    var game = window.game;
+    if (!game) return;
+    var factor = 0.4;
+    var prev = game.timeScale;
+    game.timeScale = factor;
+    setTimeout(function () {
+      // 仅在仍为我们设定的减速值时恢复,避免覆盖更新的效果
+      if (window.game && window.game.timeScale === factor) {
+        window.game.timeScale = prev;
+      }
+    }, dur || 5000);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.screenFlash('rgba(180,200,255,0.2)', 200);
+    }
+  },
+
+  /** 召唤援护: 生成一驾跟随玩家的无人机僚机,持续 dur 毫秒。 */
+  _applySummon(player, dur) {
+    var game = window.game;
+    if (!game || typeof game.addEntity !== 'function') return;
+    game.addEntity(new _WingmanDrone(player, dur || 8000));
+  },
+
+};
+
+/**
+ * 临时僚机: 环绕玩家飞行,自动向最近敌人开火,
+ * 达到寿命后自毁。由 ActiveItemManager._applySummon 生成。
+ */
+var _WingmanDrone = function (player, durationMs) {
+  this.player = player;
+  this.age = 0;
+  this.lifetime = durationMs / 1000;
+  this.angle = Math.random() * Math.PI * 2;
+  this.fireTimer = 0;
+  this.x = player.x;
+  this.y = player.y;
+  this.active = true;
+  this.category = 'playerBullet';
+  this.drawLayer = 4;
+  this.hitRadius = 0;
+};
+
+_WingmanDrone.prototype = {
+
+  update(dt) {
+    this.age += dt;
+    if (!this.player || !this.player.active || this.age >= this.lifetime) {
+      this.active = false;
+      var g = window.game;
+      if (g && typeof g.removeEntity === 'function') g.removeEntity(this);
+      return;
+    }
+    this.angle += dt * 2.4;
+    this.x = this.player.x + Math.cos(this.angle) * 44;
+    this.y = this.player.y + Math.sin(this.angle) * 44 - 12;
+
+    // 自动向最近敌人开火
+    this.fireTimer -= dt;
+    if (this.fireTimer <= 0 && window.Bullet && window.game) {
+      this.fireTimer = 0.18;
+      var target = this._findTarget();
+      var spd = 520;
+      var vx = 0, vy = -spd;
+      if (target) {
+        var dx = target.x - this.x, dy = target.y - this.y;
+        var len = Math.sqrt(dx * dx + dy * dy) || 1;
+        vx = (dx / len) * spd;
+        vy = (dy / len) * spd;
+      }
+      var b = new window.Bullet({
+        x: this.x, y: this.y, vx: vx, vy: vy,
+        damage: 6, speed: spd, size: 3, color: '#88ccff',
+        trailColor: '#aaddff', category: 'playerBullet', lifetime: 1.2,
+      });
+      window.game.addEntity(b);
+    }
+  },
+
+  _findTarget() {
+    var g = window.game;
+    var best = null, bestD = Infinity;
+    for (var i = 0; i < g.enemies.length; i++) {
+      var e = g.enemies[i];
+      if (!e || !e.active) continue;
+      var dx = e.x - this.x, dy = e.y - this.y;
+      var d = dx * dx + dy * dy;
+      if (d < bestD) { bestD = d; best = e; }
+    }
+    return best;
+  },
+
+  draw(ctx) {
+    var s = 7;
+    ctx.save();
+    ctx.translate(this.x, this.y);
+    ctx.rotate(this.angle * 0.5);
+    ctx.beginPath();
+    ctx.arc(0, 0, s, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(100,190,255,0.85)';
+    ctx.fill();
+    ctx.strokeStyle = '#66ccff';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -s - 3);
+    ctx.lineTo(3, 0);
+    ctx.lineTo(-3, 0);
+    ctx.closePath();
+    ctx.fillStyle = '#ddeeff';
+    ctx.fill();
+    ctx.restore();
+  },
+
+};
+
 // ==================== 导出到全局 ====================
 
 // ==================== 对象池支持的创建 ====================
@@ -1236,6 +1650,7 @@ window.createXPOrb = function(x, y, value, vx, vy) {
 };
 
 window.BuffManager = BuffManager;
+window.ActiveItemManager = ActiveItemManager;
 window.Item = Item;
 window.ItemSpawner = ItemSpawner;
 window.GoldCoin = GoldCoin;

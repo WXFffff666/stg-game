@@ -129,6 +129,13 @@
     <!-- Buff/Debuff Status Bar -->
     <div class="hud-buff-bar" id="buff-bar"></div>
 
+    <!-- 一次性道具栏 (Q/E/7/8/9 快捷键, 3 格) -->
+    <div id="hud-item-bar" class="hud-item-bar">
+      <div class="hud-item-slot" data-slot="0" title="一次性道具"><span class="item-key-hint">Q</span><span class="item-icon"></span><span class="item-count"></span><span class="item-cooldown-overlay"></span></div>
+      <div class="hud-item-slot" data-slot="1" title="一次性道具"><span class="item-key-hint">E</span><span class="item-icon"></span><span class="item-count"></span><span class="item-cooldown-overlay"></span></div>
+      <div class="hud-item-slot" data-slot="2" title="一次性道具"><span class="item-key-hint">7</span><span class="item-icon"></span><span class="item-count"></span><span class="item-cooldown-overlay"></span></div>
+    </div>
+
     <!-- Low HP Warning Overlay -->
     <div id="low-hp-warning"></div>
 
@@ -316,6 +323,7 @@
       ⌨️ <b>P/ESC</b>：暂停游戏<br>
       ⌨️ <b>I</b>：打开背包管理武器<br>
       ⌨️ <b>1-6</b>：聚焦武器槽 (+30%射速)<br>
+      ⌨️ <b>Q/E/7</b>：使用一次性道具<br>
       👑 首领每20000分出现
     </div>
     <button class="menu-btn" id="btn-back-from-howto">返回</button>

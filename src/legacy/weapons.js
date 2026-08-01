@@ -358,6 +358,9 @@ class WeaponManager {
 
     // DPS 追踪: weaponId -> totalDamage
     this._dpsData = {};
+
+    // Lv8 里程碑「终极清屏」的冷却计时(performance.now 时间戳,0 = 从未触发)
+    this._lastUltimateClearAt = 0;
   }
 
   /**
@@ -717,6 +720,30 @@ class WeaponManager {
     var factionColor = (this.player && this.player.factionColor) ? this.player.factionColor : null;
     var color = cfg.bulletColor || factionColor || '#ffffff';
     var trail = cfg.trailColor || color;
+
+    // === 武器特殊属性成长 ===
+    // 仅对声明了 special 字段的武器生效: 按武器等级缩放其专属属性。
+    // value = (base + perLevel*(lvl-1)) * WEAPON_UPGRADE.specialMult(lvl);
+    // 计数属性(连锁/穿透/弹数)取整, 爆炸半径保留小数。
+    // 修改的是 fireCfg 临时副本, 不触碰 GAME_CONFIG.WEAPONS。
+    // 放在流派修正之前, 使 factionMods 的 Math.max 下限语义保持不变。
+    if (skillMgr && cfg.special) {
+      var spec = cfg.special;
+      var specVal = (spec.base + spec.perLevel * Math.max(0, skillMgr.getWeaponLevel(weaponId) - 1))
+        * skillMgr.getWeaponSpecialMult(weaponId);
+      if (spec.attr === 'chainCount' || spec.attr === 'pierceCount' || spec.attr === 'bulletCount') {
+        specVal = Math.round(specVal);
+      }
+      cfg[spec.attr] = specVal;
+    }
+
+    // === 里程碑加成: Lv3 弹数 +1 ===
+    // 读取 WEAPON_UPGRADE.milestoneBonuses 配置,修改 fireCfg 临时副本。
+    // 放在特殊属性成长之后,使加成叠加在成长值之上。
+    var msBulletBonus = skillMgr ? skillMgr.getWeaponMilestoneBonus(weaponId, 'bulletCount') : 0;
+    if (msBulletBonus > 0) {
+      cfg.bulletCount = (cfg.bulletCount || 5) + msBulletBonus;
+    }
 
     // === 流派子弹修正 ===
     var playerFactionId = (this.player && this.player.factionId) ? this.player.factionId : null;
@@ -1168,6 +1195,12 @@ class WeaponManager {
     // 开火完成 — 释放本次子弹上下文,确保本帧后续
     // (其他武器、技能、敌人)无法读取此武器的数据。
     if (window.BulletPatterns) window.BulletPatterns._bulletCtx = null;
+
+    // === 里程碑加成: Lv8 终极清屏 ===
+    // 开火时周期性触发一次全屏 AOE(参照 items.js 全屏炸弹实现)。
+    if (skillMgr && skillMgr.getWeaponMilestoneBonus(weaponId, 'ultimate')) {
+      this._triggerWeaponUltimateClear(dmg);
+    }
   }
 
   /**
@@ -1209,6 +1242,55 @@ class WeaponManager {
   _getSkillManager() {
     // 通过游戏全局对象访问 SkillManager
     return window._skillManagerRef || null;
+  }
+
+  /**
+   * Lv8 里程碑「终极清屏」: 开火时触发一次全屏 AOE。
+   * 参照 items.js 全屏炸弹实现: 清除全部敌弹 + 对全场敌人造成
+   * 百分比伤害(随本次开火的武器伤害成长)。带固定冷却(1500ms),
+   * 避免高频武器每帧清屏破坏平衡。
+   * @param {number} dmg - 本次开火的武器伤害,用于加成清屏伤害
+   */
+  _triggerWeaponUltimateClear(dmg) {
+    var nowMs = (window.performance && typeof window.performance.now === 'function')
+      ? window.performance.now() : Date.now();
+    if (nowMs - (this._lastUltimateClearAt || 0) < 1500) return;
+    this._lastUltimateClearAt = nowMs;
+
+    var game = window.game;
+    if (!game) return;
+
+    // 清屏敌弹
+    if (game.enemyBullets) {
+      var bullets = game.enemyBullets.slice();
+      for (var i = 0; i < bullets.length; i++) {
+        var b = bullets[i];
+        if (!b) continue;
+        if (typeof b._deactivate === 'function') b._deactivate();
+        else b.active = false;
+      }
+    }
+
+    // 全屏伤害
+    if (game.enemies) {
+      var enemies = game.enemies.slice();
+      for (var j = 0; j < enemies.length; j++) {
+        var e = enemies[j];
+        if (!e || !e.active) continue;
+        if (typeof e.takeDamage !== 'function') continue;
+        var aoeDmg = Math.floor((e.maxHp || 300) * 0.2) + Math.floor((dmg || 10) * 2);
+        e.takeDamage(aoeDmg);
+      }
+    }
+
+    if (window.ParticleSystem) {
+      if (typeof window.ParticleSystem.screenFlash === 'function') {
+        window.ParticleSystem.screenFlash('rgba(255,220,80,0.3)', 250);
+      }
+      if (window.ParticleSystem.nova && this.player) {
+        window.ParticleSystem.nova(this.player.x, this.player.y, '#ffdd44');
+      }
+    }
   }
 
   /**

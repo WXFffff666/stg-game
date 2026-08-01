@@ -1833,6 +1833,7 @@ const GAME_CONFIG = {
       description: '扇形散射多发弹幕',
       pattern: 'spread', fireRate: 600, damage: 7, bulletSpeed: 450, bulletSize: 3,
       bulletCount: 5, spreadAngle: 25, bulletColor: '#ff8844', trailColor: '#ff4400',
+      special: { attr: 'bulletCount', base: 5, perLevel: 1 },
     },
     orbital: {
       id: 'orbital', name: '浮游炮', icon: '🛰️', rarity: 'rare',
@@ -1845,6 +1846,7 @@ const GAME_CONFIG = {
       description: '雷电链式传导伤害',
       pattern: 'arc', fireRate: 700, damage: 18, chainCount: 3, chainRange: 180,
       chainDamageFalloff: 0.3, bulletColor: '#88ffff', trailColor: '#44aaff',
+      special: { attr: 'chainCount', base: 3, perLevel: 1 },
     },
     boomerang: {
       id: 'boomerang', name: '回旋镖', icon: '🪃', rarity: 'uncommon',
@@ -1857,12 +1859,14 @@ const GAME_CONFIG = {
       description: '穿透多个敌人',
       pattern: 'pierce', fireRate: 550, damage: 28, bulletSpeed: 650, bulletSize: 4,
       pierceCount: 3, bulletColor: '#ffffff', trailColor: '#cccccc',
+      special: { attr: 'pierceCount', base: 3, perLevel: 1 },
     },
     explosive: {
       id: 'explosive', name: '爆破弹', icon: '💣', rarity: 'rare',
       description: '命中爆炸范围伤害',
       pattern: 'explosive', fireRate: 900, damage: 35, bulletSpeed: 400, bulletSize: 6,
       explosionRadius: 70, bulletColor: '#ff4444', trailColor: '#ff0000',
+      special: { attr: 'explosionRadius', base: 70, perLevel: 15 },
     },
     wave: {
       id: 'wave', name: '波动炮', icon: '〰️', rarity: 'uncommon',
@@ -1911,6 +1915,7 @@ const GAME_CONFIG = {
       description: '闪电链式弹射多个敌人',
       pattern: 'lightningBolt', fireRate: 600, damage: 22, bulletSpeed: 1200, bulletSize: 2,
       chainCount: 4, chainRange: 150, chainDamageFalloff: 0.25, boltWidth: 2, bulletColor: '#ffff44', trailColor: '#ffaa00',
+      special: { attr: 'chainCount', base: 4, perLevel: 1 },
     },
     iceShard: {
       id: 'iceShard', name: '冰晶', icon: '❄️', rarity: 'rare',
@@ -1937,6 +1942,7 @@ const GAME_CONFIG = {
       description: '高射速穿透等离子弹',
       pattern: 'plasmaGun', fireRate: 100, damage: 6, bulletSpeed: 900, bulletSize: 3,
       pierceCount: 2, bulletColor: '#cc44ff', trailColor: '#8844ff',
+      special: { attr: 'pierceCount', base: 2, perLevel: 1 },
     },
     smartSpread: {
       id: 'smartSpread', name: '智能散射', icon: '🌟', rarity: 'legendary', fused: true,
@@ -1944,6 +1950,7 @@ const GAME_CONFIG = {
       pattern: 'smartSpread', fireRate: 500, damage: 9, bulletSpeed: 420, bulletSize: 3.5,
       bulletCount: 5, spreadAngle: 30, homingStrength: 0.04, homingRange: 350,
       bulletColor: '#ff88ff', trailColor: '#cc44cc',
+      special: { attr: 'bulletCount', base: 5, perLevel: 1 },
     },
     teslaOrbital: {
       id: 'teslaOrbital', name: '特斯拉浮游炮', icon: '⚡', rarity: 'legendary', fused: true,
@@ -1984,12 +1991,14 @@ const GAME_CONFIG = {
       description: '连锁电弧弹射多个敌人',
       pattern: 'lightningGun', fireRate: 500, damage: 15, bulletSpeed: 1000, bulletSize: 3,
       chainCount: 5, chainRange: 200, bulletColor: '#ffff44', trailColor: '#ffaa00',
+      special: { attr: 'chainCount', base: 5, perLevel: 1 },
     },
     rocketLauncher: {
       id: 'rocketLauncher', name: '火箭筒', icon: '🚀', rarity: 'epic',
       description: '单发重型火箭，大范围爆炸',
       pattern: 'rocketLauncher', fireRate: 800, damage: 45, bulletSpeed: 350, bulletSize: 8,
       explosionRadius: 100, bulletColor: '#ff4444', trailColor: '#cc0000',
+      special: { attr: 'explosionRadius', base: 100, perLevel: 20 },
     },
     mineLayer: {
       id: 'mineLayer', name: '地雷投放器', icon: '💣', rarity: 'rare',
@@ -2008,6 +2017,7 @@ const GAME_CONFIG = {
       description: '弹射旋转锯片穿透多次',
       pattern: 'sawBlade', fireRate: 400, damage: 15, bulletSpeed: 450, bulletSize: 6,
       spinSpeed: 12, pierceCount: 6, bulletColor: '#cccccc', trailColor: '#888888',
+      special: { attr: 'pierceCount', base: 6, perLevel: 2 },
     },
     venomGun: {
       id: 'venomGun', name: '毒液枪', icon: '☠️', rarity: 'uncommon',
@@ -2334,6 +2344,15 @@ const GAME_CONFIG = {
       '', '基础', '改良', '精良', '卓越', '大师', '传说', '神话', '超越'
     ],
     milestones: [3, 5, 8],
+    // 里程碑真实数值加成(配置驱动):
+    //   Lv3 → bulletCount: 弹数 +value
+    //   Lv5 → specialMult: 特殊属性乘数 ×value(乘到 getWeaponSpecialMult 结果)
+    //   Lv8 → ultimate:    终极清屏(开火时周期性触发全屏 AOE)
+    milestoneBonuses: {
+      3: { type: 'bulletCount', value: 1 },
+      5: { type: 'specialMult', value: 1.5 },
+      8: { type: 'ultimate', value: true },
+    },
   },
 
   // ============ 融合配方 ============
@@ -3257,6 +3276,101 @@ const GAME_CONFIG = {
         { hpThreshold: 0.4, bulletCount: 16, fireRate: 200, bulletSpeed: 360, teleportCooldown: 1500 },
       ],
     },
+
+    // --- 扩展 BOSS 模板(与 BOSSES 表一一对应,使 WAVE_BOSS_ROTATION 全部可用) ---
+    boss_tank: {
+      type: 'boss_tank', name: '钢铁巨兽',
+      hp: 5000, speed: 20, damage: 25, score: 5000, xp: 500,
+      size: 55, color: '#8888cc',
+      ai: 'boss_tank', fireRate: 800, bulletSpeed: 200, bulletDamage: 12, bulletColor: '#8888cc',
+      bulletCount: 8, spreadAngle: 360,
+      dropRate: 1.0,
+      shieldCount: 3, shieldHpEach: 200,
+      phases: [
+        { hpThreshold: 1.0, bulletCount: 8, spreadAngle: 360, fireRate: 800, bulletSpeed: 200, specialAttack: 'charge', chargeInterval: 10000, chargeDamage: 40 },
+        { hpThreshold: 0.66, bulletCount: 12, spreadAngle: 360, fireRate: 500, bulletSpeed: 250, shieldCount: 3, shieldHpEach: 200, specialAttack: 'missileBarrage', missileTracking: true, missileCount: 6, specialAttackCooldown: 7000 },
+        { hpThreshold: 0.33, bulletCount: 16, spreadAngle: 360, fireRate: 400, bulletSpeed: 280, enrage: true, enrageSpeedMult: 1.5, specialAttack: 'groundSlam', shockwaveRadius: 180, shockwaveDamage: 30, specialAttackCooldown: 6000 },
+      ],
+    },
+    boss_void: {
+      type: 'boss_void', name: '虚空领主',
+      hp: 15000, speed: 30, damage: 50, score: 20000, xp: 1200,
+      size: 70, color: '#220044',
+      ai: 'boss_void', fireRate: 400, bulletSpeed: 250, bulletDamage: 20, bulletColor: '#4422aa',
+      bulletCount: 6, spreadAngle: 60,
+      dropRate: 1.0,
+      phases: [
+        { hpThreshold: 1.0, bulletCount: 6, spreadAngle: 60, fireRate: 400, bulletSpeed: 250, specialAttack: 'voidZone', zoneRadius: 200, zoneDamage: 15, zoneDuration: 5000, specialAttackCooldown: 6000 },
+        { hpThreshold: 0.66, bulletCount: 10, spreadAngle: 60, fireRate: 300, bulletSpeed: 300, specialAttack: 'riftSlash', riftCount: 3, riftDamage: 40, riftDuration: 3000, specialAttackCooldown: 5000 },
+        { hpThreshold: 0.33, bulletCount: 14, spreadAngle: 60, fireRate: 200, bulletSpeed: 350, specialAttack: 'blackHoleCollapse', pullForce: 150, explosionDamage: 100, explosionRadius: 300, specialAttackCooldown: 12000 },
+        { hpThreshold: 0.1, bulletCount: 20, spreadAngle: 360, fireRate: 150, bulletSpeed: 400, enrage: true, enrageSpeedMult: 1.8 },
+      ],
+    },
+    boss_steelColossus: {
+      type: 'boss_steelColossus', name: '钢铁巨像',
+      hp: 10000, speed: 15, damage: 45, score: 12000, xp: 900,
+      size: 70, color: '#666688',
+      ai: 'boss_steelColossus', fireRate: 900, bulletSpeed: 200, bulletDamage: 20, bulletColor: '#8899bb',
+      bulletCount: 10, spreadAngle: 180,
+      dropRate: 1.0,
+      phases: [
+        { hpThreshold: 1.0, bulletCount: 10, spreadAngle: 180, fireRate: 900, bulletSpeed: 200, specialAttack: 'groundSlam', shockwaveRadius: 180, shockwaveDamage: 30, specialAttackCooldown: 6000 },
+        { hpThreshold: 0.6, bulletCount: 16, spreadAngle: 360, fireRate: 500, bulletSpeed: 260, specialAttack: 'missileBarrage', missileTracking: true, missileCount: 6, specialAttackCooldown: 7000 },
+        { hpThreshold: 0.3, bulletCount: 24, spreadAngle: 360, fireRate: 300, bulletSpeed: 340, enrage: true, enrageSpeedMult: 1.3, armorUp: true, damageReduction: 0.5 },
+      ],
+    },
+    boss_shadowAssassin: {
+      type: 'boss_shadowAssassin', name: '暗影刺客',
+      hp: 6500, speed: 55, damage: 50, score: 11000, xp: 850,
+      size: 42, color: '#333355',
+      ai: 'boss_shadowAssassin', fireRate: 600, bulletSpeed: 350, bulletDamage: 25, bulletColor: '#6666aa',
+      bulletCount: 6, spreadAngle: 45,
+      dropRate: 1.0,
+      phases: [
+        { hpThreshold: 1.0, bulletCount: 6, spreadAngle: 45, fireRate: 600, bulletSpeed: 350, specialAttack: 'stealth', stealthDuration: 2000, stealthCooldown: 8000, backstabDamage: 80 },
+        { hpThreshold: 0.5, bulletCount: 10, spreadAngle: 360, fireRate: 400, bulletSpeed: 300, specialAttack: 'shadowClone', cloneCount: 2, cloneHp: 1000, specialAttackCooldown: 8000 },
+        { hpThreshold: 0.25, bulletCount: 16, spreadAngle: 360, fireRate: 200, bulletSpeed: 380, specialAttack: 'shadowFrenzy', multiTeleport: true, teleportCount: 3, specialAttackCooldown: 9000 },
+      ],
+    },
+    boss_elementLord: {
+      type: 'boss_elementLord', name: '元素领主',
+      hp: 8500, speed: 30, damage: 35, score: 13000, xp: 950,
+      size: 55, color: '#cc44ff',
+      ai: 'boss_elementLord', fireRate: 500, bulletSpeed: 280, bulletDamage: 18, bulletColor: '#cc44ff',
+      bulletCount: 12, spreadAngle: 360,
+      dropRate: 1.0,
+      phases: [
+        { hpThreshold: 1.0, bulletCount: 12, spreadAngle: 360, fireRate: 500, bulletSpeed: 280, specialAttack: 'fireElement', element: 'fire', burnDamage: 12, burnDuration: 2500, specialAttackCooldown: 5000 },
+        { hpThreshold: 0.5, bulletCount: 14, spreadAngle: 360, fireRate: 450, bulletSpeed: 250, specialAttack: 'iceElement', element: 'ice', freezeChance: 0.25, slowAmount: 0.6, specialAttackCooldown: 5000 },
+        { hpThreshold: 0.25, bulletCount: 18, spreadAngle: 360, fireRate: 300, bulletSpeed: 340, specialAttack: 'thunderElement', element: 'thunder', chainLightning: true, chainCount: 5, specialAttackCooldown: 5000 },
+      ],
+    },
+    boss_hiveMother: {
+      type: 'boss_hiveMother', name: '虫巢母体',
+      hp: 9000, speed: 18, damage: 20, score: 11500, xp: 880,
+      size: 60, color: '#668833',
+      ai: 'boss_hiveMother', fireRate: 700, bulletSpeed: 180, bulletDamage: 12, bulletColor: '#88aa55',
+      bulletCount: 8, spreadAngle: 360,
+      dropRate: 1.0,
+      phases: [
+        { hpThreshold: 1.0, bulletCount: 8, spreadAngle: 360, fireRate: 700, bulletSpeed: 180, specialAttack: 'swarmSummon', summonType: 'swarmer', summonCount: 5, summonInterval: 3000, specialAttackCooldown: 6000 },
+        { hpThreshold: 0.5, bulletCount: 12, spreadAngle: 360, fireRate: 500, bulletSpeed: 200, specialAttack: 'toxicFog', poisonRadius: 220, poisonDamage: 15, specialAttackCooldown: 7000 },
+        { hpThreshold: 0.25, bulletCount: 20, spreadAngle: 360, fireRate: 300, bulletSpeed: 260, specialAttack: 'hiveExplosion', eggCount: 4, eggSpawnType: 'elite', specialAttackCooldown: 8000 },
+      ],
+    },
+    boss_timeLord: {
+      type: 'boss_timeLord', name: '时间领主',
+      hp: 7500, speed: 35, damage: 30, score: 14000, xp: 1000,
+      size: 50, color: '#ffcc00',
+      ai: 'boss_timeLord', fireRate: 600, bulletSpeed: 240, bulletDamage: 15, bulletColor: '#ffcc00',
+      bulletCount: 10, spreadAngle: 360,
+      dropRate: 1.0,
+      phases: [
+        { hpThreshold: 1.0, bulletCount: 10, spreadAngle: 360, fireRate: 600, bulletSpeed: 240, specialAttack: 'timeWarp', slowField: true, slowRadius: 200, slowAmount: 0.5, slowDuration: 3000, specialAttackCooldown: 7000 },
+        { hpThreshold: 0.5, bulletCount: 14, spreadAngle: 360, fireRate: 400, bulletSpeed: 300, specialAttack: 'timeRewind', rewindHp: 0.15, specialAttackCooldown: 15000 },
+        { hpThreshold: 0.25, bulletCount: 22, spreadAngle: 360, fireRate: 200, bulletSpeed: 360, specialAttack: 'timeEnd', timeStop: true, timeStopDuration: 1500, specialAttackCooldown: 8000 },
+      ],
+    },
   },
 
   // ============ 波次定义 ============
@@ -3356,6 +3470,40 @@ const GAME_CONFIG = {
     spawnCountBase: 5,
     spawnCountPerWave: 1.5,
     spawnCountVariance: 0.3, // ±30% random variance
+  },
+
+  // ============ 特殊波次类型 (3) ============
+  // 在普通波中按概率穿插触发,每种类型拥有独立的生成编队/参数。
+  // mods 会在敌人实例化前应用到模板: hpMult / speedMult / bulletCountMult / bulletSpeedMult。
+  // duration 限时(ms): 限时内敌人持续生成(只增不减),时间到后波次强制结束。
+  WAVE_TYPES: {
+    enabled: true,
+    firstWave: 6,   // 最早可触发的波次
+    interval: 6,    // 每隔 interval 波评估一次(按 firstWave 对齐)
+    chance: 0.5,    // 可触发波中的出现概率
+    types: {
+      survival: {
+        id: 'survival', name: '生存波', color: '#44ff88',
+        description: '限时 30 秒撑住,敌人只增不减',
+        duration: 30000,
+        spawnIntervalMult: 0.6,  // 生成间隔缩短 40%,持续补充
+        mods: { hpMult: 1.25 },
+      },
+      bulletHell: {
+        id: 'bulletHell', name: '弹幕地狱', color: '#ff66aa',
+        description: '高密度弹幕,敌人血少',
+        duration: 25000,
+        spawnIntervalMult: 0.75,
+        mods: { hpMult: 0.7, bulletCountMult: 2.2, bulletSpeedMult: 1.2 },
+      },
+      swift: {
+        id: 'swift', name: '快速波', color: '#66ddff',
+        description: '敌人高速低血,密集生成',
+        duration: 20000,
+        spawnIntervalMult: 0.4,
+        mods: { hpMult: 0.6, speedMult: 1.5 },
+      },
+    },
   },
 
   // ============ 粒子 ============
@@ -3692,6 +3840,38 @@ const GAME_CONFIG = {
     regen: { id: 'regen', name: '再生', icon: '💚', description: '每秒恢复3%最大生命', effects: { hpRegenPercent: 0.03 }, visualEffect: 'greenHeal', color: '#44ff44' },
   },
 
+  // ============ 词缀概率配置 (配置驱动) ============
+  // 取代 enemies.js 中硬编码的"仅精英波 30%"判定。
+  // - enabled:    总开关
+  // - baseChance: 词缀触发概率(精英波与普通波一致)
+  // - eliteOnly:  true  则仅精英波触发; false 则普通波(≥waveStart)也按 baseChance 触发
+  // - waveStart:  普通波开始触发的波次
+  // - maxAffixes: 单个敌人最大词缀数
+  // - pool:       词缀池(按权重加权随机),每项 weight 越大越常出现
+  ELITE_AFFIX_CONFIG: {
+    enabled: true,
+    baseChance: 0.3,
+    eliteOnly: false,
+    waveStart: 10,
+    maxAffixes: 2,
+    pool: [
+      { id: 'berserker', name: '狂暴', color: '#ff4444', weight: 10 },
+      { id: 'shield',    name: '护盾', color: '#4488ff', weight: 10 },
+      { id: 'split',     name: '分裂', color: '#44ff44', weight: 8 },
+      { id: 'lifesteal', name: '吸血', color: '#cc0000', weight: 8 },
+      { id: 'teleport',  name: '传送', color: '#aa44ff', weight: 8 },
+      { id: 'reflect',   name: '反射', color: '#aaccff', weight: 8 },
+      { id: 'heal',      name: '治愈', color: '#44ff88', weight: 7 },
+      { id: 'aura',      name: '光环', color: '#ff66ff', weight: 7 },
+      // 保留原有扩展词缀
+      { id: 'regen',   name: '再生', color: '#44ff88', weight: 6 },
+      { id: 'fast',    name: '迅捷', color: '#ffff44', weight: 6 },
+      { id: 'tank',    name: '坚韧', color: '#8844ff', weight: 6 },
+      { id: 'volatile', name: '易爆', color: '#ff8800', weight: 5 },
+      { id: 'ghost',   name: '幽灵', color: '#88ffff', weight: 5 },
+    ],
+  },
+
   // ============ Boss (5) ============
   BOSSES: {
     boss_tank: { id: 'boss_tank', name: '钢铁巨兽', icon: '🤖', color: '#8888cc', size: 55, baseHp: 5000, baseDamage: 25, baseSpeed: 20, score: 5000, xp: 500,
@@ -3784,6 +3964,16 @@ const GAME_CONFIG = {
       { id: 'fusionCoreSale', name: '融合核心(特惠)', icon: '🔮', price: 100, description: '融合核心5折特惠', category: 'material' },
       { id: 'overloadCore', name: '超载核心', icon: '⚡', price: 200, description: '超武伤害+50%', category: 'material' },
     ],
+    // 波次商店直购被动(属性升级): 由 _generateAndMergeShopItems 并入商品池,
+    // 走 _purchaseUpgradeItem 通用升级分支(effect 为函数,购买后立即应用属性)。
+    PASSIVES: [
+      { id: 'passiveAttack', name: '攻击+10%', icon: '⚔️', price: 60, description: '攻击力+10%', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'attack', op: 'multiply', value: level * 0.10 }) },
+      { id: 'passiveHp', name: '生命+20', icon: '❤️', price: 50, description: '最大生命+20', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'hp', op: 'add', value: level * 20 }) },
+      { id: 'passiveSpeed', name: '速度+5%', icon: '👟', price: 55, description: '移动速度+5%', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'speed', op: 'multiply', value: level * 0.05 }) },
+      { id: 'passiveCrit', name: '暴击+3%', icon: '💥', price: 70, description: '暴击率+3%', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'critRate', op: 'add', value: level * 0.03 }) },
+      { id: 'passiveFireRate', name: '射速+6%', icon: '🔫', price: 65, description: '射击间隔-6%', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'attackSpeed', op: 'multiply', value: -level * 0.06 }) },
+      { id: 'passivePickup', name: '拾取+20', icon: '🧲', price: 45, description: '拾取范围+20', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'pickupRange', op: 'add', value: level * 20 }) },
+    ],
   },
 
   // ============ 敌人缩放 ============
@@ -3858,6 +4048,60 @@ const GAME_CONFIG = {
       talentPoint:  { id: 'talentPoint',  name: '天赋点', icon: '🧠', price: 2000, maxLevel: 10, description: '永久+1天赋点(每局生效)', effect: { stat: 'talentPoints', op: 'add', value: 1 } },
     },
   },
+
+  // ============ 一次性道具 (T1.2) ============
+  // 局内可拾取/购买的一次性道具,由 ActiveItemManager 管理。
+  // 字段: { id, name, icon, effect, cooldownMs, desc };
+  // effect 值取自合法集合(见 tools/verify-active-items.mjs);
+  // value/duration 为效果强度微调,供 ActiveItemManager 分发读取。
+  ACTIVE_ITEMS: [
+    // --- 生存系 ---
+    { id: 'ai_medkit',      name: '急救包',   icon: '🚑', effect: 'heal',       cooldownMs: 25000, value: 60,  duration: 0,     desc: '立即回复六十点生命值' },
+    { id: 'ai_purify',      name: '净化',     icon: '✨', effect: 'cleanse',    cooldownMs: 20000, desc: '清除身上所有减益状态' },
+    { id: 'ai_shield',      name: '能量护盾', icon: '🛡️', effect: 'shield',     cooldownMs: 25000, value: 80,  duration: 8000,  desc: '获得可吸收八十点伤害的能量护盾' },
+    { id: 'ai_invincible',  name: '绝对无敌', icon: '🌟', effect: 'invincible', cooldownMs: 30000, duration: 3000, desc: '三秒内免疫一切伤害' },
+    { id: 'ai_blink',       name: '紧急闪现', icon: '💨', effect: 'invincible', cooldownMs: 20000, duration: 1000, desc: '紧急闪现远离敌群并获得短暂无敌' },
+    // --- 火力系 ---
+    { id: 'ai_damage_up',   name: '火力升级', icon: '🔥', effect: 'damageUp',   cooldownMs: 25000, value: 1.5, duration: 12000, desc: '十二秒内攻击力提升五成' },
+    { id: 'ai_mega_damage', name: '超级火力', icon: '💥', effect: 'damageUp',   cooldownMs: 30000, value: 2.5, duration: 8000,  desc: '八秒内攻击力飙升至两倍半' },
+    { id: 'ai_fire_rate',   name: '射速提升', icon: '⚡', effect: 'fireRateUp', cooldownMs: 25000, value: 1.6, duration: 10000, desc: '十秒内射击速度大幅提升' },
+    { id: 'ai_multi_shot',  name: '多重射击', icon: '🎯', effect: 'fireRateUp', cooldownMs: 30000, value: 2,   duration: 10000, desc: '十秒内弹幕数量显著增加' },
+    { id: 'ai_pierce_boost',name: '穿透增强', icon: '🗡️', effect: 'damageUp',   cooldownMs: 30000, value: 3,   duration: 12000, desc: '十二秒内子弹穿透与威力增强' },
+    // --- 机动/收集系 ---
+    { id: 'ai_speed_up',    name: '速度提升', icon: '💨', effect: 'speedUp',    cooldownMs: 22000, value: 1.4, duration: 8000,  desc: '八秒内移动速度大幅提升' },
+    { id: 'ai_magnet',      name: '磁铁',     icon: '🧲', effect: 'magnet',     cooldownMs: 22000, value: 220, duration: 10000, desc: '十秒内自动吸取大范围掉落物' },
+    { id: 'ai_mega_magnet', name: '超级磁铁', icon: '🧲', effect: 'magnet',     cooldownMs: 30000, value: 480, duration: 12000, desc: '十二秒内全屏吸取掉落物' },
+    // --- 成长系 ---
+    { id: 'ai_xp_boost',    name: '经验翻倍', icon: '📈', effect: 'xpBoost',    cooldownMs: 25000, value: 2,   duration: 15000, desc: '十五秒内获得经验翻倍' },
+    { id: 'ai_score_boost', name: '分数翻倍', icon: '⭐', effect: 'scoreBoost', cooldownMs: 25000, value: 2,   duration: 15000, desc: '十五秒内获得分数翻倍' },
+    { id: 'ai_xp_burst',    name: '经验爆发', icon: '💫', effect: 'xpBoost',    cooldownMs: 20000, value: 80,  duration: 0,     desc: '立即获得大量经验值' },
+    // --- 战术系 ---
+    { id: 'ai_smart_bomb',  name: '全屏炸弹', icon: '💣', effect: 'smartBomb',  cooldownMs: 30000, desc: '清除全屏敌弹并对所有敌人造成巨量伤害' },
+    { id: 'ai_time_slow',   name: '时间减速', icon: '⏳', effect: 'timeSlow',   cooldownMs: 30000, duration: 5000, desc: '五秒内令战场时间大幅减速' },
+    { id: 'ai_summon',      name: '召唤援护', icon: '🛸', effect: 'summon',     cooldownMs: 30000, value: 8,   duration: 8000,  desc: '召唤无人机僚机协同作战八秒' },
+    { id: 'ai_fusion_core', name: '融合核心', icon: '🔮', effect: 'critBoost',  cooldownMs: 30000, value: 0.5, duration: 10000, desc: '十秒内融合核心之力全面强化' },
+  ],
+
+  // ============ 神秘物品池(局内商店神秘格, T1.4 配置化) ============
+  // 每条: { type, itemId?, name, icon, cost, desc };
+  // type 取值:
+  //   'activeItem' 引用 ACTIVE_ITEMS 的 itemId,购买后放入 ActiveItemManager 道具槽;
+  //   'weaponBox'/'skillScroll'/'fusionCore'/'buff' 走原有神秘购买分支。
+  MYSTERY_POOL: [
+    // --- 一次性道具(ActiveItemManager 入槽) ---
+    { id: 'mysteryBomb', type: 'activeItem', itemId: 'ai_smart_bomb', name: '全屏炸弹', icon: '💣', cost: 90, desc: '获得一次性道具:清除全屏敌弹并对所有敌人造成巨量伤害' },
+    { id: 'mysteryTimeSlow', type: 'activeItem', itemId: 'ai_time_slow', name: '时间减速', icon: '⏳', cost: 85, desc: '获得一次性道具:五秒内令战场时间大幅减速' },
+    { id: 'mysterySummon', type: 'activeItem', itemId: 'ai_summon', name: '召唤援护', icon: '🛸', cost: 110, desc: '获得一次性道具:召唤无人机僚机协同作战八秒' },
+    { id: 'mysteryInvincible', type: 'activeItem', itemId: 'ai_invincible', name: '绝对无敌', icon: '🌟', cost: 120, desc: '获得一次性道具:三秒内免疫一切伤害' },
+    { id: 'mysteryPurify', type: 'activeItem', itemId: 'ai_purify', name: '净化', icon: '✨', cost: 70, desc: '获得一次性道具:清除身上所有减益状态' },
+    // --- 稀有战利品/材料 ---
+    { id: 'mysteryWeaponBox', type: 'weaponBox', name: '神秘武器箱', icon: '🎁', cost: 120, desc: '随机获得一把未拥有的武器' },
+    { id: 'mysterySkillScroll', type: 'skillScroll', name: '技能卷轴', icon: '📜', cost: 100, desc: '随机获得一个技能' },
+    { id: 'mysteryFusionCore', type: 'fusionCore', name: '融合核心', icon: '🔮', cost: 150, desc: '用于武器融合的稀有材料' },
+    // --- 属性强化 ---
+    { id: 'mysteryAttackBuff', type: 'buff', name: '伤害增幅器', icon: '💪', cost: 130, desc: '攻击力永久+8%', effect: { stat: 'attack', op: 'multiply', value: 0.08 } },
+    { id: 'mysteryFireRateBuff', type: 'buff', name: '急速核心', icon: '💨', cost: 130, desc: '射速永久+8%', effect: { stat: 'attackSpeed', op: 'multiply', value: -0.08 } },
+  ],
 };
 
 // ============ 稀有度权重(用于随机选择) ============

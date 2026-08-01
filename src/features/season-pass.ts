@@ -1,4 +1,5 @@
 import '../styles/season-pass.css';
+import { FALLBACK_CONSUMABLE_COINS, grantConsumableReward } from './season-pass-rewards';
 
 export interface SeasonReward {
   level: number;
@@ -144,17 +145,12 @@ export const SeasonPassManager = {
       const um = (window as StgWindow).UpgradeManager;
       if (um?.addStarCoins) um.addStarCoins(reward.amount);
     } else if (reward.type === 'consumable') {
-      const bonus: Record<string, number> = {
-        healthPack: 40,
-        shieldBoost: 50,
-        weaponTicket: 60,
-        xpBoost: 45,
-        rareCrate: 80,
-        damageChip: 70,
-      };
       const id = reward.consumableId ?? '';
-      const um = (window as StgWindow).UpgradeManager;
-      if (um?.addStarCoins) um.addStarCoins(bonus[id] ?? 30);
+      if (!grantConsumableReward(id)) {
+        // 兜底:真实发放不可用时按原折算发放星币(不报错)
+        const um = (window as StgWindow).UpgradeManager;
+        if (um?.addStarCoins) um.addStarCoins(FALLBACK_CONSUMABLE_COINS[id] ?? 30);
+      }
     } else if (reward.type === 'cosmetic') {
       try {
         const key = 'stg_cosmetics';

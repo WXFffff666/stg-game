@@ -77,6 +77,9 @@ class UIManager {
     // HUD - 增益栏
     this.elBuffBar = gid('buff-bar');
 
+    // HUD - 一次性道具栏 (3 格, 由 window.ActiveItemManager 驱动)
+    this.elItemBar = gid('hud-item-bar');
+
     // 低 HP 警告
     this.elLowHpWarning = gid('low-hp-warning');
     this._lowHpActive = false;
@@ -1884,6 +1887,126 @@ class UIManager {
 
     // 低 HP 警告
     this.updateLowHpWarning();
+
+    // 一次性道具栏
+    this.updateActiveItemBar();
+  }
+
+  // ====================================================================
+  //  HUD - 一次性道具栏 (3 格, 快捷键 Q/E/7/8/9)
+  // ====================================================================
+
+  /**
+   * 渲染一次性道具栏:图标/数量/冷却遮罩。
+   * 读取 window.ActiveItemManager(由并行任务实现);无运行时 API 时
+   * 降级隐藏道具栏,不抛错。
+   */
+  updateActiveItemBar() {
+    var bar = this.elItemBar;
+    if (!bar) return;
+    var mgr = window.ActiveItemManager;
+    if (!mgr || typeof mgr.use !== 'function' || typeof mgr.isOnCooldown !== 'function') {
+      bar.style.display = 'none';
+      return;
+    }
+    var slots = this._readActiveItemSlots(mgr);
+    if (!slots) {
+      bar.style.display = 'none';
+      return;
+    }
+    bar.style.display = 'flex';
+
+    // 道具配置索引(图标/名称/冷却总时长)
+    var itemMap = {};
+    if (typeof GAME_CONFIG !== 'undefined' && GAME_CONFIG.ACTIVE_ITEMS) {
+      var items = GAME_CONFIG.ACTIVE_ITEMS;
+      for (var i = 0; i < items.length; i++) {
+        var it = items[i];
+        if (it && it.id) itemMap[it.id] = it;
+      }
+    }
+
+    var slotEls = bar.querySelectorAll('.hud-item-slot');
+    for (var si = 0; si < slotEls.length; si++) {
+      this._syncActiveItemSlot(slotEls[si], si, slots[si], mgr, itemMap);
+    }
+  }
+
+  /** 读取道具槽数据:优先 slots 数组,兼容 getSlots()/inventory。 */
+  _readActiveItemSlots(mgr) {
+    if (Array.isArray(mgr.slots)) return mgr.slots;
+    if (typeof mgr.getSlots === 'function') {
+      var s = mgr.getSlots();
+      if (Array.isArray(s)) return s;
+    }
+    if (Array.isArray(mgr.inventory)) return mgr.inventory;
+    return null;
+  }
+
+  /** 增量同步单个道具槽(仅在值变化时写 DOM)。 */
+  _syncActiveItemSlot(slotEl, idx, entry, mgr, itemMap) {
+    var item = null;
+    var count = 0;
+    var rawIcon = '';
+    if (entry) {
+      var id = entry.itemId || entry.id || entry.item || entry.key;
+      if (typeof id === 'string') {
+        item = itemMap[id] || { id: id, name: '一次性道具', icon: entry.icon || '🎯' };
+        if (!item.icon) item.icon = '🎯';
+      }
+      if (typeof entry.count === 'number') count = entry.count;
+      else if (typeof entry.qty === 'number') count = entry.qty;
+      rawIcon = entry.icon || '';
+    }
+
+    var iconEl = slotEl.querySelector('.item-icon');
+    var ic = (item && item.icon) ? item.icon : (rawIcon || '');
+    if (iconEl && iconEl.textContent !== ic) iconEl.textContent = ic;
+
+    var countEl = slotEl.querySelector('.item-count');
+    var ct = (item && count > 0) ? String(count) : '';
+    if (countEl && countEl.textContent !== ct) countEl.textContent = ct;
+
+    slotEl.classList.toggle('item-empty', !item);
+    var onCd = this._activeItemCooldownPct(mgr, idx, item) > 0;
+    slotEl.classList.toggle('item-ready', !!item && !onCd);
+
+    // 全中文 tooltip(名称/数量/描述 + 冷却剩余)
+    var cooldownSec = 0;
+    if (item) {
+      if (onCd) {
+        var pct = this._activeItemCooldownPct(mgr, idx, item);
+        var total = (item.cooldownMs) || 20000;
+        cooldownSec = Math.ceil((pct * total) / 1000);
+      }
+      var tip = item.name || '一次性道具';
+      if (count > 0) tip += ' ×' + count;
+      if (item.desc) tip += '\n' + item.desc;
+      if (cooldownSec > 0) tip += '\n冷却中 ' + cooldownSec + ' 秒';
+      if (slotEl.title !== tip) slotEl.title = tip;
+    } else if (slotEl.title !== '一次性道具') {
+      slotEl.title = '一次性道具';
+    }
+
+    // 冷却遮罩(自下而上覆盖)
+    var cdEl = slotEl.querySelector('.item-cooldown-overlay');
+    if (cdEl) {
+      var cdPct = this._activeItemCooldownPct(mgr, idx, item);
+      var h = Math.round(cdPct * 100);
+      if (cdEl.style.height !== h + '%') cdEl.style.height = h + '%';
+    }
+  }
+
+  /** 冷却进度(0-1):isOnCooldown 返回数字=剩余毫秒,布尔=true 满格。 */
+  _activeItemCooldownPct(mgr, idx, item) {
+    if (!mgr || typeof mgr.isOnCooldown !== 'function') return 0;
+    var cd = mgr.isOnCooldown(idx);
+    if (typeof cd === 'number') {
+      var total = (item && item.cooldownMs) || 20000;
+      if (total <= 0) return cd > 0 ? 1 : 0;
+      return Math.max(0, Math.min(1, cd / total));
+    }
+    return cd ? 1 : 0;
   }
 
   /**

@@ -909,6 +909,82 @@ canvas {
 .toolbar-btn .tb-label { font-size: 9px; color: #999; line-height: 1; }
 .toolbar-btn:hover { border-color: rgba(255,255,255,0.3); color: var(--white); }
 
+/* ============ 一次性道具栏 (HUD, 3 格) — Q/E/7/8/9 快捷键 ============ */
+.hud-item-bar {
+  position: absolute; left: 8px;
+  top: calc(180px + env(safe-area-inset-top, 0px));
+  display: none; flex-direction: row; gap: 6px;
+  padding: 4px;
+  background: rgba(0,0,0,0.55);
+  border: 1px solid rgba(255,255,255,0.15);
+  border-radius: 8px;
+  backdrop-filter: blur(4px); -webkit-backdrop-filter: blur(4px);
+  z-index: 40; pointer-events: auto;
+}
+.hud-item-slot {
+  width: 48px; height: 48px;
+  background: rgba(0,0,0,0.5);
+  border: 1px solid rgba(255,255,255,0.25);
+  border-radius: 6px;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 22px;
+  position: relative; overflow: hidden;
+  cursor: pointer;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.hud-item-slot .item-key-hint {
+  position: absolute; top: 0; left: 0;
+  font-size: 8px; line-height: 1; padding: 1px 3px;
+  color: #999; text-shadow: 0 0 2px #000;
+  background: rgba(0,0,0,0.4);
+  border-bottom-right-radius: 4px;
+}
+.hud-item-slot .item-icon { line-height: 1; pointer-events: none; }
+.hud-item-slot .item-count {
+  position: absolute; bottom: 1px; right: 2px;
+  font-size: 10px; font-weight: bold; color: var(--gold);
+  text-shadow: 0 0 2px #000; line-height: 1;
+}
+.hud-item-slot .item-cooldown-overlay {
+  position: absolute; bottom: 0; left: 0; right: 0; height: 0;
+  background: rgba(0,0,0,0.72);
+  transition: height 0.1s linear;
+  pointer-events: none;
+}
+.hud-item-slot.item-ready {
+  border-color: #44ff88;
+  animation: skillReadyPulse 1.6s ease-in-out infinite;
+}
+.hud-item-slot.item-empty { opacity: 0.5; }
+.hud-item-slot.item-empty .item-icon { filter: grayscale(1); }
+.hud-item-slot:active { transform: scale(0.94); }
+/* 移动端(≤480):加大触控目标,顶部左侧避让血条/状态区 */
+@media (max-width: 480px) {
+  .hud-item-bar {
+    left: 8px;
+    top: calc(184px + env(safe-area-inset-top, 0px));
+  }
+  .hud-item-slot { width: 48px; height: 48px; font-size: 22px; }
+}
+/* 平板(481-768):与移动端同触控尺寸 */
+@media (min-width: 481px) and (max-width: 768px) {
+  .hud-item-bar {
+    left: 8px;
+    top: calc(184px + env(safe-area-inset-top, 0px));
+  }
+  .hud-item-slot { width: 48px; height: 48px; font-size: 22px; }
+}
+/* 桌面(≥769):紧凑尺寸,左上角 hud-top 下方 */
+@media (min-width: 769px) {
+  .hud-item-bar {
+    left: 16px;
+    top: calc(104px + env(safe-area-inset-top, 0px));
+  }
+  .hud-item-slot { width: 44px; height: 44px; font-size: 20px; }
+}
+
 /* ============ Backpack & Fusion — inline-style extraction (b11) ============ */
 /* Backpack */
 .bp-title { color: var(--gold); font-size: 22px; margin-bottom: 4px; text-shadow: 0 0 10px rgb(from var(--gold) r g b / 0.4); }

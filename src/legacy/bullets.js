@@ -94,6 +94,9 @@ class Bullet {
     this.factionId        = props.factionId        || null;
     this.weaponId         = props.weaponId         || null;
     this.element          = props.element          || null;
+    this.bounceCount      = typeof props.bounceCount === 'number' ? props.bounceCount : 0;
+    this.bounceRetention  = typeof props.bounceRetention === 'number' ? props.bounceRetention : 0;
+    this._wallBouncesLeft = typeof props.wallBounces === 'number' ? Math.max(0, props.wallBounces) : 0;
     this._chainHit        = false;
     this._keepAliveAfterHit = false;
   }
@@ -232,7 +235,22 @@ class Bullet {
       this.x < -50 || this.x > window.game.width + 50 ||
       this.y < -50 || this.y > window.game.height + 50
     ) {
-      this._deactivate();
+      // 碰边反弹: 反转越界方向并衰减伤害(墙反弹上限 1 次保平衡),
+      // 反弹次数耗尽后与普通子弹一致失效。
+      if (this.bounceCount > 0 && this._wallBouncesLeft > 0) {
+        if (this.x < 0 || this.x > window.game.width) {
+          this.vx = -this.vx;
+          this.x = Math.max(0, Math.min(window.game.width, this.x));
+        } else {
+          this.vy = -this.vy;
+          this.y = Math.max(0, Math.min(window.game.height, this.y));
+        }
+        this._wallBouncesLeft--;
+        this.bounceCount--;
+        this.damage = Math.max(1, Math.floor(this.damage * 0.7));
+      } else {
+        this._deactivate();
+      }
     }
   }
 
@@ -3090,7 +3108,11 @@ var BulletPatterns = {
       size: 3,
       hitRadius: 2.5,
       lifetime: 2.5,
-      pierceCount: 1
+      pierceCount: 1,
+      bounceCount: typeof bounceCount === 'number' ? bounceCount : 0,
+      // 墙反弹上限 1 次保平衡(与 config.bounceCount 分离: bounceCount 仍
+      // 供反弹流派的命中弹射消费,墙反弹独立计数)。
+      wallBounces: 1
     });
     return [bullet];
   },
@@ -3570,6 +3592,206 @@ var BulletPatterns = {
       lifestealPercent: lifestealPercent || 0.1
     });
     return [bullet];
+  },
+
+  // ----------------------------------------------------------
+  //  B1. doubleSpiral — 螺旋环(双螺旋): 两条相错 π 的螺旋臂,每次调用旋转 phaseAngle
+  // ----------------------------------------------------------
+  doubleSpiral: function(x, y, count, speed, damage, color, opts) {
+    var bullets = [];
+    var n = Math.max(1, count || 10);
+    var src = (opts && opts.sourceCategory) || 'boss';
+    var phaseAngle = (opts && typeof opts.phaseAngle === 'number') ? opts.phaseAngle : 0;
+    var step = (Math.PI * 2) / n;
+    for (var arm = 0; arm < 2; arm++) {
+      var base = phaseAngle + arm * Math.PI;
+      for (var i = 0; i < n; i++) {
+        var angle = base + i * step;
+        var b = this._create({
+          x: x, y: y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          speed: speed,
+          damage: damage,
+          color: color,
+          trailColor: color,
+          category: 'enemyBullet',
+          size: 5, hitRadius: 4, lifetime: 4, drawLayer: 2,
+          sourceCategory: src,
+        });
+        bullets.push(b);
+      }
+    }
+    return bullets;
+  },
+
+  // ----------------------------------------------------------
+  //  B2. trackingFan — 追踪扇: count 发,中心 1 发直射,两侧带追踪
+  // ----------------------------------------------------------
+  trackingFan: function(x, y, count, targetX, targetY, speed, damage, color, opts) {
+    var bullets = [];
+    var n = Math.max(1, count || 5);
+    var src = (opts && opts.sourceCategory) || 'boss';
+    var base = Math.atan2(targetY - y, targetX - x);
+    var spread = ((opts && opts.spreadAngle) || 25) * (Math.PI / 180);
+    var player = window.game && window.game.player;
+    for (var i = 0; i < n; i++) {
+      var off = (n === 1) ? 0 : (i / (n - 1) - 0.5) * spread;
+      var angle = base + off;
+      var isCenter = Math.abs(off) < 0.001;
+      var b = this._create({
+        x: x, y: y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        speed: speed,
+        damage: damage,
+        color: color,
+        trailColor: color,
+        category: 'enemyBullet',
+        size: 5, hitRadius: 4, lifetime: 4, drawLayer: 2,
+        homingTarget: isCenter ? null : (player && player.active ? player : null),
+        homingStrength: isCenter ? 0 : 0.06,
+        sourceCategory: src,
+      });
+      bullets.push(b);
+    }
+    return bullets;
+  },
+
+  // ----------------------------------------------------------
+  //  B3. pulsingRing — 收缩扩张环: direction 'in' 收缩 / 'out' 扩张,交替调用形成脉冲
+  // ----------------------------------------------------------
+  pulsingRing: function(x, y, count, speed, damage, color, opts) {
+    var bullets = [];
+    var n = Math.max(4, count || 16);
+    var src = (opts && opts.sourceCategory) || 'boss';
+    var dir = (opts && opts.direction === 'in') ? -1 : 1;
+    var step = (Math.PI * 2) / n;
+    var phaseAngle = (opts && opts.phaseAngle) || 0;
+    var spd = speed * (dir > 0 ? 1 : 0.65);
+    for (var i = 0; i < n; i++) {
+      var angle = step * i + phaseAngle;
+      var b = this._create({
+        x: x, y: y,
+        vx: Math.cos(angle) * spd * dir,
+        vy: Math.sin(angle) * spd * dir,
+        speed: spd,
+        damage: damage,
+        color: color,
+        trailColor: color,
+        category: 'enemyBullet',
+        size: 5, hitRadius: 4, lifetime: 4, drawLayer: 2,
+        sourceCategory: src,
+      });
+      bullets.push(b);
+    }
+    return bullets;
+  },
+
+  // ----------------------------------------------------------
+  //  B4. laserGrid — 激光网格(预警线): 屏幕顶部数列垂直激光柱,列间距 gap
+  // ----------------------------------------------------------
+  laserGrid: function(x, y, columns, gap, speed, damage, color, opts) {
+    var bullets = [];
+    var src = (opts && opts.sourceCategory) || 'boss';
+    var W = GAME_CONFIG.BALANCE.CANVAS_WIDTH;
+    var cols = Math.max(2, columns || 5);
+    var spacing = gap || 120;
+    var total = (cols - 1) * spacing;
+    var startX = W / 2 - total / 2;
+    for (var c = 0; c < cols; c++) {
+      var lx = startX + c * spacing;
+      var b = this._create({
+        x: lx, y: -20,
+        vx: 0, vy: speed,
+        speed: speed,
+        damage: damage,
+        color: color,
+        trailColor: color,
+        category: 'enemyBullet',
+        size: 10, hitRadius: 6, lifetime: 6, drawLayer: 2,
+        sourceCategory: src,
+      });
+      bullets.push(b);
+    }
+    return bullets;
+  },
+
+  // ----------------------------------------------------------
+  //  B5. bulletRain — 弹幕雨+召唤: 屏幕顶部随机 x 下落子弹雨
+  // ----------------------------------------------------------
+  bulletRain: function(x, y, count, speed, damage, color, opts) {
+    var bullets = [];
+    var n = Math.max(3, count || 12);
+    var src = (opts && opts.sourceCategory) || 'boss';
+    var W = GAME_CONFIG.BALANCE.CANVAS_WIDTH;
+    var spreadX = (opts && opts.areaWidth) || W * 0.8;
+    var minX = (opts && typeof opts.originX === 'number') ? opts.originX : W / 2;
+    for (var i = 0; i < n; i++) {
+      var rx = minX + (Math.random() - 0.5) * spreadX;
+      var b = this._create({
+        x: rx, y: -20 - Math.random() * 80,
+        vx: 0, vy: speed,
+        speed: speed,
+        damage: damage,
+        color: color,
+        trailColor: color,
+        category: 'enemyBullet',
+        size: 5, hitRadius: 4, lifetime: 6, drawLayer: 2,
+        sourceCategory: src,
+      });
+      bullets.push(b);
+    }
+    return bullets;
+  },
+
+  // ----------------------------------------------------------
+  //  B6. spiralTracking — 复合螺旋+追踪: 一环螺旋 + 3 发追踪弹
+  // ----------------------------------------------------------
+  spiralTracking: function(x, y, count, targetX, targetY, speed, damage, color, opts) {
+    var bullets = [];
+    var src = (opts && opts.sourceCategory) || 'boss';
+    var n = Math.max(2, count || 8);
+    var step = (Math.PI * 2) / n;
+    var phaseAngle = (opts && opts.phaseAngle) || 0;
+    var player = window.game && window.game.player;
+    for (var i = 0; i < n; i++) {
+      var angle = phaseAngle + i * step;
+      var b = this._create({
+        x: x, y: y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        speed: speed,
+        damage: damage,
+        color: color,
+        trailColor: color,
+        category: 'enemyBullet',
+        size: 5, hitRadius: 4, lifetime: 4, drawLayer: 2,
+        sourceCategory: src,
+      });
+      bullets.push(b);
+    }
+    // 追踪弹 3 发
+    var base = Math.atan2(targetY - y, targetX - x);
+    for (var j = -1; j <= 1; j++) {
+      var a = base + j * 0.18;
+      var tb = this._create({
+        x: x, y: y,
+        vx: Math.cos(a) * speed * 0.85,
+        vy: Math.sin(a) * speed * 0.85,
+        speed: speed * 0.85,
+        damage: damage,
+        color: '#ff8844',
+        trailColor: '#ff4400',
+        category: 'enemyBullet',
+        size: 6, hitRadius: 5, lifetime: 4, drawLayer: 2,
+        homingTarget: player && player.active ? player : null,
+        homingStrength: 0.05,
+        sourceCategory: src,
+      });
+      bullets.push(tb);
+    }
+    return bullets;
   }
 
 };

@@ -2021,7 +2021,54 @@ class SkillManager {
     if (lvl <= 0) return 1.0;
     var upgradeCfg = GAME_CONFIG.WEAPON_UPGRADE;
     if (!upgradeCfg || !upgradeCfg.specialMult) return 1.0;
-    return this._scaleWeaponMult(upgradeCfg.specialMult, lvl);
+    var mult = this._scaleWeaponMult(upgradeCfg.specialMult, lvl);
+    // 里程碑加成: Lv5 起特殊属性乘数 ×1.5(配置 WEAPON_UPGRADE.milestoneBonuses)
+    var msBonus = this.getWeaponMilestoneBonus(weaponId, 'specialMult');
+    if (msBonus) mult *= msBonus;
+    return mult;
+  }
+
+  /**
+   * 根据武器当前等级读取已解锁的里程碑加成。
+   * 加成由 WEAPON_UPGRADE.milestoneBonuses 配置驱动:
+   *   Lv3 → bulletCount +1; Lv5 → specialMult ×1.5; Lv8 → ultimate 终极清屏。
+   * 等级是唯一依据,无需额外存储;加成在开火时被消费。
+   * @param {string} weaponId
+   * @returns {object} 当前等级已生效的 { type: value } 映射(未解锁的里程碑不含该键)
+   */
+  getWeaponMilestoneBonuses(weaponId) {
+    var upgradeCfg = GAME_CONFIG.WEAPON_UPGRADE;
+    var bonusCfg = (upgradeCfg && upgradeCfg.milestoneBonuses) || null;
+    if (!bonusCfg) return {};
+    var lvl = this.weaponLevels.get(weaponId) || 0;
+    var active = {};
+    for (var ms in bonusCfg) {
+      if (!Object.prototype.hasOwnProperty.call(bonusCfg, ms)) continue;
+      var bonus = bonusCfg[ms];
+      if (bonus && bonus.type && lvl >= Number(ms)) active[bonus.type] = bonus.value;
+    }
+    return active;
+  }
+
+  /**
+   * 获取某武器某类型的里程碑加成值。
+   * @param {string} weaponId
+   * @param {string} type - 'bulletCount' | 'specialMult' | 'ultimate'
+   * @returns {number|boolean} 加成值;未解锁/未配置时为 0,ultimate 类型为 true/false
+   */
+  getWeaponMilestoneBonus(weaponId, type) {
+    var bonuses = this.getWeaponMilestoneBonuses(weaponId);
+    return bonuses[type] !== undefined ? bonuses[type] : 0;
+  }
+
+  /**
+   * 获取武器的当前等级(0 = 未拥有)。
+   * 由 WeaponManager._fireWeapon() 计算特殊属性成长时使用。
+   * @param {string} weaponId
+   * @returns {number}
+   */
+  getWeaponLevel(weaponId) {
+    return this.weaponLevels.get(weaponId) || 0;
   }
 
   // ====================================================================
@@ -11005,21 +11052,36 @@ var ElementalReactionSystem = {
   ICE:       'ice',
   POISON:    'poison',
   LIGHTNING: 'lightning',
+  SHADOW:    'shadow',
+  HOLY:      'holy',
 
   // --- 流派 → 主元素映射 ---
+  // 仅映射 config.js FACTIONS 中真实存在的流派 id。
   FACTION_ELEMENTS: {
     elemental: 'fire',
     ice:       'ice',
     poison:    'poison',
-    thunder:   'lightning'
+    thunder:   'lightning',
+    lava:      'fire',       // 熔岩流 → 火
+    desert:    'fire',       // 沙漠流 → 火
+    tundra:    'ice',        // 冻原流 → 冰
+    storm:     'lightning',  // 风暴流 → 闪电
+    snake:     'poison',     // 蛇影流 → 毒
+    shadow:    'shadow',     // 暗影流 → 暗影(专属)
+    holy:      'holy'        // 圣光流 → 圣光(专属)
   },
 
   // --- 反应定义(键为排序后的配对) ---
+  // Primer/Detonator 模型: 命中施加元素时,若敌人已带互补元素则触发反应并消耗双方元素。
   REACTIONS: {
-    'fire+ice':        { name: 'melt',     effect: 'melt',     duration: 0,    damageMult: 2.0,  color: '#ffaaaa' },
-    'fire+poison':     { name: 'explosion', effect: 'aoe',       duration: 0,    damageMult: 3.0,  radius: 120, color: '#ff6600' },
-    'ice+lightning':   { name: 'shatter',   effect: 'shatter', duration: 0,    damageMult: 1.5,  color: '#88ffff', enhanceShock: true },
-    'poison+lightning': { name: 'paralyze', effect: 'stun',      duration: 2000, damageMult: 0.8,  color: '#aaff00' }
+    'fire+ice':          { name: 'melt',         label: '融化',     effect: 'melt',        duration: 0,    damageMult: 2.0, color: '#ffaaaa', desc: '融化: 火与冰相冲,瞬间双倍伤害' },
+    'fire+poison':       { name: 'explosion',    label: '爆炸',     effect: 'aoe',         duration: 0,    damageMult: 3.0, radius: 120, color: '#ff6600', desc: '爆炸: 火焰引燃毒素,范围爆炸' },
+    'ice+lightning':     { name: 'shatter',      label: '碎裂',     effect: 'shatter',     duration: 0,    damageMult: 1.5, color: '#88ffff', enhanceShock: true, desc: '碎裂: 雷电击碎冰封,强化电击连锁' },
+    'poison+lightning':  { name: 'paralyze',     label: '麻痹',     effect: 'stun',        duration: 2000, damageMult: 0.8, color: '#aaff00', desc: '麻痹: 毒素传导电流,敌人定身' },
+    'fire+lightning':    { name: 'overload',     label: '超载',     effect: 'knockback',   duration: 0,    damageMult: 1.8, radius: 110, color: '#ffcc44', desc: '超载: 火雷相激,冲击波击退周围敌人' },
+    'ice+poison':        { name: 'frostbite',    label: '冻结剧毒', effect: 'frostbite',   duration: 1600, damageMult: 1.6, color: '#66ff99', desc: '冻结剧毒: 极寒凝结毒素,禁锢并加深毒伤' },
+    'shadow+fire':       { name: 'darkfire',     label: '暗火',     effect: 'darkfire',    duration: 2500, damageMult: 1.8, color: '#8833ff', desc: '暗火: 影火缠身,恐惧易伤并压制再生' },
+    'holy+poison':       { name: 'purification', label: '圣光净化', effect: 'purify',      duration: 0,    damageMult: 1.4, radius: 140, color: '#ffff99', desc: '圣光净化: 圣光焚尽毒素,治疗玩家' }
   },
 
   // --- 逐敌人反应冷却 (WeakMap) ---
@@ -11062,6 +11124,8 @@ var ElementalReactionSystem = {
     if (enemy.frozenTimer > 0 || enemy.slowTimer > 0) list.push(this.ICE);
     if (enemy.poisonTimer > 0) list.push(this.POISON);
     if (enemy._shockedTimer > 0) list.push(this.LIGHTNING);
+    if (enemy._shadowMarked > 0) list.push(this.SHADOW);
+    if (enemy._holyBrand > 0)    list.push(this.HOLY);
     return list;
   },
 
@@ -11074,6 +11138,8 @@ var ElementalReactionSystem = {
       case this.ICE:       return enemy.frozenTimer > 0 || enemy.slowTimer > 0;
       case this.POISON:    return enemy.poisonTimer > 0;
       case this.LIGHTNING: return enemy._shockedTimer > 0;
+      case this.SHADOW:    return enemy._shadowMarked > 0;
+      case this.HOLY:      return enemy._holyBrand > 0;
     }
     return false;
   },
@@ -11199,6 +11265,50 @@ var ElementalReactionSystem = {
         enemy._paralyzeTimer = reaction.duration;
         enemy.takeDamage(damage);
         break;
+
+      case 'knockback':
+        // 超载(火+雷): 范围冲击波 + 击退
+        enemy.takeDamage(damage);
+        if (game) {
+          enemy.x = Math.max(20, Math.min(game.width - 20, enemy.x + (Math.random() - 0.5) * 60));
+          enemy.y = Math.max(20, enemy.y - 35);
+        }
+        this._aoeExplosion(enemy.x, enemy.y, reaction.radius || 110, Math.floor(damage * 0.35));
+        if (game) game.addShake(6);
+        break;
+
+      case 'frostbite':
+        // 冻结剧毒(冰+毒): 极寒凝结毒素,禁锢敌人(禁锢期间毒伤加深 50%)
+        enemy.takeDamage(damage);
+        enemy._venomFreezeTimer = Math.max(enemy._venomFreezeTimer || 0, reaction.duration || 1600);
+        break;
+
+      case 'darkfire':
+        // 暗火(影+火): 影火缠身 — 恐惧(承受伤害+30%) + 减疗(压制再生)
+        enemy.takeDamage(damage);
+        enemy._vulnerableTimer = Math.max(enemy._vulnerableTimer || 0, reaction.duration || 2500);
+        enemy._vulnerableMult = Math.max(enemy._vulnerableMult || 1, 1.3);
+        enemy._healCutTimer = Math.max(enemy._healCutTimer || 0, reaction.duration || 2500);
+        enemy._healCutAmount = 0;
+        break;
+
+      case 'purify':
+        // 圣光净化(圣+毒): 圣光焚尽毒素,治疗玩家 + 净化周围敌人的毒
+        enemy.takeDamage(damage);
+        if (game && game.player && game.player.heal) {
+          game.player.heal(Math.max(1, Math.floor(damage * 0.5)));
+        }
+        if (game) {
+          var _cR = reaction.radius || 140;
+          var _cRSq = _cR * _cR;
+          for (var _pi = 0; _pi < game.enemies.length; _pi++) {
+            var _pe = game.enemies[_pi];
+            if (!_pe.active) continue;
+            var _pdx = _pe.x - enemy.x, _pdy = _pe.y - enemy.y;
+            if (_pdx * _pdx + _pdy * _pdy < _cRSq) _pe.poisonTimer = 0;
+          }
+        }
+        break;
     }
 
     // 视觉 effects
@@ -11206,7 +11316,7 @@ var ElementalReactionSystem = {
       window.ParticleSystem.reactionEffect(enemy.x, enemy.y, reaction.name);
       window.ParticleSystem.damageNumber(
         enemy.x, enemy.y - 20,
-        reaction.name.toUpperCase() + '!',
+        (reaction.label || reaction.name) + '!',
         reaction.color || '#ffffff',
         false, true
       );
@@ -11236,6 +11346,8 @@ var ElementalReactionSystem = {
       case this.ICE:       enemy.frozenTimer = 0; enemy.slowTimer = 0; break;
       case this.POISON:    enemy.poisonTimer = 0; break;
       case this.LIGHTNING: enemy._shockedTimer = 0; break;
+      case this.SHADOW:    enemy._shadowMarked = 0; break;
+      case this.HOLY:      enemy._holyBrand = 0; break;
     }
   },
 
@@ -11292,6 +11404,28 @@ var ElementalReactionSystem = {
         enemy._paralyzeTimer = 0;
         enemy.speed = enemy.baseSpeed;
       }
+    }
+    // 冻结剧毒(禁锢)计时器
+    if (enemy._venomFreezeTimer > 0) {
+      enemy._venomFreezeTimer -= dt * 1000;
+      if (enemy._venomFreezeTimer <= 0) enemy._venomFreezeTimer = 0;
+    }
+    // 暗火减疗计时器
+    if (enemy._healCutTimer > 0) {
+      enemy._healCutTimer -= dt * 1000;
+      if (enemy._healCutTimer <= 0) {
+        enemy._healCutTimer = 0;
+        enemy._healCutAmount = 0;
+      }
+    }
+    // 暗影/圣光元素标记(命中刷新,自然衰减)
+    if (enemy._shadowMarked > 0) {
+      enemy._shadowMarked -= dt * 1000;
+      if (enemy._shadowMarked <= 0) enemy._shadowMarked = 0;
+    }
+    if (enemy._holyBrand > 0) {
+      enemy._holyBrand -= dt * 1000;
+      if (enemy._holyBrand <= 0) enemy._holyBrand = 0;
     }
   }
 };

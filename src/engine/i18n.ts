@@ -293,6 +293,18 @@ export const AI_ZH: Record<string, string> = {
   'boss_summoner': '召唤首领',
   'boss_dragon': '龙形首领',
   'boss_phantom': '幻影首领',
+  // W4-39: 主题新敌人 + 扩展 BOSS
+  'soulVampire': '吸血蝙蝠',
+  'auraBearer': '光环使者',
+  'berserkWolf': '狂暴狼',
+  'teleportDemon': '传送魔',
+  'boss_tank': '钢铁巨兽',
+  'boss_void': '虚空领主',
+  'boss_steelColossus': '钢铁巨像',
+  'boss_shadowAssassin': '暗影刺客',
+  'boss_elementLord': '元素领主',
+  'boss_hiveMother': '虫巢母体',
+  'boss_timeLord': '时间领主',
 };
 
 export const TOKEN_ZH: Record<string, string> = {

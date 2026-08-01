@@ -1195,6 +1195,10 @@ var ParticleSystem = {
       case 'explosion': this.explosionReaction(x, y); break;
       case 'shatter':   this.shatterEffect(x, y); break;
       case 'paralyze':  this.paralyzeEffect(x, y); break;
+      case 'overload':      this.overloadEffect(x, y); break;
+      case 'frostbite':     this.frostbiteEffect(x, y); break;
+      case 'darkfire':      this.darkfireEffect(x, y); break;
+      case 'purification':  this.purificationEffect(x, y); break;
     }
   },
 
@@ -1340,6 +1344,106 @@ var ParticleSystem = {
       gravity: 0
     });
     window.game.addShake(3);
+  },
+
+  /**
+   * 超载(火+雷): 金橙色电弧冲击波。
+   */
+  overloadEffect: function(x, y) {
+    this.spawn(x, y, {
+      count: 22,
+      speed: 160,
+      life: 450,
+      colors: ['#ffcc00', '#ff8800', '#ffffff', '#ff4400'],
+      size: 3.5,
+      gravity: 0
+    });
+    this.spawn(x, y, {
+      count: 10,
+      speed: 120,
+      life: 300,
+      colors: ['#ffff88', '#ffcc44', '#ffffff'],
+      size: 2,
+      gravity: 0,
+      isSquare: true
+    });
+    this._spawnReactionRing(x, y, '#ffaa00', 100);
+    window.game.addShake(6);
+    this.screenFlash('#ffcc44', 120);
+  },
+
+  /**
+   * 冻结剧毒(冰+毒): 翠绿色冰晶凝结。
+   */
+  frostbiteEffect: function(x, y) {
+    this.spawn(x, y, {
+      count: 16,
+      speed: 90,
+      life: 700,
+      colors: ['#66ff99', '#66ddff', '#88ffcc', '#aaffaa'],
+      size: 3,
+      gravity: -20,
+      isSquare: true
+    });
+    this.spawn(x, y, {
+      count: 8,
+      speed: 40,
+      life: 500,
+      colors: ['#55cc44', '#66ff99', '#ccffcc'],
+      size: 3.5,
+      gravity: -10
+    });
+    this._spawnReactionRing(x, y, '#66ff99', 70);
+    window.game.addShake(4);
+  },
+
+  /**
+   * 暗火(影+火): 紫黑色火焰缠绕。
+   */
+  darkfireEffect: function(x, y) {
+    this.spawn(x, y, {
+      count: 18,
+      speed: 70,
+      life: 800,
+      colors: ['#8833ff', '#ff4400', '#aa22ff', '#cc6600'],
+      size: 4,
+      gravity: -60
+    });
+    this.spawn(x, y, {
+      count: 8,
+      speed: 50,
+      life: 400,
+      colors: ['#220044', '#8833ff', '#4400aa'],
+      size: 3,
+      gravity: -30
+    });
+    this._spawnReactionRing(x, y, '#8833ff', 80);
+    window.game.addShake(5);
+  },
+
+  /**
+   * 圣光净化(圣+毒): 圣白金光净化之环。
+   */
+  purificationEffect: function(x, y) {
+    this.spawn(x, y, {
+      count: 20,
+      speed: 100,
+      life: 600,
+      colors: ['#ffffcc', '#ffffff', '#ffff88', '#ffee88'],
+      size: 3.5,
+      gravity: -15
+    });
+    this.spawn(x, y, {
+      count: 10,
+      speed: 60,
+      life: 450,
+      colors: ['#ffffff', '#ffffdd', '#fff3b0'],
+      size: 2.5,
+      gravity: -5,
+      isSquare: true
+    });
+    this._spawnReactionRing(x, y, '#ffffee', 110);
+    if (window.game) window.game.addShake(3);
   },
 
   // ================================================================
