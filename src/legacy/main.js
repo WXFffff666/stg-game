@@ -649,6 +649,13 @@ let waveShopLastWave = 0;
     }
 
     // B6: 快速切换武器聚焦('1'-'6' 键) + 面板快捷键
+    // 使用一次性道具槽(消费 window.ActiveItemManager;无 API 时静默忽略)
+    function _useActiveItemSlot(slotIdx) {
+      if (game && game.isPaused) return;
+      var mgr = window.ActiveItemManager;
+      if (!mgr || typeof mgr.use !== 'function') return;
+      try { mgr.use(slotIdx); } catch (err) { /* ignore */ }
+    }
     document.addEventListener('keydown', (e) => {
       if (game && game.scene === cfg.SCENES.GAMEPLAY) {
         if (window._isLevelingUp) return;
@@ -686,6 +693,17 @@ let waveShopLastWave = 0;
               window.ui.showToast((wCfg.icon || '🔫') + ' ' + wCfg.name + ' — ' + (wCfg.description || ''), 2000, '#ffdd00');
             }
           }
+        }
+        // 一次性道具快捷键 (Q/E/7/8/9) — 升级弹窗/波次商店/暂停已由上方守卫拦截
+        if ((e.key === 'q' || e.key === 'Q') && !game.isPaused) {
+          e.preventDefault();
+          _useActiveItemSlot(0);
+        } else if ((e.key === 'e' || e.key === 'E') && !game.isPaused) {
+          e.preventDefault();
+          _useActiveItemSlot(1);
+        } else if (e.key === '7' || e.key === '8' || e.key === '9') {
+          e.preventDefault();
+          if (!game.isPaused) _useActiveItemSlot(e.key === '7' ? 0 : (e.key === '8' ? 1 : 2));
         }
       }
     });
@@ -905,14 +923,7 @@ let waveShopLastWave = 0;
         window.ParticleSystem.shieldBreak(playerEntity.x, playerEntity.y, 'rgba(100,180,255,0.6)');
       }
     }
-    if (fx.attackBoost && playerEntity.applyStatModifiers) {
-      playerEntity.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: fx.attackBoost }]);
-    }
-    if (fx.speedBoost && playerEntity.applyStatModifiers) {
-      playerEntity.applyStatModifiers([{ stat: 'speed', op: 'multiply', value: fx.speedBoost }]);
-    }
-
-    return !!(fx.heal || fx.healFull || fx.shield || fx.attackBoost || fx.speedBoost || fx.clearDebuffs);
+    return !!(fx.heal || fx.healFull || fx.shield || fx.clearDebuffs);
   }
 
   window._useInRunItem = function(index) {
@@ -1095,6 +1106,22 @@ let waveShopLastWave = 0;
     return pool.slice(0, count);
   }
 
+  // 辅助: 从 WAVE_SHOP_CONFIG.PASSIVES 挑选随机被动(属性升级)
+  function _pickRandomPassives(count) {
+    var passives = (cfg.WAVE_SHOP_CONFIG && cfg.WAVE_SHOP_CONFIG.PASSIVES) ? cfg.WAVE_SHOP_CONFIG.PASSIVES.slice() : [];
+    _shuffle(passives);
+    return passives.slice(0, count);
+  }
+
+  // 辅助: 按 id 查询 ACTIVE_ITEMS 配置(用于神秘 activeItem 入槽后的提示名)
+  function _getActiveItemName(itemId) {
+    var list = (window.GAME_CONFIG && GAME_CONFIG.ACTIVE_ITEMS) || [];
+    for (var i = 0; i < list.length; i++) {
+      if (list[i] && list[i].id === itemId) return list[i].name;
+    }
+    return null;
+  }
+
   function _shopUpgradeRandomWeapon() {
     if (!skillManager || !weaponManager) return false;
     var upgradeCfg = GAME_CONFIG.WEAPON_UPGRADE;
@@ -1170,16 +1197,10 @@ let waveShopLastWave = 0;
     }
   }
 
-  // 辅助: 神秘物品池(稀有战利品、特殊物品)
+  // 辅助: 神秘物品池(配置驱动,见 config.js GAME_CONFIG.MYSTERY_POOL)
   function _pickMysteryItem() {
-    var mysteryPool = [
-      { id: 'mystery_weapon', name: '神秘武器箱', icon: '🎁', desc: '随机获得一把未拥有的武器', cost: 120, type: 'loot' },
-      { id: 'mystery_skill', name: '技能卷轴', icon: '📜', desc: '随机获得一个技能', cost: 100, type: 'loot' },
-      { id: 'mystery_fusion', name: '融合核心', icon: '🔮', desc: '用于武器融合的稀有材料', cost: 150, type: 'material' },
-      { id: 'mystery_shield', name: '临时护盾', icon: '🛡️', desc: '获得80点临时护盾(持续90秒)', cost: 70, type: 'consumable' },
-      { id: 'mystery_damage', name: '伤害增幅器', icon: '💪', desc: '攻击力永久+8%', cost: 130, type: 'upgrade' },
-      { id: 'mystery_speed', name: '急速核心', icon: '💨', desc: '射速永久+8%', cost: 130, type: 'upgrade' },
-    ];
+    var mysteryPool = (cfg.MYSTERY_POOL) ? cfg.MYSTERY_POOL.slice() : [];
+    if (mysteryPool.length === 0) return null;
     _shuffle(mysteryPool);
     return mysteryPool[0];
   }
@@ -1235,14 +1256,16 @@ let waveShopLastWave = 0;
       });
     }
     var mystery = _pickMysteryItem();
-    items.push({
-      id: 'mystery_' + mystery.id,
-      type: 'mystery',
-      config: mystery,
-      price: applyInflation(mystery.cost || 100),
-      locked: false,
-      sold: false,
-    });
+    if (mystery) {
+      items.push({
+        id: 'mystery_' + (mystery.id || mystery.type),
+        type: 'mystery',
+        config: mystery,
+        price: applyInflation(mystery.cost || 100),
+        locked: false,
+        sold: false,
+      });
+    }
     return items;
   }
 
@@ -1344,6 +1367,15 @@ let waveShopLastWave = 0;
         newItems.push({
           id: 'upgrade_' + wUpgrade[wui].id, type: 'upgrade', config: wUpgrade[wui],
           price: applyInflation(wUpgrade[wui].cost || wUpgrade[wui].price || 45),
+          locked: false, sold: false,
+        });
+      }
+      // 波次商店: 并入 PASSIVES 被动商品(属性升级直购,走 _purchaseUpgradeItem 通用分支)
+      var wPassives = _pickRandomPassives(1);
+      for (var wpi = 0; wpi < wPassives.length; wpi++) {
+        newItems.push({
+          id: 'passive_' + wPassives[wpi].id, type: 'upgrade', config: wPassives[wpi],
+          price: applyInflation(wPassives[wpi].price || wPassives[wpi].cost || 50),
           locked: false, sold: false,
         });
       }
@@ -1686,8 +1718,27 @@ let waveShopLastWave = 0;
 
   function _purchaseMysteryItem(item) {
     var cfg = item.config;
-    switch (cfg.id) {
-      case 'mystery_weapon':
+    if (!cfg) return false;
+    switch (cfg.type) {
+      case 'activeItem':
+        // 一次性道具: 优先放入 ActiveItemManager 道具槽;无管理器或槽满时存入局内背包兜底
+        var equipped = false;
+        if (window.ActiveItemManager && cfg.itemId && typeof window.ActiveItemManager.equip === 'function') {
+          equipped = window.ActiveItemManager.equip(cfg.itemId);
+        }
+        if (equipped) {
+          var aiName = _getActiveItemName(cfg.itemId);
+          ui.showToast('✨ 获得一次性道具: ' + (aiName || cfg.name || cfg.itemId), 2000, '#44ddff');
+        } else {
+          _addInRunConsumable({
+            id: cfg.itemId || ('mystery_' + (cfg.id || 'item')),
+            name: cfg.name || cfg.itemId || '神秘道具',
+            icon: cfg.icon || '📦',
+          });
+          ui.showToast('📦 获得 ' + (cfg.name || cfg.itemId) + ' (背包键使用)', 2000, '#44ddff');
+        }
+        return true;
+      case 'weaponBox':
         var wpns = _pickRandomWeapons(1);
         if (wpns.length > 0 && weaponManager) {
           var slot = weaponManager._findEmptySlot ? weaponManager._findEmptySlot() : -1;
@@ -1697,35 +1748,22 @@ let waveShopLastWave = 0;
           } else { ui.showToast('武器槽已满！', 2000, '#ff4444'); return false; }
         }
         return true;
-      case 'mystery_skill':
+      case 'skillScroll':
         if (skillManager) {
           skillManager._pendingLevelUps = (skillManager._pendingLevelUps || 0) + 1;
           skillManager._showLevelUpChoices();
           ui.showToast('🎁 获得技能选择！', 2000, '#ff44ff');
         }
         return true;
-      case 'mystery_fusion':
-        if (skillManager) { skillManager.addFusionCore(1); }
+      case 'fusionCore':
+        if (skillManager && typeof skillManager.addFusionCore === 'function') { skillManager.addFusionCore(1); }
         if (!window._fusionCores) window._fusionCores = 0;
         window._fusionCores++;
         ui.showToast('🔮 融合核心 +1', 2000, '#aa66ff');
         return true;
-      case 'mystery_shield':
-        _addInRunConsumable({
-          id: 'mystery_shield',
-          name: cfg.name || '临时护盾',
-          icon: cfg.icon || '🛡️',
-          useEffect: { shield: 80, shieldDuration: 90000 },
-        });
-        ui.showToast('📦 获得临时护盾 (背包键使用)', 2000, '#4488ff');
-        return true;
-      case 'mystery_damage':
-        if (playerEntity) playerEntity.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: 0.08 }]);
-        ui.showToast('💪 攻击力+8%', 2000, '#ff8800');
-        return true;
-      case 'mystery_speed':
-        if (playerEntity) playerEntity.applyStatModifiers([{ stat: 'attackSpeed', op: 'multiply', value: -0.08 }]);
-        ui.showToast('💨 射速+8%', 2000, '#88ffff');
+      case 'buff':
+        if (playerEntity && cfg.effect) playerEntity.applyStatModifiers([cfg.effect]);
+        ui.showToast('✨ ' + (cfg.name || '属性强化') + '!', 2000, '#ff8800');
         return true;
       default:
         ui.showToast('使用: ' + (cfg.name || '神秘物品'), 2000, '#ffdd00');
@@ -3461,6 +3499,17 @@ let waveShopLastWave = 0;
   function handleBulletHitEnemy(bullet, enemy) {
     // 计算伤害
     let damage = bullet.damage;
+    // 元素伤害加成: 带元素(element)的子弹伤害 × (1 + elementalBonus 流派/天赋)
+    // + 流派元素契合加成(getFactionBonus)。
+    if (bullet.element) {
+      var _elBonus = playerEntity.stats.elementalBonus || 0;
+      if (skillManager && typeof skillManager.getFactionBonus === 'function') {
+        _elBonus += skillManager.getFactionBonus(playerEntity.factionId, bullet.element) || 0;
+      }
+      if (_elBonus > 0) {
+        damage = Math.floor(damage * (1 + _elBonus));
+      }
+    }
     let critRate = playerEntity.stats.critRate || 0;
     if (buffManager) critRate += buffManager.getModifier('critRate');
     if (bullet.factionCritBonus) critRate += bullet.factionCritBonus;
@@ -3518,6 +3567,9 @@ let waveShopLastWave = 0;
       _appliedElements.push('lightning');
       chainDamage(enemy, damage * (playerEntity.stats.chainDamage || 0.5), 0);
     }
+    // 暗影/圣光元素: 由流派命中标记提供(eventBus bulletHit 已设置 _shadowMarked/_holyBrand)
+    if (enemy._shadowMarked > 0) _appliedElements.push('shadow');
+    if (enemy._holyBrand > 0)    _appliedElements.push('holy');
     // 元素反应系统: 检查两个元素是否共存 → 触发反应
     if (window.ElementalReactionSystem && _appliedElements.length > 0) {
       for (var _ei = 0; _ei < _appliedElements.length; _ei++) {

@@ -576,6 +576,176 @@ export function applyMassContentExtension(): void {
     cfg.WAVES.enemyPool[id] = { weight, minWave };
   }
 
+  // ---- 主题新敌人 x12 (W4-39): 影蝶/晶刺虫/怨灵灯/分裂蛛/噬魂蝠/钢甲龟/召唤师/狂暴狼/幽灵刺客/传送魔/治愈蝶/光环使者 ----
+  const NEW_ENEMIES_12: {
+    id: string;
+    name: string;
+    ai: string;
+    movementPattern?: string;
+    hp: number;
+    speed: number;
+    damage: number;
+    score: number;
+    xp: number;
+    size: number;
+    color: string;
+    fireRate: number;
+    bulletSpeed: number;
+    bulletDamage: number;
+    bulletColor: string;
+    bulletCount?: number;
+    spreadAngle?: number;
+    dropRate: number;
+    weight: number;
+    minWave: number;
+    patternAmplitude?: number;
+    targetY?: number;
+    teleportInterval?: number;
+    chargeInterval?: number;
+    splitCount?: number;
+    splitType?: string;
+    shieldHp?: number;
+    shieldRegenDelay?: number;
+    shieldRegenRate?: number;
+    shieldColor?: string;
+    spawnInterval?: number;
+    spawnType?: string;
+    maxMinions?: number;
+    berserkThreshold?: number;
+    berserkSpeedBoost?: number;
+    berserkFireRateBoost?: number;
+    invisibleInterval?: number;
+    invisibleDuration?: number;
+    healAmount?: number;
+    healInterval?: number;
+    healRange?: number;
+    vampireInterval?: number;
+    auraRange?: number;
+    auraDamageMult?: number;
+    auraFireRateMult?: number;
+  }[] = [
+    // 影蝶 —— 正弦追踪(横向摆荡追尾玩家)
+    {
+      id: 'ext_nen_shadowMoth', name: '影蝶', ai: 'follow', movementPattern: 'sineWave',
+      hp: 45, speed: 110, damage: 12, score: 150, xp: 24,
+      size: 9, color: '#7766cc',
+      fireRate: 2600, bulletSpeed: 240, bulletDamage: 9, bulletColor: '#9988ee',
+      bulletCount: 1, spreadAngle: 0, patternAmplitude: 140, dropRate: 0.16,
+      weight: 8, minWave: 5,
+    },
+    // 晶刺虫 —— 蓄力冲刺撞向玩家
+    {
+      id: 'ext_nen_crystalSpiker', name: '晶刺虫', ai: 'charger',
+      hp: 70, speed: 55, damage: 20, score: 220, xp: 36,
+      size: 12, color: '#55ddff',
+      fireRate: 0, bulletSpeed: 0, bulletDamage: 0, bulletColor: '#55ddff',
+      chargeInterval: 3200, dropRate: 0.2,
+      weight: 7, minWave: 7,
+    },
+    // 怨灵灯 —— 悬浮于顶部,扇形散射鬼火
+    {
+      id: 'ext_nen_wraithLantern', name: '怨灵灯', ai: 'sniperElite',
+      hp: 60, speed: 40, damage: 14, score: 280, xp: 46,
+      size: 13, color: '#66ccaa',
+      fireRate: 2400, bulletSpeed: 300, bulletDamage: 11, bulletColor: '#88eebb',
+      bulletCount: 5, spreadAngle: 32, targetY: 70, dropRate: 0.24,
+      weight: 7, minWave: 8,
+    },
+    // 分裂蛛 —— 死亡时分裂为两只小蛛
+    {
+      id: 'ext_nen_splitSpider', name: '分裂蛛', ai: 'splitter', movementPattern: 'figure8',
+      hp: 55, speed: 90, damage: 12, score: 190, xp: 32,
+      size: 11, color: '#ff88aa',
+      fireRate: 3000, bulletSpeed: 220, bulletDamage: 8, bulletColor: '#ff99bb',
+      splitCount: 2, splitType: 'small', patternAmplitude: 100, dropRate: 0.18,
+      weight: 8, minWave: 6,
+    },
+    // 噬魂蝠 —— 追踪玩家,周期性吸血攻击
+    {
+      id: 'ext_nen_soulVampire', name: '噬魂蝠', ai: 'soulVampire', movementPattern: 'zigzag',
+      hp: 65, speed: 105, damage: 16, score: 300, xp: 50,
+      size: 10, color: '#aa2244',
+      fireRate: 0, bulletSpeed: 0, bulletDamage: 0, bulletColor: '#cc2244',
+      vampireInterval: 2800, patternAmplitude: 90, dropRate: 0.22,
+      weight: 6, minWave: 9,
+    },
+    // 钢甲龟 —— 高额护盾,周期性再生
+    {
+      id: 'ext_nen_steelTurtle', name: '钢甲龟', ai: 'shielder',
+      hp: 140, speed: 35, damage: 18, score: 340, xp: 58,
+      size: 20, color: '#8899aa',
+      fireRate: 2800, bulletSpeed: 180, bulletDamage: 12, bulletColor: '#99aabb',
+      bulletCount: 2, spreadAngle: 25, dropRate: 0.3,
+      shieldHp: 90, shieldRegenDelay: 4000, shieldRegenRate: 25, shieldColor: '#aabbcc',
+      weight: 6, minWave: 10,
+    },
+    // 召唤师 —— 持续召唤魔仆助战
+    {
+      id: 'ext_nen_masterSummoner', name: '召唤师', ai: 'spawner',
+      hp: 130, speed: 35, damage: 14, score: 380, xp: 64,
+      size: 18, color: '#aa44ff',
+      fireRate: 2600, bulletSpeed: 200, bulletDamage: 9, bulletColor: '#cc66ff',
+      bulletCount: 2, spreadAngle: 20, dropRate: 0.35,
+      spawnInterval: 3500, spawnType: 'medium', maxMinions: 4,
+      weight: 5, minWave: 10,
+    },
+    // 狂暴狼 —— 低血时进入狂暴,速度与射速暴增
+    {
+      id: 'ext_nen_berserkWolf', name: '狂暴狼', ai: 'berserkWolf',
+      hp: 120, speed: 95, damage: 20, score: 320, xp: 54,
+      size: 14, color: '#ff5533',
+      fireRate: 1800, bulletSpeed: 280, bulletDamage: 12, bulletColor: '#ff7744',
+      bulletCount: 2, spreadAngle: 22, dropRate: 0.26,
+      berserkThreshold: 0.3, berserkSpeedBoost: 1.9, berserkFireRateBoost: 0.45,
+      weight: 7, minWave: 9,
+    },
+    // 幽灵刺客 —— 周期隐身潜行,现身瞬间突袭
+    {
+      id: 'ext_nen_ghostAssassin', name: '幽灵刺客', ai: 'invisible',
+      hp: 75, speed: 100, damage: 18, score: 330, xp: 56,
+      size: 11, color: '#aaaacc',
+      fireRate: 2000, bulletSpeed: 300, bulletDamage: 12, bulletColor: '#ccccff',
+      bulletCount: 2, spreadAngle: 15, dropRate: 0.26,
+      invisibleInterval: 2500, invisibleDuration: 1800,
+      weight: 6, minWave: 9,
+    },
+    // 传送魔 —— 周期闪现,传送后释放追踪弹
+    {
+      id: 'ext_nen_teleportDemon', name: '传送魔', ai: 'teleportDemon',
+      hp: 85, speed: 60, damage: 16, score: 340, xp: 58,
+      size: 13, color: '#cc44ff',
+      fireRate: 2200, bulletSpeed: 280, bulletDamage: 11, bulletColor: '#dd66ff',
+      bulletCount: 1, spreadAngle: 0, dropRate: 0.28,
+      teleportInterval: 2600,
+      weight: 6, minWave: 8,
+    },
+    // 治愈蝶 —— 持续治疗范围内友军
+    {
+      id: 'ext_nen_healButterfly', name: '治愈蝶', ai: 'healer',
+      hp: 60, speed: 65, damage: 8, score: 240, xp: 40,
+      size: 9, color: '#88ffaa',
+      fireRate: 3000, bulletSpeed: 180, bulletDamage: 6, bulletColor: '#aaffcc',
+      bulletCount: 1, spreadAngle: 0, dropRate: 0.22,
+      healAmount: 7, healInterval: 1800, healRange: 240,
+      weight: 6, minWave: 9,
+    },
+    // 光环使者 —— 为周围敌群施加伤害/射速增益光环
+    {
+      id: 'ext_nen_auraBearer', name: '光环使者', ai: 'auraBearer',
+      hp: 90, speed: 45, damage: 10, score: 300, xp: 50,
+      size: 14, color: '#ff66ff',
+      fireRate: 2600, bulletSpeed: 200, bulletDamage: 8, bulletColor: '#ff88ff',
+      bulletCount: 2, spreadAngle: 20, dropRate: 0.24,
+      auraRange: 220, auraDamageMult: 1.35, auraFireRateMult: 0.65,
+      weight: 5, minWave: 11,
+    },
+  ];
+  for (const e of NEW_ENEMIES_12) {
+    const { id, weight, minWave, ...def } = e;
+    enemies[id] = { type: id, ...def };
+    cfg.WAVES.enemyPool[id] = { weight, minWave };
+  }
+
   // ---- 中Boss x12 ----
   const midNames = [
     '熔岩巨兽', '冰霜督军', '雷暴执政官', '虚空先驱', '瘟疫母体', '钢铁毁灭者',
@@ -624,6 +794,9 @@ export function applyMassContentExtension(): void {
   ];
   const waveBossRotation: string[] = [
     'boss', 'boss_guardian', 'boss_summoner', 'boss_dragon', 'boss_phantom',
+    // 扩展 BOSS(config.js ENEMIES 已补模板,含专属 AI 与 specialAttack)
+    'boss_tank', 'boss_void', 'boss_steelColossus', 'boss_shadowAssassin',
+    'boss_elementLord', 'boss_hiveMother', 'boss_timeLord',
   ];
   for (const b of waveBossDefs) {
     enemies[b.id] = {
