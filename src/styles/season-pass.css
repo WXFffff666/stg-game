@@ -125,6 +125,7 @@
 }
 .season-claim-btn {
   padding: 4px 10px;
+  min-height: 44px;
   border: 1px solid var(--gold);
   border-radius: 6px;
   background: rgb(from var(--gold) r g b / 0.12);
@@ -138,3 +139,39 @@
   border-color: rgba(255, 255, 255, 0.2);
   color: var(--muted);
 }
+
+/* ≤480：奖励行堆叠为列，按钮全宽（避免 320px 溢出） */
+@media (max-width: 480px) {
+  .season-reward-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 6px;
+  }
+  .season-reward-lv,
+  .season-reward-icon,
+  .season-reward-xp {
+    width: auto;
+  }
+  .season-reward-xp {
+    text-align: left;
+  }
+  .season-claim-btn {
+    width: 100%;
+  }
+}
+
+/* 481-768：行保持横向，容器加宽 */
+@media (min-width: 481px) and (max-width: 768px) {
+  .season-pass-progress {
+    width: min(520px, 90vw);
+  }
+  #season-pass-list {
+    width: min(560px, 95vw);
+  }
+  .season-reward-row {
+    gap: 10px;
+    padding: 12px;
+  }
+}
+
+/* ≥769：沿用顶部流体默认值（min(400px,90vw) / min(440px,95vw)） */

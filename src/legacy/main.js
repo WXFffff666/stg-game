@@ -2164,8 +2164,18 @@ let waveShopLastWave = 0;
     if (highlight) {
       if (step.highlight === 'player' && playerEntity) {
         highlight.style.display = 'block';
-        highlight.style.left = (playerEntity.x - 30) + 'px';
-        highlight.style.top = (playerEntity.y - 30) + 'px';
+        if (game && typeof game.gameScale === 'number' && typeof game.gameOffsetX === 'number' && typeof game.gameOffsetY === 'number') {
+          var rect = game.canvas.getBoundingClientRect();
+          var or = highlight.parentElement.getBoundingClientRect();
+          highlight.style.left = (rect.left - or.left + game.gameOffsetX + playerEntity.x * game.gameScale - 30) + 'px';
+          highlight.style.top = (rect.top - or.top + game.gameOffsetY + playerEntity.y * game.gameScale - 30) + 'px';
+        } else if (game && game.canvas) {
+          // gameScale 缺失兜底:用 canvas 中心近似定位(canvas 相对,无裸 px)
+          var rect = game.canvas.getBoundingClientRect();
+          var or = highlight.parentElement.getBoundingClientRect();
+          highlight.style.left = ((rect.width - or.width) / 2 - 30) + 'px';
+          highlight.style.top = ((rect.height - or.height) / 2 - 30) + 'px';
+        }
         highlight.style.width = '60px';
         highlight.style.height = '60px';
       } else if (step.highlight === 'level') {

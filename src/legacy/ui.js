@@ -603,21 +603,147 @@ class UIManager {
     charSection.appendChild(charRow);
     container.appendChild(charSection);
 
-    // === 流派选择区 ===
-    var factionSection = document.createElement('div');
-    factionSection.className = 'faction-section';
-
-    var factionLabel = document.createElement('div');
-    factionLabel.className = 'faction-char-label';
-    factionLabel.textContent = '选择流派';
-    factionSection.appendChild(factionLabel);
-
-    var factionRow = document.createElement('div');
-    factionRow.className = 'faction-row';
-
+    // === 流派分组 Tab(按主题分组,全部可达) ===
+    var groups = this._getFactionGroups();
+    var groupsMap = {};
+    var allList = [];
     var factions = GAME_CONFIG.FACTIONS;
     for (var fkey in factions) {
       var f = factions[fkey];
+      var g = this._classifyFaction(f);
+      if (!groupsMap[g]) groupsMap[g] = [];
+      groupsMap[g].push(f);
+      allList.push(f);
+    }
+
+    var tabs = document.createElement('div');
+    tabs.className = 'faction-tabs';
+
+    var tabDefs = [{ key: 'all', label: '全部', count: allList.length }];
+    for (var gi = 0; gi < groups.length; gi++) {
+      var gd = groups[gi];
+      var cnt = (groupsMap[gd.key] || []).length;
+      if (cnt > 0) tabDefs.push({ key: gd.key, label: gd.label, count: cnt });
+    }
+
+    var self = this;
+    for (var ti = 0; ti < tabDefs.length; ti++) {
+      (function(td) {
+        var b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'faction-tab' + (td.key === 'all' ? ' active' : '');
+        b.setAttribute('data-group', td.key);
+        var span = document.createElement('span');
+        span.className = 'ft-label';
+        span.textContent = td.label;
+        b.appendChild(span);
+        var badge = document.createElement('span');
+        badge.className = 'ft-count';
+        badge.textContent = td.count;
+        b.appendChild(badge);
+        b.addEventListener('click', function() {
+          self._switchFactionTab(tabs, b, groupsMap, td.key);
+        });
+        tabs.appendChild(b);
+      })(tabDefs[ti]);
+    }
+    container.appendChild(tabs);
+
+    // === 流派选择区(独立滚动区,角色区与 Tab 固定) ===
+    var scroll = document.createElement('div');
+    scroll.className = 'faction-scroll';
+
+    var factionSection = document.createElement('div');
+    factionSection.className = 'faction-section';
+    scroll.appendChild(factionSection);
+    container.appendChild(scroll);
+
+    // 保存引用供 Tab 切换使用
+    this._factionTabsEl = tabs;
+    this._factionSectionEl = factionSection;
+    this._factionScrollEl = scroll;
+    this._factionAllList = allList;
+    this._factionGroupsMap = groupsMap;
+
+    // 默认展示全部流派
+    this._renderFactionGrid(factionSection, allList);
+
+    // 使角色选择可见(通过 CSS flex)
+    container.style.display = 'flex';
+    this.showScreen('char-select-screen');
+  }
+
+  /**
+   * 流派分组定义(按名称/描述关键词分类,不改动游戏数据)。
+   * 顺序即匹配优先级;未命中任何关键词的流派归入特殊组。
+   * @returns {Array<{key:string,label:string,keywords:string[]}>}
+   */
+  _getFactionGroups() {
+    return [
+      { key: 'speed',   label: '⚡ 攻速', keywords: ['攻速', '射速', '弹幕', '狂怒', '势能', '疾驰', '动能', '疾风', '移速', '连击', '震荡', '贯穿', '横扫', '迅疾', '音波', '弹射', '箭术', '百步', '长枪', '枪出', '重锤', '巨斧', '剑气', '匕首', '法杖', '弓术', '弓开', '鞭笞'] },
+      { key: 'crit',    label: '💥 暴击', keywords: ['暴击', '一击', '必杀', '斩杀', '致命', '背刺', '暗影', '血祭', '玻璃', '精准', '爆炸', '爆破', '毁灭', '猎杀', '摧枯', '势不可挡', '毁天灭地'] },
+      { key: 'element', label: '🔥 元素', keywords: ['火焰', '灼烧', '灼', '剧毒', '毒', '冰冻', '冰', '雷电', '雷', '闪电', '熔岩', '蒸汽', '沙尘', '极寒', '冻原', '龙神', '凤凰', '风暴', '沧海', '沙漠'] },
+      { key: 'summon',  label: '🛸 召唤', keywords: ['召唤', '浮游', '魔仆', '机器人', '军团', '狼群', '熊罴', '鹰击', '蛇影', '狮王', '虎威', '狐魅', '鹤翼', '狩猎', '助战', '死灵', '骸骨', '复苏'] },
+      { key: 'defense', label: '🛡️ 防御', keywords: ['反伤', '护盾', '反弹', '钢铁', '装甲', '山岳', '磐石', '坚不可摧', '以守为攻', '护体', '抵挡', '稳如', '庇护', '厚积薄发'] },
+      { key: 'control', label: '🧊 控制', keywords: ['减速', '冰控', '重力', '时间', '梦魇', '幻影', '迷雾', '丝线', '催眠', '束缚', '掌控', '恐惧', '致盲', '迷乱', '迷惑', '缠绕', '惑敌', '镜像', '分身', '转移', '烟雾'] },
+      { key: 'heal',    label: '🩸 回复', keywords: ['吸血', '续航', '治疗', '圣光', '治愈', '恢复', '再生', '生生不息', '生命', '浴火'] },
+      { key: 'clan',    label: '🏯 宗门', keywords: ['专属战斗流派', '专属自动战技', '专属'] },
+      { key: 'special', label: '🎲 特殊', keywords: ['幸运', '概率', '数据', '符文', '金币', '经济', '冷却', '随机', '混沌', '光能', '暗影之力', '灵魂', '因果', '法则', '规约', '契约', '淬炼', '碎片', '辐射', '吞噬', '磁力', '心灵', '命运', '天命', '气运', '创世', '科技', '真实', '秩序', '川流', '连绵'] }
+    ];
+  }
+
+  /**
+   * 根据流派名称+描述关键词归类。
+   * @param {{id:string,name:string,description:string}} f
+   * @returns {string} 分组 key
+   */
+  _classifyFaction(f) {
+    var text = (f.name || '') + ' ' + (f.description || '');
+    var groups = this._getFactionGroups();
+    for (var i = 0; i < groups.length; i++) {
+      var kws = groups[i].keywords;
+      for (var j = 0; j < kws.length; j++) {
+        if (text.indexOf(kws[j]) !== -1) return groups[i].key;
+      }
+    }
+    return 'special';
+  }
+
+  /**
+   * 切换流派分组 Tab。
+   * @param {HTMLElement} tabs
+   * @param {HTMLElement} btn 被点击的 tab
+   * @param {Object} groupsMap 分组 key -> 流派数组
+   * @param {string} key 'all' 或分组 key
+   */
+  _switchFactionTab(tabs, btn, groupsMap, key) {
+    var allTabs = tabs.querySelectorAll('.faction-tab');
+    for (var i = 0; i < allTabs.length; i++) allTabs[i].classList.remove('active');
+    btn.classList.add('active');
+
+    var list = (key === 'all') ? this._factionAllList : (groupsMap[key] || []);
+    if (this._factionSectionEl) this._renderFactionGrid(this._factionSectionEl, list);
+    if (this._factionScrollEl) this._factionScrollEl.scrollTop = 0;
+  }
+
+  /**
+   * 渲染流派卡片网格到指定 section。
+   * @param {HTMLElement} section
+   * @param {Array} list
+   */
+  _renderFactionGrid(section, list) {
+    section.innerHTML = '';
+
+    var label = document.createElement('div');
+    label.className = 'faction-char-label faction-count-label';
+    label.textContent = '选择流派 · 共 ' + list.length + ' 个';
+    section.appendChild(label);
+
+    var row = document.createElement('div');
+    row.className = 'faction-row';
+
+    for (var i = 0; i < list.length; i++) {
+      var f = list[i];
       var fcard = document.createElement('div');
       fcard.className = 'char-card';
       fcard.dataset.factionId = f.id;
@@ -656,15 +782,10 @@ class UIManager {
         });
       })(this, f.id);
 
-      factionRow.appendChild(fcard);
+      row.appendChild(fcard);
     }
 
-    factionSection.appendChild(factionRow);
-    container.appendChild(factionSection);
-
-    // 使角色选择可见(通过 CSS flex)
-    container.style.display = 'flex';
-    this.showScreen('char-select-screen');
+    section.appendChild(row);
   }
 
   // ====================================================================
@@ -1842,17 +1963,16 @@ class UIManager {
                      e.damage >= 1000 ? (e.damage / 1000).toFixed(0) + 'K' :
                      Math.floor(e.damage).toString();
 
-      html += '<div class="dps-item" style="display:flex;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid rgba(255,255,255,0.08)">' +
-        '<span style="font-size:18px;width:28px;text-align:center">' + e.icon + '</span>' +
-        '<div style="flex:1;min-width:0">' +
-          '<div style="font-size:13px;color:#ddd;margin-bottom:3px">' + e.name + '</div>' +
-          '<div style="height:8px;background:rgba(255,255,255,0.1);border-radius:4px;overflow:hidden">' +
-            '<div style="height:100%;width:' + barPct + '%;background:linear-gradient(90deg,' + (i === 0 ? '#ffaa00' : '#4488ff') + ', ' + (i === 0 ? '#ffdd44' : '#66aaff') + ');border-radius:4px;transition:width 0.3s"></div>' +
+      html += '<div class="dps-item">' +
+        '<span class="dps-icon">' + e.icon + '</span>' +
+        '<div class="dps-info">' +
+          '<div class="dps-name">' + e.name + '</div>' +
+          '<div class="dps-bar-track">' +
+            '<div class="dps-bar-fill" style="width:' + barPct + '%"></div>' +
           '</div>' +
         '</div>' +
-        '<div style="text-align:right;font-size:12px;min-width:60px">' +
-          '<div style="color:#fff;font-weight:bold">' + dmgLabel + '</div>' +
-          '<div style="color:#888">' + totalPct + '%</div>' +
+        '<div class="dps-num">' + dmgLabel +
+          '<div class="dps-pct">' + totalPct + '%</div>' +
         '</div>' +
       '</div>';
     }
@@ -1860,7 +1980,7 @@ class UIManager {
     var totalLabel = totalDmg >= 1000000 ? (totalDmg / 1000000).toFixed(1) + 'M' :
                      totalDmg >= 1000 ? (totalDmg / 1000).toFixed(0) + 'K' :
                      Math.floor(totalDmg).toString();
-    html += '<div style="text-align:center;margin-top:10px;font-size:13px;color:#aaa">总伤害输出: <span style="color:#ffdd44;font-weight:bold">' + totalLabel + '</span></div>';
+    html += '<div class="dps-total">总伤害输出: <span>' + totalLabel + '</span></div>';
 
     container.innerHTML = html;
   }
@@ -2264,30 +2384,29 @@ class UIManager {
     // 创建覆盖层
     var overlay = document.createElement('div');
     var uiRoot = this._getUiOverlay();
-    overlay.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);z-index:35;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto;';
+    overlay.className = 'confirm-overlay';
 
     var title = document.createElement('div');
-    title.style.cssText = 'font-size:24px;font-weight:bold;color:#ff88ff;margin-bottom:16px;text-shadow:0 0 20px rgba(255,136,255,0.6);';
+    title.className = 'confirm-title';
     title.textContent = '🔮 融合确认';
     overlay.appendChild(title);
 
     var name = document.createElement('div');
-    name.style.cssText = 'font-size:20px;font-weight:bold;color:#fff;margin-bottom:8px;';
+    name.className = 'confirm-name';
     name.textContent = recipe.icon + ' ' + recipe.name;
     overlay.appendChild(name);
 
     var desc = document.createElement('div');
-    desc.style.cssText = 'font-size:13px;color:#ccaaff;margin-bottom:24px;text-align:center;max-width:300px;';
+    desc.className = 'confirm-desc';
     desc.textContent = recipe.description;
     overlay.appendChild(desc);
 
     var btnRow = document.createElement('div');
-    btnRow.style.cssText = 'display:flex;gap:16px;';
+    btnRow.className = 'confirm-btn-row';
 
     var btnConfirm = document.createElement('button');
-    btnConfirm.className = 'menu-btn highlight';
+    btnConfirm.className = 'menu-btn highlight confirm-btn';
     btnConfirm.textContent = '确认融合';
-    btnConfirm.style.cssText = 'background:linear-gradient(135deg,#6633aa,#3366aa);border:2px solid #ff44ff;';
     btnConfirm.addEventListener('click', function() {
       uiRoot.removeChild(overlay);
       if (typeof onConfirm === 'function') onConfirm();
@@ -3140,7 +3259,7 @@ class UIManager {
 
     // 标题
     var title = document.createElement('h1');
-    title.style.fontSize = '24px';
+    title.className = 'loadout-title';
     title.textContent = '选择武器配置';
     screen.appendChild(title);
 
@@ -3151,13 +3270,13 @@ class UIManager {
 
     // 选择计数器
     var counter = document.createElement('div');
-    counter.style.cssText = 'color:#ffdd00;font-size:14px;margin:8px 0;';
+    counter.className = 'loadout-counter';
     counter.textContent = '已选择: ' + selectedIds.length + ' / ' + maxSlots;
     screen.appendChild(counter);
 
     // 武器网格
     var grid = document.createElement('div');
-    grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:55vh;overflow-y:auto;padding:4px;';
+    grid.className = 'loadout-grid';
     screen.appendChild(grid);
 
     var cfg = window.GAME_CONFIG;
@@ -3173,24 +3292,23 @@ class UIManager {
         var isSelected = selectedIds.indexOf(wid) !== -1;
 
         var card = document.createElement('div');
-        card.style.cssText = 'display:flex;align-items:center;gap:8px;padding:10px 12px;border-radius:8px;cursor:pointer;border:2px solid ' +
-          (isSelected ? '#ffdd00' : '#334') + ';background:' + (isSelected ? 'rgba(255,221,0,0.12)' : 'rgba(255,255,255,0.04)') + ';transition:border-color 0.15s,background 0.15s;';
+        card.className = 'loadout-card' + (isSelected ? ' selected' : '');
 
         var iconSpan = document.createElement('span');
-        iconSpan.style.cssText = 'font-size:24px;flex-shrink:0;';
+        iconSpan.className = 'loadout-icon';
         iconSpan.textContent = wCfg ? (wCfg.icon || '?') : '?';
         card.appendChild(iconSpan);
 
         var infoDiv = document.createElement('div');
-        infoDiv.style.cssText = 'flex:1;text-align:left;';
+        infoDiv.className = 'loadout-info';
 
         var nameDiv = document.createElement('div');
-        nameDiv.style.cssText = 'font-size:13px;font-weight:bold;color:#fff;';
+        nameDiv.className = 'loadout-name';
         nameDiv.textContent = wCfg ? (wCfg.name || wid) : wid;
         infoDiv.appendChild(nameDiv);
 
         var descDiv = document.createElement('div');
-        descDiv.style.cssText = 'font-size:10px;color:#88ccff;margin-top:2px;line-height:1.3;';
+        descDiv.className = 'loadout-desc';
         descDiv.textContent = wCfg ? (wCfg.description || '') : '';
         infoDiv.appendChild(descDiv);
 
@@ -3198,7 +3316,7 @@ class UIManager {
 
         if (isSelected) {
           var checkMark = document.createElement('span');
-          checkMark.style.cssText = 'color:#ffdd00;font-size:18px;flex-shrink:0;';
+          checkMark.className = 'loadout-check';
           checkMark.textContent = '✓';
           card.appendChild(checkMark);
         }
@@ -3226,8 +3344,7 @@ class UIManager {
 
     // 确认按钮
     var confirmBtn = document.createElement('button');
-    confirmBtn.className = 'menu-btn';
-    confirmBtn.style.marginTop = '12px';
+    confirmBtn.className = 'menu-btn loadout-confirm';
     confirmBtn.textContent = '确认配置 (' + selectedIds.length + '/' + maxSlots + ')';
     confirmBtn.addEventListener('click', function() {
       if (selectedIds.length === 0) {
@@ -3266,25 +3383,24 @@ class UIManager {
   _showResetConfirm() {
     var self = this;
     var overlay = document.createElement('div');
-    overlay.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);z-index:35;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto;';
+    overlay.className = 'confirm-overlay';
 
     var title = document.createElement('div');
-    title.style.cssText = 'font-size:22px;font-weight:bold;color:#ff6666;margin-bottom:12px;text-shadow:0 0 15px rgba(255,68,68,0.5);';
+    title.className = 'confirm-title danger';
     title.textContent = '⚠️ 重置数据';
     overlay.appendChild(title);
 
     var desc = document.createElement('div');
-    desc.style.cssText = 'font-size:14px;color:#ccc;margin-bottom:24px;text-align:center;max-width:280px;line-height:1.6;';
+    desc.className = 'confirm-desc';
     desc.textContent = '将清除以下数据:\n· 排行榜记录\n· 个人最佳战绩\n· 商店购买记录\n· 消耗品库存\n· 角色解锁进度\n\n此操作不可撤销！';
     overlay.appendChild(desc);
 
     var btnRow = document.createElement('div');
-    btnRow.style.cssText = 'display:flex;gap:16px;';
+    btnRow.className = 'confirm-btn-row';
 
     var btnConfirm = document.createElement('button');
-    btnConfirm.className = 'menu-btn';
+    btnConfirm.className = 'menu-btn confirm-btn danger';
     btnConfirm.textContent = '确认重置';
-    btnConfirm.style.cssText = 'border-color:#ff4444;color:#ff4444;';
     var uiRoot = self._getUiOverlay();
     btnConfirm.addEventListener('click', function() {
       uiRoot.removeChild(overlay);
@@ -3527,7 +3643,6 @@ class UIManager {
     screen.className = 'menu-screen';
     screen.style.zIndex = '9000';
     screen.style.overflowY = 'auto';
-    screen.style.padding = '16px 12px';
     screen.style.justifyContent = 'flex-start';
 
     var sm = window.skillManager;
@@ -3654,7 +3769,6 @@ class UIManager {
     screen.className = 'menu-screen';
     screen.style.zIndex = '9000';
     screen.style.overflowY = 'auto';
-    screen.style.padding = '16px 12px';
     screen.style.justifyContent = 'flex-start';
 
     // 标题
