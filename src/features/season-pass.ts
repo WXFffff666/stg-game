@@ -201,10 +201,10 @@ export const SeasonPassManager = {
       const row = document.createElement('div');
       row.className = `season-reward-row${unlocked ? ' unlocked' : ''}${claimed ? ' claimed' : ''}`;
       row.innerHTML = `
-        <span class="season-reward-lv">Lv.${r.level}</span>
-        <span class="season-reward-icon">${r.icon}</span>
-        <span class="season-reward-label">${r.label}</span>
-        <span class="season-reward-xp">${r.xp} XP</span>
+  <span class="season-reward-lv">级${r.level}</span>
+  <span class="season-reward-icon">${r.icon}</span>
+  <span class="season-reward-label">${r.label}</span>
+  <span class="season-reward-xp">${r.xp} 经验</span>
         <button class="season-claim-btn" ${!unlocked || claimed ? 'disabled' : ''}>
           ${claimed ? '已领取' : unlocked ? '领取' : '锁定'}
         </button>`;

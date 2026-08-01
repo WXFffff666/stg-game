@@ -1,6 +1,8 @@
 /**
  * 大规模内容扩展：武器、技能、流派、敌人、Boss、波次池
  */
+import { fmtAction, fmtStat, fmtTrigger, fmtWeapon } from './i18n';
+
 export const CONTENT_MANIFEST = {
   weapons: 25,
   passives: 25,
@@ -250,7 +252,7 @@ export function applyMassContentExtension(): void {
       name: WEAPON_NAMES[i],
       icon: ['⚔️', '🎯', '💫', '🔫', '⚡', '🌊', '🔥', '❄️'][i % 8],
       rarity: rarityAt(i),
-      description: `${WEAPON_NAMES[i]} — 扩展武器 #${i + 1}`,
+      description: fmtWeapon(WEAPON_NAMES[i], pattern, i),
       pattern,
       fireRate: 120 + (i % 8) * 45,
       damage: 8 + (i % 6) * 3,
@@ -353,7 +355,7 @@ export function applyMassContentExtension(): void {
       faction: fac.id,
       rarity: rarityAt(i),
       icon: '⬆️',
-      description: `攻击力+${4 + (i % 5)}%，${fac.stat}+${Math.round(fac.val * 100)}%`,
+      description: `攻击力+${4 + (i % 5)}%，${fmtStat(fac.stat, fac.stat === 'bulletCount' || fac.stat === 'pickupRange' ? 'add' : 'multiply', fac.val)}`,
       effects: [
         { stat: 'attack', op: 'multiply', value: 0.04 + (i % 5) * 0.01 },
         { stat: fac.stat, op: fac.stat === 'bulletCount' || fac.stat === 'pickupRange' ? 'add' : 'multiply', value: fac.val },
@@ -372,7 +374,7 @@ export function applyMassContentExtension(): void {
       rarity: rarityAt(i),
       icon: '💥',
       cooldown: 6000 + (i % 8) * 1500,
-      description: `释放${tpl.action}战技`,
+      description: fmtAction(tpl),
       effects: [{ ...tpl, damage: (tpl as { damage?: number }).damage ? (tpl as { damage: number }).damage + i * 2 : undefined }],
     });
   }
@@ -399,7 +401,7 @@ export function applyMassContentExtension(): void {
       icon: '🔮',
       trigger,
       cooldown: 8000 + (i % 6) * 2000,
-      description: `${trigger}时触发`,
+      description: fmtTrigger(trigger),
       effects: eff,
     });
   }

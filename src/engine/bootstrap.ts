@@ -3,6 +3,7 @@
  */
 import { applyBalancePatch } from './balance';
 import { applyContentExtension } from './content-ext';
+import { registerI18n } from './i18n';
 import { applyMassContentExtension } from './mass-content-ext';
 import { applyPerfExtension } from './perf-ext';
 
@@ -19,6 +20,7 @@ interface WeaponManagerLike {
 }
 
 export function bootstrapEngine(): void {
+  registerI18n();
   applyBalancePatch();
   applyContentExtension();
   applyMassContentExtension();

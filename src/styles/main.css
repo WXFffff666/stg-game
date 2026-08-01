@@ -933,8 +933,10 @@ canvas {
   cursor: pointer;
 }
 
-/* Responsive - Mobile/Touch devices (设计分辨率 720×1280) */
-@media (hover: none) and (pointer: coarse), (max-width: 480px) {
+/* Responsive - Mobile (设计分辨率 720×1280) — 布局规则仅按宽度生效，
+   触控特效(backdrop-filter 禁用)才用 (hover:none) and (pointer:coarse)，
+   避免触控笔记本(>=769px 且 coarse)误命中移动布局 (T6) */
+@media (max-width: 480px) {
   /* 菜单屏幕适配 */
   .menu-screen h1 { font-size: 28px; }
   .menu-btn { width: 180px; padding: 12px 0; font-size: 14px; min-height: 44px; }
@@ -966,7 +968,7 @@ canvas {
   /* 顶部信息区移到血条下方 */
   .hud-top {
     position: absolute;
-    top: calc(52px + env(safe-area-inset-top, 0px));
+    top: calc(70px + env(safe-area-inset-top, 0px));
     left: 8px; right: 8px;
     flex-direction: column; align-items: center; gap: 4px;
   }
@@ -985,7 +987,7 @@ canvas {
     border: 1px solid rgba(255,255,255,0.1);
   }
   .hud-wave-progress {
-    width: 160px; height: 5px; top: 36px;
+    width: 160px; height: 5px; top: 44px;
     background: rgba(0,0,0,0.6); border-radius: 8px; padding: 2px;
   }
 
@@ -1019,8 +1021,9 @@ canvas {
   .hud-skill-bar {
     position: absolute;
     left: auto; right: 8px;
+    top: auto;
     transform: none;
-    bottom: calc(var(--hud-toolbar-h) + env(safe-area-inset-bottom, 0px) + 6px);
+    bottom: calc(var(--hud-toolbar-h) + env(safe-area-inset-bottom, 0px) + 8px);
     align-items: flex-end;
     z-index: 50;
   }
@@ -1041,7 +1044,8 @@ canvas {
 
   /* 武器栏适配 - 在技能栏上方 */
   .hud-weapon-bar {
-    bottom: calc(var(--hud-toolbar-h) + 76px + env(safe-area-inset-bottom, 0px));
+    top: auto;
+    bottom: calc(var(--hud-toolbar-h) + 80px + env(safe-area-inset-bottom, 0px));
     left: 8px;
     right: auto;
     z-index: 50;
@@ -1058,6 +1062,12 @@ canvas {
   }
   .hud-weapon-slot.passive {
     width: 30px; height: 30px; font-size: 15px;
+  }
+
+  /* Buff 栏移到顶部居中 — 避开底部技能/武器堆叠 (T6) */
+  .hud-buff-bar {
+    top: calc(140px + env(safe-area-inset-top, 0px));
+    bottom: auto;
   }
 
   /* 全屏切换按钮 */
@@ -1125,6 +1135,7 @@ canvas {
 
   /* Skills: vertical right side, above toolbar */
   .hud-skill-bar {
+    top: auto;
     left: auto;
     right: 6px;
     bottom: calc(var(--hud-toolbar-h) + env(safe-area-inset-bottom, 0px) + 4px);
@@ -1148,6 +1159,7 @@ canvas {
 
   /* Weapons: above toolbar, left side */
   .hud-weapon-bar {
+    top: auto;
     bottom: calc(var(--hud-toolbar-h) + env(safe-area-inset-bottom, 0px) + 4px);
     left: 6px;
     right: auto;
@@ -1219,11 +1231,16 @@ canvas {
 /* ============ Tablet (481px - 768px, portrait & landscape) ============ */
 @media (min-width: 481px) and (max-width: 768px) {
   :root { --hud-toolbar-h: 56px; }
+  /* 底部堆叠：技能(4列,right:8) 在工具栏上方 10px，武器(6列,left:8) 再高 64px (T6) */
   .hud-skill-bar {
-    bottom: calc(var(--hud-toolbar-h) + env(safe-area-inset-bottom, 0px) + 8px);
+    top: auto;
+    right: 8px;
+    bottom: calc(var(--hud-toolbar-h) + env(safe-area-inset-bottom, 0px) + 10px);
   }
   .hud-weapon-bar {
-    bottom: calc(var(--hud-toolbar-h) + 80px + env(safe-area-inset-bottom, 0px));
+    top: auto;
+    left: 8px;
+    bottom: calc(var(--hud-toolbar-h) + 10px + 64px + env(safe-area-inset-bottom, 0px));
   }
   /* 48px min touch targets for toolbar */
   .toolbar-btn { min-height: 48px; }
@@ -1301,16 +1318,24 @@ canvas {
     width: min(450px, 85vw);
   }
 
-  /* Larger HP bar */
+  /* Larger HP bar — 平板顶部堆叠：HP 移至顶部居中 (T6) */
   .hud-hp-container {
+    top: calc(8px + env(safe-area-inset-top, 0px));
+    bottom: auto;
     width: min(350px, 50vw);
     padding: 6px 12px;
   }
   .hud-hp-bar { height: 12px; }
   .hud-hp-text { font-size: 13px; min-width: 70px; }
 
+  /* 平板顶部堆叠：wave 在 HP 下方、hud-top 再下方 (T6) */
+  .hud-wave-progress { top: 48px; }
+
   /* Larger top info */
-  .hud-top { gap: 12px; }
+  .hud-top {
+    top: calc(78px + env(safe-area-inset-top, 0px));
+    gap: 12px;
+  }
   .hud-level { font-size: 15px; }
   .hud-xp-bar { width: 120px; height: 5px; }
   .hud-coins { font-size: 14px; }
@@ -1322,9 +1347,17 @@ canvas {
     gap: 6px;
   }
 
-  /* Larger skill bar */
+  /* Larger skill bar — 平板：技能 4 列 48px 横排 (T6) */
   .hud-skill-row {
+    display: grid;
+    grid-template-columns: repeat(4, 48px);
     gap: 6px;
+  }
+
+  /* Buff 栏移到顶部居中 — 避开底部技能/武器堆叠 (T6) */
+  .hud-buff-bar {
+    top: calc(140px + env(safe-area-inset-top, 0px));
+    bottom: auto;
   }
 
   /* Boss bar */
@@ -1370,6 +1403,19 @@ canvas {
   }
   .hud-hp-bar { height: 14px; border-radius: 7px; }
   .hud-hp-text { font-size: 14px; min-width: 80px; }
+
+  /* Skill bar — 右下角横排，避开右侧工具栏(top:50%, z55) (T6) */
+  .hud-skill-bar {
+    top: auto;
+    bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+    transform: none;
+    flex-direction: row;
+    right: 8px;
+  }
+  .hud-skill-row {
+    flex-direction: row;
+    align-items: center;
+  }
 
   /* Skill bar */
   .hud-skill-slot {
@@ -1493,6 +1539,11 @@ canvas {
   .fs-toggle:hover { opacity: 1; color: var(--white); }
 }
 
+/* Desktop: fs-toggle 上移至技能栏(右下角, bottom 24+44=68)上方 (T6) */
+@media (min-width: 769px) {
+  .fs-toggle { bottom: calc(72px + env(safe-area-inset-bottom, 0px)); }
+}
+
 /* ============ Low HP Warning Overlay ============ */
 #low-hp-warning {
   position: fixed; top: 0; left: 0; width: 100%; height: 100%;
@@ -1547,7 +1598,7 @@ canvas {
   pointer-events: none;
 }
 @media (max-width: 768px) and (orientation: landscape) {
-  .hud-buff-bar { bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
+  .hud-buff-bar { top: auto; bottom: calc(80px + env(safe-area-inset-bottom, 0px)); }
 }
 @media (min-width: 769px) {
   .hud-buff-bar { bottom: calc(120px + env(safe-area-inset-bottom, 0px)); }
