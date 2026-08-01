@@ -656,13 +656,17 @@ class WeaponManager {
   }
 
   _canFirePlayerBullet() {
-    var cap = (GAME_CONFIG.BALANCE && GAME_CONFIG.BALANCE.MAX_PLAYER_BULLETS_PER_FRAME) || 16;
+    // 每帧子弹预算按「真实子弹数」计: 上限 = 每帧基础开火配额 × 5(约 100 颗),
+    // 使多重射击/里程碑加成后的额外子弹也计入预算,避免一帧创建海量弹体。
+    var base = (GAME_CONFIG.BALANCE && GAME_CONFIG.BALANCE.MAX_PLAYER_BULLETS_PER_FRAME) || 16;
+    var cap = base * 5;
     this._bulletsThisFrame = this._bulletsThisFrame || 0;
     return this._bulletsThisFrame < cap;
   }
 
-  _notePlayerBulletFired() {
-    this._bulletsThisFrame = (this._bulletsThisFrame || 0) + 1;
+  _notePlayerBulletFired(count) {
+    // count 为该次开火发射的真实子弹数(主弹 + 额外弹);不传时回退为 1。
+    this._bulletsThisFrame = (this._bulletsThisFrame || 0) + (count || 1);
   }
 
   // 在游戏循环帧开始时调用(来自 main.js)
@@ -740,9 +744,24 @@ class WeaponManager {
     // === 里程碑加成: Lv3 弹数 +1 ===
     // 读取 WEAPON_UPGRADE.milestoneBonuses 配置,修改 fireCfg 临时副本。
     // 放在特殊属性成长之后,使加成叠加在成长值之上。
+    // 弹数加成按弹道分两条路由:
+    //   - spread 家族(spread/smartSpread/spreadBeam/photonNeedle/shadowNeedle/
+    //     scatterSatellite)以 cfg.bulletCount 分发子弹 → 直接叠加到 bulletCount;
+    //   - 其余单发/激光/追踪/穿透/回旋/波/爆炸/火焰等弹道不读取 bulletCount,
+    //     加成计入 milestoneExtraBullets,在开火末尾随 _fireExtraBullets 发射,
+    //     使「弹道+1」对这类武器也真正可见。
     var msBulletBonus = skillMgr ? skillMgr.getWeaponMilestoneBonus(weaponId, 'bulletCount') : 0;
+    var milestoneExtraBullets = 0;
     if (msBulletBonus > 0) {
-      cfg.bulletCount = (cfg.bulletCount || 5) + msBulletBonus;
+      var _isSpreadFamily = (cfg.pattern === 'spread' || cfg.pattern === 'smartSpread' ||
+        cfg.pattern === 'spreadBeam' || cfg.pattern === 'photonNeedle' ||
+        cfg.pattern === 'shadowNeedle' || cfg.pattern === 'scatterSatellite');
+      if (_isSpreadFamily) {
+        cfg.bulletCount = (cfg.bulletCount || 5) + msBulletBonus;
+      } else {
+        // 非 spread 家族: 里程碑弹数并入末尾的额外子弹(见 _fireExtraBullets 路由)
+        milestoneExtraBullets += msBulletBonus;
+      }
     }
 
     // === 流派子弹修正 ===
@@ -1187,11 +1206,19 @@ class WeaponManager {
     }
 
     // 属性带来的额外子弹,应用于每把开火的武器
-    var extra = (stats.extraBullets || 0) + (stats.bulletCount || 0);
+    // multiShot 增益(多重射击道具): 消费 buffManager.activeBuffs 上的
+    // multiShot buff,每层 value 追加为可见的离轴额外子弹(弹道+1 真正生效)。
+    var extra = (stats.extraBullets || 0) + (stats.bulletCount || 0) + milestoneExtraBullets;
+    var bm = (this.player && this.player.buffManager) ? this.player.buffManager : null;
+    if (bm && bm.hasBuff('multiShot')) {
+      var msBuff = bm.activeBuffs.get('multiShot');
+      extra += (msBuff && msBuff.config && msBuff.config.value) || 2;
+    }
     if (extra > 0) {
       this._fireExtraBullets(x, y, extra, spd, dmg, color, trail);
     }
-    this._notePlayerBulletFired();
+    // 按真实子弹数记账(主弹 + 额外弹),使每帧预算精确反映实体数
+    this._notePlayerBulletFired(trackBullets + extra);
     // 开火完成 — 释放本次子弹上下文,确保本帧后续
     // (其他武器、技能、敌人)无法读取此武器的数据。
     if (window.BulletPatterns) window.BulletPatterns._bulletCtx = null;
@@ -1341,7 +1368,11 @@ class WeaponManager {
     var baseAngle = -Math.PI / 2;
     var spreadDeg = 14;
     for (var i = 0; i < count; i++) {
-      var offset = (i - (count - 1) / 2) * (spreadDeg * Math.PI / 180);
+      // 单发额外子弹(count=1)给出固定 10° 离轴偏移,避免与主弹完全重叠不可见;
+      // 多发时按 spreadDeg 对称铺开。
+      var offset = (count === 1)
+        ? 10 * Math.PI / 180
+        : (i - (count - 1) / 2) * (spreadDeg * Math.PI / 180);
       B.normal(x, y, baseAngle + offset, speed, damage, color, trail);
     }
   }

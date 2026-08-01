@@ -9,7 +9,7 @@
  *   1. 通过对象池(game.getFromPool)创建,setup() 重新初始化
  *   2. 通过 game.addEntity() 加入游戏
  *   3. 每帧更新: 移动、追踪、波形、回旋镖、拖尾
- *   4. 每帧按 drawLayer 绘制(2=敌人, 4=玩家)
+ *   4. 每帧按 drawLayer 绘制(5=敌方子弹, 4=玩家子弹;敌方层高于玩家,不被遮挡)
  *   5. 失效条件: 越界、寿命到期、命中
  *   6. 失效后归还对象池(最多缓存 600 个)
  */
@@ -46,7 +46,7 @@ class Bullet {
     this.homingStrength = props.homingStrength || 0;
     this.drawLayer      = typeof props.drawLayer === 'number'
       ? props.drawLayer
-      : (this.category === 'playerBullet' ? 4 : 2);
+      : (this.category === 'enemyBullet' ? 5 : 4);
 
     // 回旋镖支持
     this.originX         = typeof props.originX === 'number' ? props.originX : this.x;
@@ -1193,7 +1193,7 @@ var BulletPatterns = {
         size: isPlayer ? 3.5 : 5,
         hitRadius: isPlayer ? 2.8 : 4,
         lifetime: isPlayer ? 2.5 : 4,
-        drawLayer: isPlayer ? 4 : 2
+        drawLayer: isPlayer ? 4 : 5
       });
       bullets.push(bullet);
     }
@@ -1472,7 +1472,7 @@ var BulletPatterns = {
         size: 5,
         hitRadius: 4,
         lifetime: 4,
-        drawLayer: 2,
+        drawLayer: 5,
         sourceCategory: opts && opts.sourceCategory || 'normal'
       });
       bullets.push(bullet);
@@ -1507,7 +1507,7 @@ var BulletPatterns = {
         size: 5,
         hitRadius: 4,
         lifetime: 4,
-        drawLayer: 2,
+        drawLayer: 5,
         sourceCategory: opts && opts.sourceCategory || 'normal'
       });
       bullets.push(bullet);
@@ -1555,7 +1555,7 @@ var BulletPatterns = {
         size: 5,
         hitRadius: 4,
         lifetime: 4,
-        drawLayer: 2,
+        drawLayer: 5,
         sourceCategory: opts && opts.sourceCategory || 'normal'
       });
       bullets.push(bullet);
@@ -3616,7 +3616,7 @@ var BulletPatterns = {
           color: color,
           trailColor: color,
           category: 'enemyBullet',
-          size: 5, hitRadius: 4, lifetime: 4, drawLayer: 2,
+          size: 5, hitRadius: 4, lifetime: 4, drawLayer: 5,
           sourceCategory: src,
         });
         bullets.push(b);
@@ -3648,7 +3648,7 @@ var BulletPatterns = {
         color: color,
         trailColor: color,
         category: 'enemyBullet',
-        size: 5, hitRadius: 4, lifetime: 4, drawLayer: 2,
+        size: 5, hitRadius: 4, lifetime: 4, drawLayer: 5,
         homingTarget: isCenter ? null : (player && player.active ? player : null),
         homingStrength: isCenter ? 0 : 0.06,
         sourceCategory: src,
@@ -3680,7 +3680,7 @@ var BulletPatterns = {
         color: color,
         trailColor: color,
         category: 'enemyBullet',
-        size: 5, hitRadius: 4, lifetime: 4, drawLayer: 2,
+        size: 5, hitRadius: 4, lifetime: 4, drawLayer: 5,
         sourceCategory: src,
       });
       bullets.push(b);
@@ -3709,7 +3709,7 @@ var BulletPatterns = {
         color: color,
         trailColor: color,
         category: 'enemyBullet',
-        size: 10, hitRadius: 6, lifetime: 6, drawLayer: 2,
+        size: 10, hitRadius: 6, lifetime: 6, drawLayer: 5,
         sourceCategory: src,
       });
       bullets.push(b);
@@ -3737,7 +3737,7 @@ var BulletPatterns = {
         color: color,
         trailColor: color,
         category: 'enemyBullet',
-        size: 5, hitRadius: 4, lifetime: 6, drawLayer: 2,
+        size: 5, hitRadius: 4, lifetime: 6, drawLayer: 5,
         sourceCategory: src,
       });
       bullets.push(b);
@@ -3766,7 +3766,7 @@ var BulletPatterns = {
         color: color,
         trailColor: color,
         category: 'enemyBullet',
-        size: 5, hitRadius: 4, lifetime: 4, drawLayer: 2,
+        size: 5, hitRadius: 4, lifetime: 4, drawLayer: 5,
         sourceCategory: src,
       });
       bullets.push(b);
@@ -3784,7 +3784,7 @@ var BulletPatterns = {
         color: '#ff8844',
         trailColor: '#ff4400',
         category: 'enemyBullet',
-        size: 6, hitRadius: 5, lifetime: 4, drawLayer: 2,
+        size: 6, hitRadius: 5, lifetime: 4, drawLayer: 5,
         homingTarget: player && player.active ? player : null,
         homingStrength: 0.05,
         sourceCategory: src,

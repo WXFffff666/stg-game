@@ -87,7 +87,8 @@ function patchBulletRecycle(): void {
     const orig = g.addEntity.bind(g);
     g.addEntity = function (entity: { category?: string; active?: boolean }) {
       if (entity.category === 'playerBullet') {
-        const lim = g.ENTITY_LIMITS?.bullets ?? 400;
+        // 玩家子弹上限: 只回收玩家侧,不挤占敌方弹幕上限(敌方保底可见)
+        const lim = g.ENTITY_LIMITS?.playerBullets ?? 200;
         while (g.playerBullets.length >= lim && g.playerBullets.length > 0) {
           const old = g.playerBullets[0];
           if (!old) break;
@@ -110,7 +111,7 @@ interface GameLike {
   addEntity: (entity: { category?: string; active?: boolean }) => void;
   removeEntity: (entity: { active?: boolean }) => void;
   playerBullets: Array<{ active?: boolean }>;
-  ENTITY_LIMITS?: { bullets?: number };
+  ENTITY_LIMITS?: { playerBullets?: number; enemyBullets?: number };
   _bulletRecyclePatched?: boolean;
 }
 

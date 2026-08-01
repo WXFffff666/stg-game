@@ -192,9 +192,13 @@ class Game {
     this.damageNumberPool = [];
 
     // Entity limits per category (从配置读取)
+    // 子弹上限分品类: 玩家/敌方互不挤占,敌方弹幕带保底(高火力下仍可见)
     this.ENTITY_LIMITS = {
       enemies: GAME_CONFIG.BALANCE.POOL_ENEMIES,
-      bullets: GAME_CONFIG.BALANCE.POOL_BULLETS,
+      bullets: GAME_CONFIG.BALANCE.POOL_BULLETS, // 总子弹池(保留兼容,实际限制由 playerBullets/enemyBullets 承担)
+      playerBullets: 200, // 玩家子弹上限(桌面)
+      enemyBullets: 150,  // 敌方子弹上限(桌面)
+      ENEMY_BULLET_FLOOR: 60, // 敌方弹幕保底: 任何性能档位下敌方子弹上限不低于此值
       particles: GAME_CONFIG.BALANCE.POOL_PARTICLES,
       items: 30,
     };
@@ -305,8 +309,12 @@ class Game {
     var cat = entity.category;
     var limits = this.ENTITY_LIMITS;
     if (cat === 'enemy' && this.enemies.length >= limits.enemies) return;
-    if ((cat === 'playerBullet' || cat === 'enemyBullet') &&
-        (this.playerBullets.length + this.enemyBullets.length) >= limits.bullets) return;
+    if (cat === 'playerBullet' && this.playerBullets.length >= limits.playerBullets) return;
+    if (cat === 'enemyBullet') {
+      // 敌方弹幕保底: 上限不低于 ENEMY_BULLET_FLOOR,防止性能缩容把敌方弹幕饿死
+      var enemyCap = Math.max(limits.enemyBullets, limits.ENEMY_BULLET_FLOOR);
+      if (this.enemyBullets.length >= enemyCap) return;
+    }
     if (cat === 'particle' && this.particles.length >= limits.particles) return;
     if (cat === 'item' && this.items.length >= limits.items) return;
     if (cat === 'damageNumber') {
@@ -514,7 +522,9 @@ class Game {
     var poolEnemies = this.isMobile ? bCfg.POOL_ENEMIES_MOBILE : bCfg.POOL_ENEMIES;
     if (this.isMobile) {
       this.ENTITY_LIMITS.enemies = Math.min(this.ENTITY_LIMITS.enemies, poolEnemies);
-      this.ENTITY_LIMITS.bullets = Math.min(this.ENTITY_LIMITS.bullets, poolBullets);
+      // 移动端: 玩家/敌方子弹分开缩容,互不挤占(玩家 90 / 敌方 60)
+      this.ENTITY_LIMITS.playerBullets = Math.min(this.ENTITY_LIMITS.playerBullets, 90);
+      this.ENTITY_LIMITS.enemyBullets = Math.min(this.ENTITY_LIMITS.enemyBullets, 60);
       this.ENTITY_LIMITS.particles = Math.min(this.ENTITY_LIMITS.particles, poolParticles);
       this.effectsQuality = 'low';
     }
@@ -799,16 +809,19 @@ class Game {
   _enableLowPerfMode() {
     this.lowPerfMode = true;
     var bCfg = GAME_CONFIG.BALANCE;
-    console.log('低性能模式已启用：粒子减少70%，敌人上限' + bCfg.LOW_PERF_MAX_ENEMIES + '，子弹上限' + bCfg.LOW_PERF_MAX_BULLETS);
+    console.log('低性能模式已启用：粒子减少70%，敌人上限' + bCfg.LOW_PERF_MAX_ENEMIES + '，玩家子弹上限' + bCfg.LOW_PERF_MAX_BULLETS + '，敌方弹幕保底' + this.ENTITY_LIMITS.ENEMY_BULLET_FLOOR);
 
     // 更新实体限制（移动端在已有缩容基础上再缩减）
+    // 低性能 clamp 只缩玩家侧: 玩家火力是弹幕压力来源,敌方子弹保底不受影响
     if (this.isMobile) {
       this.ENTITY_LIMITS.enemies = Math.min(bCfg.LOW_PERF_MAX_ENEMIES, Math.floor(bCfg.POOL_ENEMIES_MOBILE * 0.6));
-      this.ENTITY_LIMITS.bullets = Math.min(bCfg.LOW_PERF_MAX_BULLETS, Math.floor(bCfg.POOL_BULLETS_MOBILE * 0.6));
+      this.ENTITY_LIMITS.playerBullets = Math.min(bCfg.LOW_PERF_MAX_BULLETS, Math.floor(bCfg.POOL_BULLETS_MOBILE * 0.6));
     } else {
       this.ENTITY_LIMITS.enemies = bCfg.LOW_PERF_MAX_ENEMIES;
-      this.ENTITY_LIMITS.bullets = bCfg.LOW_PERF_MAX_BULLETS;
+      this.ENTITY_LIMITS.playerBullets = bCfg.LOW_PERF_MAX_BULLETS; // 低性能桌面玩家子弹 120
     }
+    // 敌方弹幕保底: 低性能档位下仍保留 ENEMY_BULLET_FLOOR,保证敌方弹幕可见
+    this.ENTITY_LIMITS.enemyBullets = this.ENTITY_LIMITS.ENEMY_BULLET_FLOOR;
     this.ENTITY_LIMITS.particles = Math.floor(this.ENTITY_LIMITS.particles * bCfg.LOW_PERF_PARTICLE_REDUCTION);
 
     // 触发事件通知其他系统
@@ -825,9 +838,10 @@ class Game {
     this.lowPerfMode = false;
     console.log('低性能模式已禁用');
 
-    // 恢复实体限制
+    // 恢复实体限制(桌面默认;移动端由 _initPools 在下次启动时重新缩容)
     this.ENTITY_LIMITS.enemies = GAME_CONFIG.BALANCE.POOL_ENEMIES;
-    this.ENTITY_LIMITS.bullets = GAME_CONFIG.BALANCE.POOL_BULLETS;
+    this.ENTITY_LIMITS.playerBullets = 200; // 恢复桌面玩家子弹上限
+    this.ENTITY_LIMITS.enemyBullets = 150;  // 恢复桌面敌方子弹上限
     this.ENTITY_LIMITS.particles = GAME_CONFIG.BALANCE.POOL_PARTICLES;
 
     if (window.eventBus) {
