@@ -1,9 +1,9 @@
 /**
- * STG Game - Procedural Audio System
- * No external audio files. All sounds generated via Web Audio API.
+ * STG 游戏 - 程序化音频系统
+ * 无外部音频文件,所有声音均由 Web Audio API 生成。
  * 
- * Global: window.audio = new AudioManager()
- * (AudioContext created on first user interaction for autoplay policy)
+ * 全局对象: window.audio = new AudioManager()
+ * (为满足自动播放策略,AudioContext 在首次用户交互时创建)
  */
 
 class AudioManager {
@@ -25,7 +25,7 @@ class AudioManager {
     this._applyPersistedSettings();
   }
 
-  // ─── PERSISTED SETTINGS ────────────────────────────────────────
+  // ─── 持久化设置 ────────────────────────────────────────
   /**
    * 从 SettingsManager(stg_settings)恢复持久化的音量设置。
    * 无存档时 load() 返回 _DEFAULTS(master 1.0 / music 0.7 / sfx 1.0),
@@ -45,7 +45,7 @@ class AudioManager {
     }
   }
 
-  // ─── LAZY INIT ───────────────────────────────────────────────
+  // ─── 惰性初始化 ───────────────────────────────────────────────
   _ensureContext() {
     if (this._ctx) return;
     this._ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -55,7 +55,7 @@ class AudioManager {
     this._initialized = true;
   }
 
-  // ─── VOLUME CONTROL ─────────────────────────────────────────
+  // ─── 音量控制 ─────────────────────────────────────────
   get masterVolume() { return this._volume; }
   set masterVolume(v) {
     this._volume = Math.max(0, Math.min(1, v));
@@ -86,7 +86,7 @@ class AudioManager {
     if (this._masterGain) this._masterGain.gain.value = this._volume;
   }
 
-  // ─── SOUND HELPERS ──────────────────────────────────────────
+  // ─── 声音辅助 ──────────────────────────────────────────
   /**
    * 高频音效并发节制：同 key 并发超过限制时丢弃新请求。
    * @param {string} key 音效类型
@@ -105,12 +105,12 @@ class AudioManager {
     if (this._activeSfx[key] > 0) this._activeSfx[key]--;
   }
 
-  /** Simple oscillator-based sound with frequency sweep */
+  /** 基于振荡器的简单音效(带频率扫描) */
   _playTone(type, startFreq, endFreq, duration, vol, sfxKey) {
     this._ensureContext();
     if (this._muted) return;
-    // If AudioContext creation failed (_ctx null), bail BEFORE acquire so the
-    // concurrency counter never gets stuck (M4).
+    // 若 AudioContext 创建失败(_ctx 为 null),应在获取信号量之前退出,以免
+    // 并发计数器永远卡住(M4)。
     if (!this._ctx) return;
     if (!this._sfxAcquire(sfxKey)) return;
     try {
@@ -129,22 +129,22 @@ class AudioManager {
       osc.start(now);
       osc.stop(now + duration + 0.01);
       osc.onended = () => {
-        try { osc.disconnect(); } catch (e) { /* already stopped */ }
-        try { gain.disconnect(); } catch (e) { /* already stopped */ }
+        try { osc.disconnect(); } catch (e) { /* 已停止 */ }
+        try { gain.disconnect(); } catch (e) { /* 已停止 */ }
         this._sfxRelease(sfxKey);
       };
     } catch (e) {
-      // If start/stop or setup throws, onended never fires — release manually
-      // so the concurrency count cannot leak (M4).
+      // 若 start/stop 或初始化抛出异常,onended 永远不会触发——手动释放,
+      // 以免并发计数泄漏(M4)。
       this._sfxRelease(sfxKey);
     }
   }
 
-  /** Noise burst (uses buffer source with random data) */
+  /** 噪声爆发(使用随机数据作为缓冲区源) */
   _playNoise(duration, vol, filterCutoff, sfxKey) {
     this._ensureContext();
     if (this._muted) return;
-    // Bail BEFORE acquire if the AudioContext is unavailable (M4).
+    // 若 AudioContext 不可用,在获取信号量之前退出(M4)。
     if (!this._ctx) return;
     if (!this._sfxAcquire(sfxKey)) return;
     try {
@@ -183,18 +183,18 @@ class AudioManager {
       source.start(now);
       source.stop(now + duration + 0.01);
       source.onended = () => {
-        try { source.disconnect(); } catch (e) { /* already stopped */ }
-        try { gain.disconnect(); } catch (e) { /* already stopped */ }
-        if (filter) { try { filter.disconnect(); } catch (e) { /* already stopped */ } }
+        try { source.disconnect(); } catch (e) { /* 已停止 */ }
+        try { gain.disconnect(); } catch (e) { /* 已停止 */ }
+        if (filter) { try { filter.disconnect(); } catch (e) { /* 已停止 */ } }
         this._sfxRelease(sfxKey);
       };
     } catch (e) {
-      // onended never fires if start/stop throws — release manually (M4).
+      // 若 start/stop 抛出异常,onended 不会触发——手动释放(M4)。
       this._sfxRelease(sfxKey);
     }
   }
 
-  // ─── SFX: COMBAT ────────────────────────────────────────────
+  // ─── 音效: 战斗 ────────────────────────────────────────────
   playShoot() {
     this._playTone('square', 800, 400, 0.05, 0.08, 'shoot');
   }
@@ -203,7 +203,7 @@ class AudioManager {
     this._playNoise(0.2, 0.12, 1000, 'explosion');
   }
 
-  /** C2: Higher-pitched impact for critical hits */
+  /** C2: 暴击时更高音调的重击音 */
   playCrit() {
     this._ensureContext();
     if (this._muted) return;
@@ -211,7 +211,7 @@ class AudioManager {
     var ctx = this._ctx;
     var now = ctx.currentTime;
 
-    // High-pitched sharp tone
+    // 高音调的尖锐音
     var osc = ctx.createOscillator();
     var gain = ctx.createGain();
     osc.type = 'square';
@@ -225,7 +225,7 @@ class AudioManager {
     osc.start(now);
     osc.stop(now + 0.2);
 
-    // Overlay: short noise burst for impact
+    // 叠加层: 短促噪声爆发用于冲击感
     var sampleRate = ctx.sampleRate;
     var bufLen = Math.floor(sampleRate * 0.1);
     var buffer = ctx.createBuffer(1, bufLen, sampleRate);
@@ -247,8 +247,8 @@ class AudioManager {
     osc.onended = () => {
       try { osc.disconnect(); } catch (e) { /* already stopped */ }
       try { gain.disconnect(); } catch (e) { /* already stopped */ }
-      try { noiseSource.disconnect(); } catch (e) { /* already stopped */ }
-      try { noiseGain.disconnect(); } catch (e) { /* already stopped */ }
+      try { noiseSource.disconnect(); } catch (e) { /* 已停止 */ }
+      try { noiseGain.disconnect(); } catch (e) { /* 已停止 */ }
       this._sfxRelease('crit');
     };
   }
@@ -260,7 +260,7 @@ class AudioManager {
     const now = ctx.currentTime;
     const duration = 0.4;
 
-    // Layer 1: noise burst with filter sweep
+    // 第 1 层: 带滤波扫描的噪声爆发
     const sampleRate = ctx.sampleRate;
     const length = Math.floor(sampleRate * duration);
     const buffer = ctx.createBuffer(1, length, sampleRate);
@@ -284,7 +284,7 @@ class AudioManager {
     filter.connect(gain);
     gain.connect(this._masterGain);
 
-    // Layer 2: sub-bass thump
+    // 第 2 层: 超低音重击
     const osc = ctx.createOscillator();
     const oscGain = ctx.createGain();
     osc.type = 'sine';
@@ -369,7 +369,14 @@ class AudioManager {
     this._playNoise(0.1, 0.1, 3000, 'damage');
   }
 
-  // ─── BACKGROUND MUSIC ───────────────────────────────────────
+  // ─── 背景音乐 ───────────────────────────────────────
+  /**
+   * Plan T2: 明亮英雄主题 BGM(替换原 60Hz drone + Em7 阴间氛围)
+   *  - 大调进行 I-IV-V-I (C-F-G-C), 120bpm
+   *  - 移动低音根音: C3-F3-G3-C3(非固定 drone), 跟随和弦进行
+   *  - 三角波琶音: 各和弦 根音-三音-五音-八度(8 分音符)
+   *  - 正弦波英雄旋律: C5 G4 A4 G4 C5 E5 D5 C5(四分音符, playLevelUp 模板)
+   */
   startBGM() {
     this._ensureContext();
     if (this._bgmRunning) return;
@@ -377,20 +384,29 @@ class AudioManager {
 
     const ctx = this._ctx;
     const now = ctx.currentTime;
-    const patternLength = 2.0; // seconds per loop
 
-    // Bass drone - sustained low note
+    // C 大调 I-IV-V-I 和弦进行(根音 + 升序琶音 根音-三音-五音-八度)
+    this._chords = [
+      { root: 130.81, arp: [261.63, 329.63, 392.00, 523.25] }, // C (I)  C4-E4-G4-C5
+      { root: 174.61, arp: [349.23, 440.00, 523.25, 698.46] }, // F (IV) F4-A4-C5-F5
+      { root: 196.00, arp: [392.00, 493.88, 587.33, 783.99] }, // G (V)  G4-B4-D5-G5
+      { root: 130.81, arp: [261.63, 329.63, 392.00, 523.25] }, // C (I)
+    ];
+    // 英雄旋律线(正弦, playLevelUp C5-E5-G5 模板的延长版本)
+    this._melodyFreqs = [523.25, 392.00, 440.00, 392.00, 523.25, 659.26, 587.33, 523.25];
+
+    // 移动低音根音: 跟随 C-F-G-C 进行(不再固定 60Hz drone)
     const bassOsc = ctx.createOscillator();
     const bassGain = ctx.createGain();
     bassOsc.type = 'sine';
-    bassOsc.frequency.value = 60; // Low B
-    bassGain.gain.value = this._bgmVolume * 0.3;
+    bassOsc.frequency.value = this._chords[0].root;
+    bassGain.gain.value = this._bgmVolume * 0.18;
     bassOsc.connect(bassGain);
     bassGain.connect(this._masterGain);
     bassOsc.start(now);
     this._bgmNodes.push(bassOsc, bassGain);
 
-    // Subtle bass pulse
+    // 低音节奏脉冲(120bpm 四分音符, 进行曲式)
     const pulseGain = ctx.createGain();
     pulseGain.gain.value = 0;
     bassOsc.connect(pulseGain);
@@ -398,16 +414,18 @@ class AudioManager {
     this._bgmNodes.push(pulseGain);
     this._scheduleBassPulse(pulseGain, now);
 
-    // Arpeggiated pattern (E3, G3, B3, D4) - E minor 7
-    const arpFreqs = [164.81, 196.00, 246.94, 293.66];
-    this._scheduleArp(arpFreqs, patternLength, now);
+    // 大调琶音(8 分音符) + 低音根音随和弦变化
+    this._scheduleArp(bassOsc, now);
+
+    // 英雄旋律线(正弦, 四分音符)
+    this._scheduleMelody(now);
   }
 
   _scheduleBassPulse(pulseGain, startTime) {
     if (!this._bgmRunning) return;
     const ctx = this._ctx;
     const now = ctx.currentTime;
-    const beatDuration = 2.0; // quarter note at 30bpm
+    const beatDuration = 0.5; // 120bpm 下的四分音符
 
     pulseGain.gain.cancelScheduledValues(now);
     pulseGain.gain.setValueAtTime(0, now);
@@ -417,28 +435,59 @@ class AudioManager {
     setTimeout(() => this._scheduleBassPulse(pulseGain, startTime), beatDuration * 1000);
   }
 
-  _scheduleArp(freqs, patternLength, startTime) {
+  _scheduleArp(bassOsc, startTime) {
     if (!this._bgmRunning) return;
     const ctx = this._ctx;
     const now = ctx.currentTime;
-    const noteDuration = patternLength / freqs.length;
+    const eighth = 0.25; // 120bpm 下的八分音符
+    const chordDur = eighth * this._chords[0].arp.length; // 4 个 8 分音符 = 每和弦 1.0s
+    const loopDur = chordDur * this._chords.length; // C-F-G-C 全循环 4.0s
 
-    freqs.forEach((freq, i) => {
+    this._chords.forEach((chord, ci) => {
+      // 低音根音跟随和弦进行(非固定 drone)
+      bassOsc.frequency.setValueAtTime(chord.root, now + ci * chordDur);
+      // 和弦琶音: 根音-三音-五音-八度, 8 分音符
+      chord.arp.forEach((freq, ni) => {
+        const t = now + ci * chordDur + ni * eighth;
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = 'triangle';
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(this._bgmVolume * 0.14, t);
+        gain.gain.setValueAtTime(this._bgmVolume * 0.14, t + eighth * 0.7);
+        gain.gain.exponentialRampToValueAtTime(0.001, t + eighth);
+        osc.connect(gain);
+        gain.connect(this._masterGain);
+        osc.start(t);
+        osc.stop(t + eighth + 0.01);
+      });
+    });
+
+    setTimeout(() => this._scheduleArp(bassOsc, startTime), loopDur * 1000);
+  }
+
+  _scheduleMelody(startTime) {
+    if (!this._bgmRunning) return;
+    const ctx = this._ctx;
+    const now = ctx.currentTime;
+    const noteDur = 0.5; // 120bpm 下的四分音符
+    const loopDur = noteDur * this._melodyFreqs.length; // 4.0s, 对齐 C-F-G-C 循环
+
+    this._melodyFreqs.forEach((freq, i) => {
+      const t = now + i * noteDur;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
-      osc.type = 'triangle';
+      osc.type = 'sine';
       osc.frequency.value = freq;
-      const t = now + i * noteDuration;
-      gain.gain.setValueAtTime(this._bgmVolume * 0.12, t);
-      gain.gain.setValueAtTime(this._bgmVolume * 0.12, t + noteDuration * 0.7);
-      gain.gain.exponentialRampToValueAtTime(0.001, t + noteDuration);
+      gain.gain.setValueAtTime(this._bgmVolume * 0.16, t);
+      gain.gain.exponentialRampToValueAtTime(0.001, t + noteDur);
       osc.connect(gain);
       gain.connect(this._masterGain);
       osc.start(t);
-      osc.stop(t + noteDuration + 0.01);
+      osc.stop(t + noteDur + 0.01);
     });
 
-    setTimeout(() => this._scheduleArp(freqs, patternLength, startTime), patternLength * 1000);
+    setTimeout(() => this._scheduleMelody(startTime), loopDur * 1000);
   }
 
   stopBGM() {
@@ -447,18 +496,18 @@ class AudioManager {
     if (!ctx) return;
     const now = ctx.currentTime;
 
-    // Fade out bass gain
-    const bassGain = this._bgmNodes[1]; // second node is bassGain
+    // 淡出低音增益
+    const bassGain = this._bgmNodes[1]; // 第二个节点是 bassGain
     if (bassGain) {
       bassGain.gain.cancelScheduledValues(now);
       bassGain.gain.setValueAtTime(bassGain.gain.value, now);
       bassGain.gain.exponentialRampToValueAtTime(0.001, now + 0.3);
     }
 
-    // Stop all oscillators after fade
+    // 淡出后停止所有振荡器
     setTimeout(() => {
       this._bgmNodes.forEach(node => {
-        try { node.stop(); } catch (e) { /* already stopped or gain node */ }
+        try { node.stop(); } catch (e) { /* 已停止或为增益节点 */ }
       });
       this._bgmNodes = [];
     }, 400);
@@ -466,10 +515,10 @@ class AudioManager {
 
   setBGMVolume(v) {
     this._bgmVolume = Math.max(0, Math.min(1, v));
-    // Update bass gain if running
+    // 若正在播放则更新低音增益
     if (this._bgmRunning && this._bgmNodes.length >= 2) {
       const bassGain = this._bgmNodes[1];
-      bassGain.gain.value = this._bgmVolume * 0.3;
+      bassGain.gain.value = this._bgmVolume * 0.18;
     }
   }
 
@@ -687,7 +736,7 @@ class AudioManager {
     }
   }
 
-  // ─── RESUME (user gesture recovery) ─────────────────────────
+  // ─── 恢复(用户手势恢复) ─────────────────────────
   resume() {
     if (this._ctx && this._ctx.state === 'suspended') {
       this._ctx.resume();
@@ -695,5 +744,5 @@ class AudioManager {
   }
 }
 
-// Export singleton
+// 导出单例
 window.audio = new AudioManager();
