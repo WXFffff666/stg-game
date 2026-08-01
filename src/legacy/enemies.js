@@ -1,16 +1,43 @@
 /**
- * STG Game - Enemy Entities & Wave Spawner
- * Enemy AI, wave system, boss fights
+ * STG 游戏 - 敌人实体与波次生成器
+ * 敌人 AI、波次系统、Boss 战斗
  * 
- * Global: window.Enemy, window.WaveSpawner
- * Dependencies: window.GAME_CONFIG, window.BulletPatterns, window.game
+ * 全局对象: window.Enemy, window.WaveSpawner
+ * 依赖: window.GAME_CONFIG, window.BulletPatterns, window.game
  */
 
 // =============================================================================
-// ENEMY CLASS
+// T16: 敌人绘制渐变缓存(复用 items.js _gradientCache 模式)
+// 渐变按固定参考几何创建(参考外半径 1),绘制时通过 ctx.scale/translate
+// 映射到实际尺寸/位置,任意敌人尺寸(含 tank 词缀 ×1.2、随机流星大小)
+// 均像素级一致,且每帧不再分配 CanvasGradient。
+// 动态 alpha(脉动)通过 addColorStop 覆盖同 offset 实现,不重建渐变。
+// =============================================================================
+var _enemyGradientCache = {
+  engineGlow: {},          // glowColor -> CanvasGradient
+  element: {},             // glowColor -> CanvasGradient
+  mirror: {},              // color -> CanvasGradient
+  stealthCore: null,
+  suicideGlow: null,
+  suicideCockpit: null,
+  battleshipGlow: null,
+  guardianGlow: null,
+  guardianShield: null,
+  summonerGlow: null,
+  summonerCore: null,
+  dragonGlow: null,
+  dragonCore: null,
+  phantomGlow: null,
+  phantomCore: null,
+  voidCore: null,
+  chargerTrail: null
+};
+
+// =============================================================================
+// 敌人类
 // =============================================================================
 class Enemy {
-  /** Enemy bullets should outrun the shooter so planes never "overtake" their shots. */
+  /** 敌人子弹应比射手更快,使飞机永远不会"追上"自己的子弹。 */
   static _resolveBulletSpeed(template, diff, cfg) {
     if (!template.bulletSpeed || template.fireRate === 0) return 0;
     const scaled = template.bulletSpeed * (1 + diff * (cfg.DIFFICULTY_BULLET_SPEED || 0.02));
@@ -24,34 +51,34 @@ class Enemy {
   }
 
   /**
-   * @param {object} opts - Override properties from template
-   * @param {object} template - Enemy template from GAME_CONFIG.ENEMIES
-   * @param {number} difficulty - Current difficulty level for scaling
+   * @param {object} opts - 来自模板的覆盖属性
+   * @param {object} template - 来自 GAME_CONFIG.ENEMIES 的敌人模板
+   * @param {number} difficulty - 当前难度等级,用于缩放
    */
   constructor(opts, template, difficulty) {
     this.setup(opts, template, difficulty);
   }
 
   /**
-   * (Re)initialize every enemy field from a template.
-   * Called by the constructor and by the object pool to reset a recycled
-   * enemy before re-use (prevents stale state across spawns).
+   * (重新)从模板初始化每个敌人字段。
+   * 由构造函数与对象池调用,以在复用前重置回收的
+   * 敌人(防止跨生成保留过期状态)。
    */
   setup(opts, template, difficulty) {
     const cfg = GAME_CONFIG.BALANCE;
     const diff = difficulty || 0;
 
-    // Position & movement
+    // 位置与移动
     this.x = opts.x || Math.random() * cfg.CANVAS_WIDTH;
     this.y = opts.y || -30;
     this.startX = this.x;
     this.moveTimer = 0;
 
-    // D2: Enemy level system - scales with player level ± random variance
+    // D2: 敌人等级系统 - 随玩家等级 ± 随机波动缩放
     var _skillManager = window.skillManager || (window.game ? window.game.skillManager : null);
     this.enemyLevel = Math.max(1, Math.floor((_skillManager ? _skillManager.level : 1) + Math.random() * 6 - 3));
 
-    // Stats (scaled by difficulty): HP = base × (1 + diff × 0.06)²
+    // 属性(按难度缩放): HP = base × (1 + diff × 0.06)²
     // hpScale 封顶：endless 模式下 difficulty 可无限增长，封顶防止 HP → Infinity。
     // 上界按 MAX_DIFFICULTY 计算（diff ≤ 100 时该封顶不生效，不改 1-30 波难度）。
     var _maxDiff = cfg.MAX_DIFFICULTY || 100;
@@ -72,7 +99,7 @@ class Enemy {
     this.type = template.type;
     this.ai = template.ai;
 
-    // Firing
+    // 开火
     this.fireTimer = Math.random() * template.fireRate;
     this.fireRate = template.fireRate;
     this.bulletConfig = {
@@ -83,12 +110,12 @@ class Enemy {
       spreadAngle: template.spreadAngle || 0,
     };
 
-    // Entity system
+    // 实体系统
     this.active = true;
     this.category = 'enemy';
     this.drawLayer = 3;
 
-    // Collision
+    // 碰撞
     this.hitRadius = template.hitRadius || template.size;
 
     // Boss
@@ -100,16 +127,16 @@ class Enemy {
     this.bossPhase = -1;
     this.phaseThresholds = template.phases ? JSON.parse(JSON.stringify(template.phases)) : [];
 
-    // Damage flash
+    // 伤害闪烁
     this.flashTimer = 0;
     this.damaged = false;
 
-    // ---- New type-specific properties ----
-    // Splitter
+    // ---- 新类型专属属性 ----
+    // 分裂者
     this.splitCount = template.splitCount || 0;
     this.splitType = template.splitType || 'small';
 
-    // Shielder
+    // 护盾者
     this.shieldHp = template.shieldHp || 0;
     this.shieldMaxHp = template.shieldHp || 0;
     this.shieldRegenDelay = template.shieldRegenDelay || 5000;
@@ -118,39 +145,39 @@ class Enemy {
     this.shieldDepleted = false;
     this.shieldColor = template.shieldColor || template.color;
 
-    // Elite affix system
+    // 精英词缀系统
     this.affixes = [];
     this._applyAffixes(template);
 
-    // Charger
+    // 冲锋者
     this.chargeTimer = 0;
     this.chargeInterval = template.chargeInterval || 4000;
     this.chargeSpeed = template.chargeSpeed || 500;
     this.isCharging = false;
     this.chargeAngle = 0;
 
-    // Teleporter
+    // 传送者
     this.teleportTimer = Math.random() * (template.teleportInterval || 3000);
     this.teleportInterval = template.teleportInterval || 3000;
 
-    // Spawner
+    // 生成者
     this.spawnTimer = 0;
     this.spawnInterval = template.spawnInterval || 4000;
     this.spawnType = template.spawnType || 'small';
     this.maxMinions = template.maxMinions || 4;
 
-    // Swarmer
+    // 蜂群
     this.groupSize = template.groupSize || 5;
     this.swarmPhase = Math.random() * Math.PI * 2;
 
-    // Kamikaze
+    // 神风
     this.explodeDamage = template.explodeDamage || 40;
     this.explodeRadius = template.explodeRadius || 80;
 
-    // SniperElite
+    // 狙击精英
     this.targetY = template.targetY || 50;
 
-    // Boss Guardian
+    // Boss 守护者
     this.shieldCount = template.shieldCount || 0;
     this.activeShields = [];
     this.shieldHpEach = template.shieldHpEach || 150;
@@ -165,17 +192,17 @@ class Enemy {
       }
     }
 
-    // Boss Summoner
+    // Boss 召唤者
     this.bossSpawnTimer = 0;
     this.bossSpawnInterval = template.spawnInterval || 3000;
 
-    // Boss Dragon
+    // Boss 龙
     this.fireBreathTimer = 0;
     this.fireBreathCooldown = 4000;
     this.tailSwipeTimer = 0;
     this.tailSwipeCooldown = 0; // Phase 2 only
 
-    // --- Movement Patterns (10 patterns) ---
+    // --- 移动模式(10 种) ---
     this.movementPattern = template.movementPattern || null;
     this._patternPhase = Math.random() * Math.PI * 2;
     this._patternAmplitude = template.patternAmplitude || 80;
@@ -189,26 +216,26 @@ class Enemy {
     this._orbitRadius = 100 + Math.random() * 60;
     this._formationOffset = { x: template.formationOffsetX || 0, y: template.formationOffsetY || 0 };
 
-    // --- AI Behaviors (5 behaviors) ---
+    // --- AI 行为(5 种) ---
     this.aiBehavior = template.aiBehavior || null;
     this._behaviorTimer = 0;
     this._preferredDistance = template.preferredDistance || 200;
 
-    // --- Bullet Pattern Pool (per-enemy randomization) ---
+    // --- 子弹模式池(逐敌人随机化) ---
     this.bulletPatternPool = template.bulletPatterns || null;
 
-    // --- New Enemy Type Properties ---
-    // Invisible
+    // --- 新敌人类型属性 ---
+    // 隐形
     this.invisibleTimer = 0;
     this.invisibleInterval = template.invisibleInterval || 3000;
     this.invisibleDuration = template.invisibleDuration || 2000;
     this.isInvisible = false;
     this.alpha = 1;
 
-    // SplitMaster (multi-level split)
+    // 分裂大师(多级分裂)
     this.splitLevels = template.splitLevels || 1;
 
-    // Parasite
+    // 寄生
     this.latchDamage = template.latchDamage || 8;
     this.latchInterval = template.latchInterval || 1000;
     this.latchRange = template.latchRange || 50;
@@ -217,74 +244,74 @@ class Enemy {
     this._detachTimer = 0;
     this.isLatched = false;
 
-    // Devourer
+    // 吞噬者
     this.growPerKill = template.growPerKill || 2;
     this.maxSize = template.maxSize || 40;
     this.damagePerGrow = template.damagePerGrow || 3;
     this.killCount = 0;
 
-    // Healer
+    // 治疗者
     this.healAmount = template.healAmount || 5;
     this.healInterval = template.healInterval || 2000;
     this.healRange = template.healRange || 200;
     this.healTimer = 0;
 
-    // LaserTower
+    // 激光塔
     this.laserWidth = template.laserWidth || 4;
     this.laserDuration = template.laserDuration || 800;
     this.laserTimer = 0;
     this.isFiringLaser = false;
     this.laserAngle = 0;
 
-    // Ghost
+    // 幽灵
     this.phaseThrough = template.phaseThrough || false;
     this.phaseChance = template.phaseChance || 0.3;
 
-    // Phantom (afterimages)
+    // 幻影(残影)
     this.afterimageInterval = template.afterimageInterval || 2500;
     this.afterimageDuration = template.afterimageDuration || 1500;
     this.afterimageDamage = template.afterimageDamage || 8;
     this.afterimageTimer = 0;
 
-    // Mirror
+    // 镜像
     this.reflectChance = template.reflectChance || 0;
     this.reflectDamage = template.reflectDamage || 0;
 
-    // Magnet
+    // 磁铁
     this.pullStrength = template.pullStrength || 80;
     this.pullRange = template.pullRange || 250;
 
-    // Time
+    // 时间
     this.slowFieldRange = template.slowFieldRange || 180;
     this.slowFieldAmount = template.slowFieldAmount || 0.35;
 
-    // Void
+    // 虚空
     this.warpRadius = template.warpRadius || 100;
 
-    // Chaos
+    // 混沌
     this.chaosInterval = template.chaosInterval || 3000;
     this.chaosTimer = 0;
     this.currentChaosAI = 'follow';
 
-    // Berserker
+    // 狂战士
     this.berserkThreshold = template.berserkThreshold || 0.3;
     this.berserkSpeedBoost = template.berserkSpeedBoost || 1.8;
     this.berserkFireRateBoost = template.berserkFireRateBoost || 0.5;
     this.isBerserk = false;
 
-    // Homing bullets
+    // 追踪子弹
     this.homing = template.homing || false;
     this.homingStrength = template.homingStrength || 0.03;
 
-    // Pool/transient state: reset fields that are only ever assigned AFTER
-    // construction (e.g. _spawnedBy, _isMeteor, bossName) so recycled
-    // enemies never leak state from a previous life.
+    // 池/临时状态: 重置那些仅在构造
+    // 之后才被赋值的字段(如 _spawnedBy, _isMeteor, bossName),使回收的
+    // 敌人绝不从上一生命泄漏状态。
     this._inPool = false;
     this._spawnedBy = null;
     this._isMeteor = false;
     this.bossName = null;
-    // Elite-affix flags are set inside _applyAffixes() and never reassigned by
-    // the constructor body, so they must be cleared here for pooled reuse.
+    // 精英词缀标志在 _applyAffixes() 中设置,绝不被构造
+    // 函数体重新赋值,因此为池复用必须在此清除。
     this._volatile = false;
     this._volatileRadius = 0;
     this._volatileDamage = 0;
@@ -293,24 +320,24 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // ELITE AFFIX SYSTEM
+  // 精英词缀系统
   // ---------------------------------------------------------------------------
   _applyAffixes(template) {
-    // Only apply affixes to elite enemies (wave 5, 15, 25, etc.)
+    // 仅对精英敌人应用词缀(第 5、15、25 波等)
     const game = window.game;
     if (!game) return;
 
-    // Check if this is an elite wave (every 5 waves, not boss wave)
+    // 检查是否为精英波(每 5 波,非 Boss 波)
     const waveSpawner = game._waveSpawner;
     if (!waveSpawner) return;
 
     const waveNumber = waveSpawner.waveNumber || 0;
     if (waveNumber % 5 !== 0 || waveNumber % 10 === 0) return;
 
-    // 30% chance to get an affix
+    // 30% 几率获得词缀
     if (Math.random() > 0.3) return;
 
-    // Available affixes
+    // 可用词缀
     const affixes = [
       { id: 'berserker', name: '狂暴', color: '#ff4444', effect: () => {
         this.fireRate *= 0.5; // Attack twice as fast
@@ -347,7 +374,7 @@ class Enemy {
       }},
     ];
 
-    // Pick 1-2 random affixes
+    // 挑选 1-2 个随机词缀
     const count = Math.random() < 0.3 ? 2 : 1;
     for (let i = 0; i < count; i++) {
       const affix = affixes[Math.floor(Math.random() * affixes.length)];
@@ -359,7 +386,7 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // UPDATE
+  // 更新
   // ---------------------------------------------------------------------------
   update(dt) {
     if (!this.active) return;
@@ -369,15 +396,15 @@ class Enemy {
 
     this.moveTimer += dt * 1000;
     if (this.flashTimer > 0) this.flashTimer -= dt * 1000;
-    // Boss phase tint timer (visual glow after phase transition)
+    // Boss 阶段色调计时器(阶段切换后的视觉发光)
     if (this._phaseTintTimer > 0) {
       this._phaseTintTimer -= dt * 1000;
       this._phaseTintIntensity = Math.max(0, this._phaseTintTimer / 1500);
       if (this._phaseTintTimer <= 0) this._phaseTintTimer = 0;
     }
 
-    // --- Status Effects (before AI so speed mods take effect) ---
-    // Freeze: stop movement
+    // --- 状态效果(在 AI 之前,使速度修正生效) ---
+    // 冰冻: 停止移动
     if (this.frozenTimer > 0) {
       this.speed = 0;
       this.frozenTimer -= dt * 1000;
@@ -386,7 +413,7 @@ class Enemy {
         this.speed = this.baseSpeed;
       }
     }
-    // Slow: reduce speed (only if not frozen)
+    // 减速: 降低速度(仅未冰冻时)
     else if (this.slowTimer > 0) {
       this.speed = this.baseSpeed * (1 - (this.slowAmount || 0.4));
       this.slowTimer -= dt * 1000;
@@ -407,7 +434,7 @@ class Enemy {
       }
     }
 
-    // Poison DoT
+    // 中毒持续伤害
     if (this.poisonTimer > 0) {
       var poisonDmg = this.poisonDamage * dt;
       var alive = this.takeDamage(poisonDmg);
@@ -415,7 +442,7 @@ class Enemy {
       if (this.poisonTimer <= 0) {
         this.poisonTimer = 0;
       }
-      // Show DOT damage number periodically (every 0.5s)
+      // 周期性显示持续伤害数字(每 0.5 秒)
       this._dotPoisonAccum = (this._dotPoisonAccum || 0) + poisonDmg;
       this._dotPoisonDisplayTimer = (this._dotPoisonDisplayTimer || 0) + dt;
       if (this._dotPoisonDisplayTimer >= 0.5) {
@@ -434,13 +461,13 @@ class Enemy {
         });
       }
       if (!alive) {
-        // Enemy died from poison DOT - trigger kill handler
+        // 敌人死于中毒持续伤害 - 触发击杀处理
         if (window.handleEnemyKilled) window.handleEnemyKilled(this, false, 0);
         return;
       }
     }
 
-    // Burn DoT
+    // 灼烧持续伤害
     if (this.burnTimer > 0) {
       var burnDmg = this.burnDamage * dt;
       var alive2 = this.takeDamage(burnDmg);
@@ -448,7 +475,7 @@ class Enemy {
       if (this.burnTimer <= 0) {
         this.burnTimer = 0;
       }
-      // Show DOT damage number periodically (every 0.5s)
+      // 周期性显示持续伤害数字(每 0.5 秒)
       this._dotBurnAccum = (this._dotBurnAccum || 0) + burnDmg;
       this._dotBurnDisplayTimer = (this._dotBurnDisplayTimer || 0) + dt;
       if (this._dotBurnDisplayTimer >= 0.5) {
@@ -467,26 +494,26 @@ class Enemy {
         });
       }
       if (!alive2) {
-        // Enemy died from burn DOT - trigger kill handler
+        // 敌人死于灼烧持续伤害 - 触发击杀处理
         if (window.handleEnemyKilled) window.handleEnemyKilled(this, false, 0);
         return;
       }
     }
 
-    // C3: Shock status - periodic chain lightning tick
+    // C3: 电击状态 - 周期性连锁闪电
     if (this._shockTimer > 0) {
-      // Shock tick timer
+      // 电击计时器
       this._shockTickTimer = (this._shockTickTimer || 0) + dt;
       var shockTickInterval = this._shockTickInterval || 0.5;
       if (this._shockTickTimer >= shockTickInterval) {
         this._shockTickTimer = 0;
         var shockTickDmg = this._shockDamage || 5;
         var alive3 = this.takeDamage(shockTickDmg);
-        // Show shock damage number
+        // 显示电击伤害数字
         if (window.ParticleSystem) {
           window.ParticleSystem.damageNumber(this.x + 12, this.y - this.size, Math.round(shockTickDmg), '#ffff44');
         }
-        // Chain to near est enemies
+        // 连锁至附近敌人
         if (game) {
           var shockTargets = [];
           for (var si = 0; si < game.enemies.length; si++) {
@@ -511,7 +538,7 @@ class Enemy {
             }
           }
         }
-        // Shock particles
+        // 电击粒子
         if (window.ParticleSystem) {
           window.ParticleSystem.spawn(this.x + (Math.random() - 0.5) * this.size, this.y + (Math.random() - 0.5) * this.size, {
             count: 1, speed: 40, life: 250, colors: ['#ffff44', '#ffff88', '#ffffff'], size: 2, isSquare: true, gravity: -20
@@ -528,16 +555,16 @@ class Enemy {
       }
     }
 
-    // --- Elemental Reaction Timers ---
+    // --- 元素反应计时器 ---
     if (window.ElementalReactionSystem) {
       window.ElementalReactionSystem.updateTimers(this, dt);
     }
-    // Paralyze: stop movement (handled by ElementalReactionSystem.updateTimers)
+    // 麻痹: 停止移动(由 ElementalReactionSystem.updateTimers 处理)
     if (this._paralyzeTimer > 0) {
       this.speed = 0;
     }
 
-    // Regeneration affix
+    // 再生词缀
     if (this._regenRate && this._regenRate > 0) {
       this.hp = Math.min(this.maxHp, this.hp + this._regenRate * dt);
     }
@@ -555,24 +582,24 @@ class Enemy {
       }
     }
 
-    // --- AI Behavior ---
+    // --- AI 行为 ---
     this._executeAI(dt, game);
 
-    // --- Out of bounds removal ---
+    // --- 越界移除 ---
     if (this.y > cfg.CANVAS_HEIGHT + 100) {
       this._remove();
       return;
     }
-    // Also remove if far off sides
+    // 若偏离侧边过远也移除
     if (this.x < -100 || this.x > cfg.CANVAS_WIDTH + 100) {
-      // Only remove non-boss enemies that drift off
+      // 仅移除漂离的非 Boss 敌人
       if (this.type !== 'boss' && (this.ai !== 'cross' || this.x < -150 || this.x > cfg.CANVAS_WIDTH + 150)) {
         this._remove();
         return;
       }
     }
 
-    // --- Firing ---
+    // --- 开火 ---
     this.fireTimer += dt * 1000;
     var effectiveFireRate = this.fireRate;
     if (this.burstFire && this.fireRate > 0) {
@@ -588,7 +615,7 @@ class Enemy {
       this._fire(game);
     }
 
-    // --- Boss phase transitions ---
+    // --- Boss 阶段切换 ---
     if (this.isBoss && this.phaseThresholds.length > 0) {
       const hpPercent = this.hp / this.maxHp;
       for (let i = 0; i < this.phaseThresholds.length; i++) {
@@ -603,18 +630,18 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // AI BEHAVIORS
+  // AI 行为
   // ---------------------------------------------------------------------------
   _executeAI(dt, game) {
     const player = game.player;
     const cfg = GAME_CONFIG.BALANCE;
 
-    // --- AI Behavior Overlay (strategic behaviors) ---
+    // --- AI 行为覆盖(策略行为) ---
     if (this.aiBehavior && player && player.active) {
       this._applyAIBehavior(dt, game, player, cfg);
     }
 
-    // --- Movement Pattern System (10 patterns) ---
+    // --- 移动模式系统(10 种) ---
     if (this.movementPattern) {
       this._applyMovementPattern(dt, game, player, cfg);
       return;
@@ -646,7 +673,7 @@ class Enemy {
           const radius = 100 + this.moveTimer * 0.03;
           this.x = centerX + Math.cos(angle) * Math.min(radius, 300);
           this.y = centerY + Math.sin(angle * 0.7) * Math.min(radius * 0.7, 250);
-          // Gradually move downward
+          // 逐渐向下移动
           this.y += this.speed * dt * 0.3;
         }
         break;
@@ -657,29 +684,29 @@ class Enemy {
 
       case 'boss':
         {
-          // Phase 1: enter from top to center-top position
+          // 阶段 1: 从顶部进入至中上位置
           const targetY = 80;
           const targetX = cfg.CANVAS_WIDTH / 2;
           if (this.y < targetY) {
             this.y += this.speed * dt;
           } else {
-            // Complex boss movement patterns
+            // 复杂 Boss 移动模式
             this._bossMoveTimer = (this._bossMoveTimer || 0) + dt * 1000;
             this._bossMovePattern = this._bossMovePattern || 0;
             this._bossChargeTimer = this._bossChargeTimer || 0;
             this._bossTeleportCooldown = this._bossTeleportCooldown || 0;
             this._bossMinionTimer = (this._bossMinionTimer || 0) + dt * 1000;
 
-            // Change pattern every 3-5 seconds
+            // 每 3-5 秒更换模式
             if (this._bossMoveTimer > 3000 + Math.random() * 2000) {
               this._bossMoveTimer = 0;
               this._bossMovePattern = (this._bossMovePattern + 1) % 4;
             }
 
-            // Teleport cooldown
+            // 传送冷却
             this._bossTeleportCooldown -= dt * 1000;
 
-            // Spawn minions every 4-6 seconds
+            // 每 4-6 秒生成魔仆
             if (this._bossMinionTimer > 4000 + Math.random() * 2000) {
               this._bossMinionTimer = 0;
               this._spawnBossMinion(game, 'small');
@@ -694,11 +721,11 @@ class Enemy {
               case 1: // Charge toward player
                 this._bossChargeTimer += dt * 1000;
                 if (this._bossChargeTimer < 1000) {
-                  // Windup - move to center
+                  // 蓄力 - 移向中心
                   this.x += (targetX - this.x) * 0.05;
                   this.y += (targetY - this.y) * 0.05;
                 } else if (this._bossChargeTimer < 1500) {
-                  // Charge!
+                  // 冲锋!
                   if (game.player) {
                     const dx = game.player.x - this.x;
                     const dy = game.player.y - this.y;
@@ -710,7 +737,7 @@ class Enemy {
                   }
                 } else {
                   this._bossChargeTimer = 0;
-                  // Return to position
+                  // 返回位置
                   this.x += (targetX - this.x) * 0.02;
                   this.y += (targetY - this.y) * 0.02;
                 }
@@ -724,23 +751,23 @@ class Enemy {
 
               case 3: // Teleport
                 if (this._bossTeleportCooldown <= 0) {
-                  // Teleport to random position
+                  // 传送至随机位置
                   this.x = 50 + Math.random() * (cfg.CANVAS_WIDTH - 100);
                   this.y = 50 + Math.random() * 150;
                   this._bossTeleportCooldown = 2000 + Math.random() * 1000;
-                  // Flash effect
+                  // 闪光效果
                   if (window.ParticleSystem) {
                     window.ParticleSystem.explosion(this.x, this.y, 'small');
                   }
                 } else {
-                  // Slow drift toward center
+                  // 缓慢漂向中心
                   this.x += (targetX - this.x) * 0.01;
                   this.y += (targetY - this.y) * 0.01;
                 }
                 break;
             }
 
-            // Keep boss in bounds
+            // 保持 Boss 在边界内
             this.x = Math.max(30, Math.min(cfg.CANVAS_WIDTH - 30, this.x));
             this.y = Math.max(30, Math.min(cfg.CANVAS_HEIGHT * 0.4, this.y));
           }
@@ -748,21 +775,21 @@ class Enemy {
         break;
 
       default:
-        // Default: straight down
+        // 默认: 直线向下
         this.y += this.speed * dt;
         break;
 
-      // ---- New Enemy AI Behaviors ----
+      // ---- 新敌人 AI 行为 ----
       case 'splitter':
-        // Moves similar to 'cross' but with smaller amplitude
+        // 移动类似 'cross',但振幅更小
         this.y += this.speed * dt;
         this.x = this.startX + Math.sin(this.moveTimer * 0.002) * 60;
         break;
 
       case 'shielder':
-        // Slow, straight movement; shield handles defense
+        // 缓慢直线移动;护盾负责防御
         this.y += this.speed * dt;
-        // Shield regeneration
+        // 护盾回复
         if (this.shieldDepleted) {
           this.shieldRegenTimer += dt * 1000;
           if (this.shieldRegenTimer >= this.shieldRegenDelay) {
@@ -779,17 +806,17 @@ class Enemy {
       case 'charger':
         this.chargeTimer += dt * 1000;
         if (this.isCharging) {
-          // Charge toward player
+          // 向玩家冲锋
           this.x += Math.cos(this.chargeAngle) * this.chargeSpeed * dt;
           this.y += Math.sin(this.chargeAngle) * this.chargeSpeed * dt;
-          // End charge after a short duration or if went past player
+          // 短暂时间后或越过玩家后结束冲锋
           if (this.chargeTimer >= 800 || this.y > cfg.CANVAS_HEIGHT + 50) {
             this.isCharging = false;
             this.chargeTimer = 0;
             this.speed = this.baseSpeed;
           }
         } else {
-          // Slow drift
+          // 缓慢漂移
           this.y += this.speed * dt;
           if (player && player.active && this.chargeTimer >= this.chargeInterval) {
             this.isCharging = true;
@@ -800,24 +827,24 @@ class Enemy {
         break;
 
       case 'weaver':
-        // Figure-8 pattern
+        // 八字形模式
         this.y += this.speed * dt * 0.7;
         this.x = this.startX + Math.sin(this.moveTimer * 0.003) * 120;
         if (player && player.active) {
-          // Slight homing bias
+          // 轻微追踪偏向
           this.x += (player.x - this.x) * 0.005;
         }
         break;
 
       case 'teleporter':
-        // Stay in place, teleport periodically
+        // 原地停留,周期性传送
         this.teleportTimer += dt * 1000;
         if (this.teleportTimer >= this.teleportInterval) {
           this.teleportTimer = 0;
-          // Teleport to random position in upper half
+          // 传送至上半部随机位置
           this.x = 40 + Math.random() * (cfg.CANVAS_WIDTH - 80);
           this.y = 30 + Math.random() * (cfg.CANVAS_HEIGHT * 0.4);
-          // Spawn particle effect
+          // 生成粒子效果
           if (window.spawnParticles) {
             window.spawnParticles(this.x, this.y, 'spark');
           }
@@ -825,13 +852,13 @@ class Enemy {
         break;
 
       case 'spawner':
-        // Very slow, stays near top-middle, spawns minions
+        // 非常缓慢,停留在上中部,生成魔仆
         this.y += this.speed * dt;
         if (this.y > cfg.CANVAS_HEIGHT * 0.2) {
           this.y = cfg.CANVAS_HEIGHT * 0.15;
         }
         this.x = this.startX + Math.sin(this.moveTimer * 0.001) * 100;
-        // Spawn minions
+        // 生成魔仆
         this.spawnTimer += dt * 1000;
         if (this.spawnTimer >= this.spawnInterval) {
           this.spawnTimer = 0;
@@ -840,19 +867,19 @@ class Enemy {
         break;
 
       case 'tank':
-        // Very slow, straight down, absorbs hits
+        // 非常缓慢,直线向下,吸收伤害
         this.y += this.speed * dt;
-        // Slight sway
+        // 轻微摇摆
         this.x = this.startX + Math.sin(this.moveTimer * 0.001) * 30;
         break;
 
       case 'sniperElite':
-        // Stays at top, doesn't descend
+        // 停留在顶部,不下移
         if (this.y < this.targetY) {
           this.y += this.speed * dt * 2;
         } else {
           this.y = this.targetY;
-          // Sway slowly
+          // 缓慢摇摆
           this.x = this.startX + Math.sin(this.moveTimer * 0.0015) * 80;
         }
         break;
@@ -860,19 +887,19 @@ class Enemy {
       case 'sniper':
         // 站桩狙击：进入屏幕后停在 targetY，瞄准玩家，蓄力（前摇）后射出一发
         {
-          // Enter screen: dive down to the hold altitude
+          // 进入屏幕: 俯冲至保持高度
           if (this.y < this.targetY) {
             this.y += this.speed * dt * 2;
           } else {
-            // Hold position once in place
+            // 到位后保持位置
             this.y = this.targetY;
-            // Sway slowly while tracking the player horizontally (aiming)
+            // 缓慢摇摆 while tracking the player horizontally (aiming)
             this.x = this.startX + Math.sin(this.moveTimer * 0.0015) * 60;
             if (player && player.active) {
               this.x += (player.x - this.x) * 0.02;
             }
             // Windup (前摇): keep the trigger pressed while charging,
-            // release one aimed shot as soon as the charge completes.
+            // 蓄力完成后立即释放一发瞄准射击。
             this._sniperCharge = (this._sniperCharge || 0) + dt * 1000;
             if (this._sniperCharge >= 900) {
               this._sniperCharge = 0;
@@ -885,12 +912,12 @@ class Enemy {
         break;
 
       case 'swarmer':
-        // Group movement - weave together
+        // 群体移动 - 交织在一起
         this.y += this.speed * dt * 0.8;
         this.x = this.startX + Math.sin(this.moveTimer * 0.004 + this.swarmPhase) * 100;
-        // Slight vertical bob
+        // 轻微垂直浮动
         this.y += Math.sin(this.moveTimer * 0.003 + this.swarmPhase * 1.5) * 15;
-        // Drift toward swarm centroid (shared cache, recomputed every 0.25s by game._updateSwarmCentroid)
+        // 漂向蜂群质心(共享缓存,每 0.25 秒由 game._updateSwarmCentroid 重算)
         if (game && game._swarmCentroid && game._swarmCentroid.valid) {
           const sc = game._swarmCentroid;
           // 原逻辑求的是"其他 swarmer"的质心（排除自身），共享缓存含自身，这里做 O(1) 反解
@@ -910,7 +937,7 @@ class Enemy {
         break;
 
       case 'kamikaze':
-        // Directly charge at player at high speed
+        // 以高速直接向玩家冲锋
         if (player && player.active) {
           const dx = player.x - this.x;
           const dy = player.y - this.y;
@@ -924,10 +951,10 @@ class Enemy {
         }
         break;
 
-      // ---- Boss AI Behaviors ----
+      // ---- Boss AI 行为 ----
       case 'boss_guardian':
         {
-          // Phase 1: enter from top
+          // 阶段 1: 从顶部进入
           const targetY = 80;
           const targetX = cfg.CANVAS_WIDTH / 2;
           if (this.y < targetY) {
@@ -936,14 +963,14 @@ class Enemy {
             this.y = targetY;
             this.x = targetX + Math.sin(this.moveTimer * 0.0015) * 120;
           }
-          // Rotate shields
+          // 旋转护盾
           const shieldSpeed = 0.002 + this.bossPhase * 0.001;
           for (const shield of this.activeShields) {
             shield.angle = (shield.angle + shieldSpeed * dt * 1000) % (Math.PI * 2);
           }
-          // Phase destruction: remove shields
+          // 阶段破坏: 移除护盾
           if (this.bossPhase >= 0 && this.activeShields.length > 3 - (this.bossPhase + 1)) {
-            // Keep removing down to (3 - phaseIndex) shields
+            // 持续移除直至剩余 (3 - phaseIndex) 个护盾
             while (this.activeShields.length > Math.max(0, this.shieldCount - this.bossPhase)) {
               const removed = this.activeShields.pop();
               if (window.spawnParticles) {
@@ -966,7 +993,7 @@ class Enemy {
             this.y = targetY;
             this.x = targetX + Math.sin(this.moveTimer * 0.002) * 140;
           }
-          // Spawn minions
+          // 生成魔仆
           this.bossSpawnTimer += dt * 1000;
           const interval = this.bossSpawnInterval / (1 + this.bossPhase * 0.5);
           if (this.bossSpawnTimer >= interval) {
@@ -979,7 +1006,7 @@ class Enemy {
 
       case 'boss_dragon':
         {
-          // Sine wave movement
+          // 正弦波移动
           const targetY = 90;
           if (this.y < targetY) {
             this.y += this.speed * dt;
@@ -987,13 +1014,13 @@ class Enemy {
             this.y = targetY + Math.sin(this.moveTimer * 0.003) * 100;
             this.x = cfg.CANVAS_WIDTH / 2 + Math.sin(this.moveTimer * 0.002 + 1) * 180;
           }
-          // Fire breath
+          // 火焰吐息
           this.fireBreathTimer += dt * 1000;
           if (this.fireBreathTimer >= this.fireBreathCooldown) {
             this.fireBreathTimer = 0;
             this._fireBreath(game);
           }
-          // Tail swipe (phase 2+)
+          // 尾扫(阶段 2+)
           if (this.bossPhase >= 1 && this.tailSwipeCooldown > 0) {
             this.tailSwipeTimer += dt * 1000;
             if (this.tailSwipeTimer >= this.tailSwipeCooldown) {
@@ -1006,37 +1033,37 @@ class Enemy {
 
       case 'boss_phantom':
         {
-          // Phantom boss: teleport + area denial
+          // 幻影 Boss: 传送 + 区域封锁
           this._phantomTimer = (this._phantomTimer || 0) + dt * 1000;
           this._phantomTeleportCooldown = (this._phantomTeleportCooldown || 3000) - dt * 1000;
           this._phantomCloneTimer = (this._phantomCloneTimer || 0) + dt * 1000;
 
-          // Enter from top
+          // 从顶部进入
           const targetY = 100;
           if (this.y < targetY) {
             this.y += this.speed * dt;
           } else {
-            // Teleport pattern
+            // 传送模式
             if (this._phantomTeleportCooldown <= 0) {
-              // Teleport to random position
+              // 传送至随机位置
               this.x = 50 + Math.random() * (cfg.CANVAS_WIDTH - 100);
               this.y = 50 + Math.random() * 150;
               this._phantomTeleportCooldown = this.bossPhase >= 1 ? 1500 : 3000;
-              // Flash effect
+              // 闪光效果
               if (window.ParticleSystem) {
                 window.ParticleSystem.explosion(this.x, this.y, 'small');
               }
-              // Fire burst on teleport
+              // 传送时开火爆发
               this._fireBurst(game);
             } else {
-              // Slow drift
+              // 缓慢漂移
               const centerX = cfg.CANVAS_WIDTH / 2;
               const centerY = 120;
               this.x += (centerX + Math.sin(this.moveTimer * 0.002) * 150 - this.x) * 0.02;
               this.y += (centerY + Math.cos(this.moveTimer * 0.003) * 50 - this.y) * 0.02;
             }
 
-            // Phase 2+: Create phantom clones
+            // 阶段 2+: 创建幻影克隆
             if (this.bossPhase >= 1 && this._phantomCloneTimer >= 5000) {
               this._phantomCloneTimer = 0;
               this._spawnPhantomClone(game);
@@ -1345,7 +1372,7 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // MOVEMENT PATTERNS (10 patterns)
+  // 移动模式(10 种)
   // ---------------------------------------------------------------------------
   _applyMovementPattern(dt, game, player, cfg) {
     const t = this.moveTimer;
@@ -1354,19 +1381,19 @@ class Enemy {
 
     switch (this.movementPattern) {
       case 'linear':
-        // Simple straight-line descent with slight drift
+        // 简单直线下降,带轻微漂移
         this.y += this.speed * dt;
         this.x += Math.sin(this._patternPhase + t * 0.001) * 0.3;
         break;
 
       case 'sineWave':
-        // Smooth sine-wave horizontal oscillation while descending
+        // 下降时平滑正弦波水平振荡
         this.y += this.speed * dt;
         this.x = this.startX + Math.sin(t * this._patternFrequency + this._patternPhase) * this._patternAmplitude;
         break;
 
       case 'circular':
-        // Orbit around a central point, slowly drifting downward
+        // 围绕中心点旋转,缓慢向下漂移
         {
           const centerX = this.startX || W / 2;
           const centerY = Math.min(this.y + 50, H * 0.35);
@@ -1378,28 +1405,28 @@ class Enemy {
         break;
 
       case 'figure8':
-        // Figure-8 pattern: Lissajous 2:1 (x=sin(t), y=sin(2t)) while descending
+        // 八字形模式: Lissajous 2:1 (x=sin(t), y=sin(2t)) while descending
         {
           const f8t = t * 0.002;
           const amp = this._patternAmplitude;
           const centerX = this.startX || W / 2;
           this.x = centerX + Math.sin(f8t) * amp;
-          // Two-lobed vertical trace (sin of double frequency) with downward drift
+          // 双瓣垂直轨迹(双频正弦)带向下漂移
           this.y += this.speed * dt * 0.35;
           this.y += Math.sin(f8t * 2) * amp * 0.6 * dt;
         }
         break;
 
       case 'diveBomb':
-        // Three phases: approach from top, fast dive toward target area, pull up
+        // 三阶段: 从顶部接近,快速俯冲向目标区域,拉起
         {
           if (this._diveBombPhase === 'approach') {
-            // Slowly descend to engagement altitude
+            // 缓慢下降至交战高度
             this.y += this.speed * 0.5 * dt;
             this.x = this.startX + Math.sin(t * 0.002) * 40;
             if (this.y > H * 0.15) {
               this._diveBombPhase = 'dive';
-              // Pick dive target (player position or random)
+              // 选择俯冲目标(玩家位置或随机)
               if (player && player.active) {
                 this._diveBombTarget = { x: player.x, y: player.y };
               } else {
@@ -1407,7 +1434,7 @@ class Enemy {
               }
             }
           } else if (this._diveBombPhase === 'dive') {
-            // Fast diagonal dive toward target
+            // 快速斜向俯冲向目标
             const dx = this._diveBombTarget.x - this.x;
             const dy = this._diveBombTarget.y - this.y;
             const dist = Math.sqrt(dx * dx + dy * dy);
@@ -1419,7 +1446,7 @@ class Enemy {
               this._diveBombPhase = 'ascend';
             }
           } else if (this._diveBombPhase === 'ascend') {
-            // Pull back up
+            // 拉起
             this.y -= this.speed * 1.2 * dt;
             this.x += Math.sin(t * 0.004) * 2;
             if (this.y < -20) {
@@ -1432,23 +1459,23 @@ class Enemy {
         break;
 
       case 'tracking':
-        // Predictive tracking: aim where player is going, not where they are
+        // 预判追踪: 瞄准玩家将要到达的位置,而非当前位置
         {
           this.y += this.speed * 0.6 * dt;
           if (player && player.active) {
-            // Predict player position based on velocity
+            // 根据速度预判玩家位置
             const predictTime = Math.abs(player.y - this.y) / Math.max(this.speed, 1);
             const predictedX = player.x + (player.vx || 0) * predictTime * 0.3;
             const dx = predictedX - this.x;
             this.x += dx * 0.035 * this.speed * dt;
           }
-          // Gentle sine overlay for less predictable path
+          // 轻微正弦叠加使路径更难预测
           this.x += Math.sin(t * 0.0025 + this._patternPhase) * 0.8;
         }
         break;
 
       case 'randomWalk':
-        // Random direction changes at intervals
+        // 间隔随机改变方向
         {
           this._randomWalkTimer -= dt * 1000;
           if (this._randomWalkTimer <= 0) {
@@ -1458,14 +1485,14 @@ class Enemy {
           }
           this.x += this._randomWalkDirX * this.speed * 0.6 * dt;
           this.y += this._randomWalkDirY * this.speed * dt;
-          // Soft boundary bounce
+          // 柔和边界反弹
           if (this.x < 20) { this.x = 20; this._randomWalkDirX = Math.abs(this._randomWalkDirX); }
           if (this.x > W - 20) { this.x = W - 20; this._randomWalkDirX = -Math.abs(this._randomWalkDirX); }
         }
         break;
 
       case 'zigzag':
-        // Sharp zigzag: alternate between diagonal-down-left and diagonal-down-right
+        // 尖锐锯齿: 在斜左下与斜右下之间交替
         {
           const zigPeriod = 1200; // ms per zig
           const phase = Math.floor(t / zigPeriod) % 2;
@@ -1481,7 +1508,7 @@ class Enemy {
         break;
 
       case 'spiral':
-        // Expanding spiral path while descending
+        // 下降时扩展螺旋路径
         {
           const centerX = W / 2;
           const angle = t * 0.002;
@@ -1493,7 +1520,7 @@ class Enemy {
         break;
 
       case 'vFormation':
-        // V-formation movement: position relative to a virtual leader
+        // V 形编队移动: 相对虚拟领队定位
         {
           this.y += this.speed * dt;
           const leaderX = W / 2 + Math.sin(t * 0.0015) * 120;
@@ -1504,32 +1531,32 @@ class Enemy {
         break;
 
       case 'uFormation':
-        // U-shaped formation: arc movement with opening
+        // U 形编队: 带开口的弧形移动
         {
           this.y += this.speed * 0.7 * dt;
           const uPhase = t * 0.002;
           const uRadius = this._patternAmplitude;
           const uAngle = this._formationOffset.x * 0.02 + Math.PI * 0.15;
           this.x = W / 2 + Math.sin(uPhase + uAngle) * uRadius;
-          // Vertical variation based on formation offset
+          // 基于编队偏移的垂直变化
           this.y += Math.cos(uPhase + this._formationOffset.y * 0.01) * 10 * dt;
         }
         break;
 
       default:
-        // Fallback: straight down
+        // 兜底: 直线向下
         this.y += this.speed * dt;
         break;
     }
 
-    // Keep in bounds
+    // 保持边界内
     if (!this.isBoss) {
       this.x = Math.max(-20, Math.min(W + 20, this.x));
     }
   }
 
   // ---------------------------------------------------------------------------
-  // AI BEHAVIORS (5 strategic behaviors)
+  // AI 行为 (5 strategic behaviors)
   // ---------------------------------------------------------------------------
   _applyAIBehavior(dt, game, player, cfg) {
     const dx = player.x - this.x;
@@ -1539,28 +1566,28 @@ class Enemy {
 
     switch (this.aiBehavior) {
       case 'aggressive':
-        // Maintain preferred distance: approach if too far, retreat if too close
+        // 保持偏好距离: 过远则接近,过近则后退
         {
           const preferred = this._preferredDistance;
           const tolerance = 40;
           if (distToPlayer > preferred + tolerance) {
-            // Too far: move closer
+            // 过远: 移近
             const factor = Math.min(1, (distToPlayer - preferred) / 200) * 0.6;
             this.x += dx * factor * dt;
             this.y += dy * factor * dt * 0.3;
           } else if (distToPlayer < preferred - tolerance) {
-            // Too close: back off
+            // 过近: 后退
             const factor = Math.min(1, (preferred - distToPlayer) / 100) * 0.4;
             this.x -= dx * factor * dt;
             this.y -= dy * factor * dt * 0.2;
           }
-          // Slight strafing to be harder to hit
+          // 轻微侧移使更难被命中
           this.x += Math.sin(this.moveTimer * 0.005) * this.speed * 0.3 * dt;
         }
         break;
 
       case 'charger':
-        // Rush toward player aggressively, with brief cooldown retreats
+        // 激进冲向玩家,短暂冷却后撤退
         {
           this._behaviorTimer += dt * 1000;
           const chargeDuration = 2000;
@@ -1569,14 +1596,14 @@ class Enemy {
           const phase = this._behaviorTimer % cycleTime;
 
           if (phase < chargeDuration) {
-            // CHARGE: rush toward player
+            // 冲锋: 冲向玩家
             if (distToPlayer > 1) {
               const rushSpeed = this.speed * 2.5;
               this.x += (dx / distToPlayer) * rushSpeed * dt;
               this.y += (dy / distToPlayer) * rushSpeed * dt;
             }
           } else {
-            // REST: pull back and reposition
+            // 休息: 后撤并重新定位
             if (distToPlayer > 1) {
               this.x -= (dx / distToPlayer) * this.speed * 0.5 * dt;
               this.y -= (dy / distToPlayer) * this.speed * 0.3 * dt;
@@ -1586,17 +1613,17 @@ class Enemy {
         break;
 
       case 'orbiter':
-        // Circle around the player at preferred distance
+        // 以偏好距离环绕玩家
         {
           this._orbitAngle += this.speed * 0.008 * dt;
           const preferred = this._preferredDistance;
-          // Smoothly adjust orbit radius toward preferred distance
+          // 平滑调整轨道半径至偏好距离
           const radiusError = distToPlayer - preferred;
           const targetX = player.x + Math.cos(this._orbitAngle) * preferred;
           const targetY = player.y + Math.sin(this._orbitAngle) * preferred * 0.5;
           this.x += (targetX - this.x) * 0.03 * this.speed * dt;
           this.y += (targetY - this.y) * 0.03 * this.speed * dt;
-          // Keep enemy above player (don't go below screen center)
+          // 保持敌人位于玩家上方(不越过屏幕中心下方)
           if (this.y > cfg.CANVAS_HEIGHT * 0.6) {
             this.y = cfg.CANVAS_HEIGHT * 0.6;
           }
@@ -1604,24 +1631,24 @@ class Enemy {
         break;
 
       case 'flee':
-        // Move away from player, dodge side to side
+        // 远离玩家,左右闪避
         {
           if (distToPlayer > 1 && distToPlayer < this._preferredDistance * 1.5) {
-            // Move away from player
+            // 远离玩家
             const fleeSpeed = this.speed * 1.2;
             this.x -= (dx / distToPlayer) * fleeSpeed * dt;
             this.y -= (dy / distToPlayer) * fleeSpeed * 0.5 * dt;
           }
-          // Zigzag while fleeing
+          // 逃跑时锯齿移动
           this.x += Math.sin(this.moveTimer * 0.006) * this.speed * 0.8 * dt;
-          // Clamp to screen
+          // 限制在屏幕内
           this.x = Math.max(20, Math.min(W - 20, this.x));
           this.y = Math.max(20, Math.min(cfg.CANVAS_HEIGHT * 0.5, this.y));
         }
         break;
 
       case 'support':
-        // Follow nearby allies, stay behind them
+        // 跟随附近友军,位于其后
         {
           let allyX = 0, allyY = 0, allyCount = 0;
           if (game.enemies) {
@@ -1640,13 +1667,13 @@ class Enemy {
             }
           }
           if (allyCount > 0) {
-            // Move toward ally cluster center, but stay slightly behind (higher y)
+            // 移向友军集群中心,但保持稍靠后(y 更大)
             const clusterX = allyX / allyCount;
             const clusterY = allyY / allyCount;
             this.x += (clusterX - this.x) * 0.015 * this.speed * dt;
             this.y += ((clusterY + 30) - this.y) * 0.01 * this.speed * dt;
           } else {
-            // No allies nearby: drift toward player slowly
+            // 附近无友军: 缓慢漂向玩家
             if (distToPlayer > 1) {
               this.x += (dx / distToPlayer) * this.speed * 0.3 * dt;
               this.y += (dy / distToPlayer) * this.speed * 0.15 * dt;
@@ -1658,7 +1685,7 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // PHANTOM BOSS SPECIAL ATTACKS
+  // 幻影 Boss 特殊攻击
   // ---------------------------------------------------------------------------
   _fireBurst(game) {
     if (!game.player) return;
@@ -1677,7 +1704,7 @@ class Enemy {
   }
 
   _spawnPhantomClone(game) {
-    // Spawn a weaker clone that explodes after a few seconds
+    // 生成数秒后爆炸的较弱克隆
     const cloneTemplate = {
       hp: this.maxHp * 0.1,
       speed: 0,
@@ -1700,7 +1727,7 @@ class Enemy {
       y: this.y + (Math.random() - 0.5) * 80,
     }, cloneTemplate, game.difficulty);
 
-    // Clone explodes after 3 seconds
+    // 克隆 3 秒后爆炸
     clone._cloneTimer = 3000;
     clone._isClone = true;
     const originalUpdate = clone.update.bind(clone);
@@ -1765,7 +1792,7 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // APPLY BOSS PHASE
+  // 应用 Boss 阶段
   // ---------------------------------------------------------------------------
   _applyBossPhase(phase) {
     if (phase.bulletCount !== undefined) this.bulletConfig.count = phase.bulletCount;
@@ -1776,53 +1803,53 @@ class Enemy {
     var game = window.game;
     var phaseNum = this.bossPhase + 2; // Phase 1 is index 0, display as "Phase 2"
 
-    // Visual: flash and screen shake
+    // 视觉: 闪光与屏幕震动
     if (game && game.addShake) game.addShake(12);
 
-    // Phase transition particles (burst of colored particles)
+    // 阶段切换粒子(彩色粒子爆发)
     if (window.ParticleSystem) {
       var phaseColors = ['#ff0000', '#ff4400', '#ff8800', '#ffff00', '#ffffff'];
       window.ParticleSystem.spawn(this.x, this.y, {
         count: 20, speed: 80, life: 600, colors: phaseColors, size: 4, gravity: -20
       });
-      // Screen flash
+      // 屏幕闪光
       window.ParticleSystem.screenFlash('rgba(255,100,0,0.25)', 200);
     }
 
-    // Store phase tint for draw()
+    // 为 draw() 存储阶段色调
     this._phaseTintTimer = 1500; // 1.5 seconds of tint effect
     this._phaseTintIntensity = 1.0;
 
-    // Toast message
+    // Toast 消息
     var bossName = this.name || 'BOSS';
     var toastMsg = '';
     var toastColor = '#ff4400';
     if (this.bossPhase === 0) {
       toastMsg = bossName + ' Phase 2 - Enraged!';
       toastColor = '#ff8800';
-      // Phase 2: add tail swipe cooldown for dragon
+      // 阶段 2: 为龙添加尾扫冷却
       if (this.ai === 'boss_dragon') {
         this.tailSwipeCooldown = 3000;
       }
     } else if (this.bossPhase === 1) {
       toastMsg = bossName + ' Phase 3 - Desperation!';
       toastColor = '#ff0000';
-      // Phase 3: speed boost
+      // 阶段 3: 速度提升
       this.speed = this.baseSpeed * 1.3;
       this.baseSpeed = this.speed;
-      // Dragon: faster tail swipe
+      // 龙: 更快的尾扫
       if (this.ai === 'boss_dragon') {
         this.tailSwipeCooldown = 2000;
         this.fireBreathCooldown = 2500;
       }
-      // Summoner: spawn faster, stronger minions
+      // 召唤者: 生成更快、更强的魔仆
       if (this.ai === 'boss_summoner') {
         this.bossSpawnInterval = Math.floor(this.bossSpawnInterval * 0.6);
       }
     } else if (this.bossPhase >= 2) {
       toastMsg = bossName + ' - MAX ENRAGE!';
       toastColor = '#ff0000';
-      // Further speed and fire rate boost
+      // 进一步的速度与射速提升
       this.speed *= 1.2;
       this.baseSpeed = this.speed;
       this.fireRate = Math.floor(this.fireRate * 0.7);
@@ -1832,7 +1859,7 @@ class Enemy {
       window.ui.showToast(toastMsg, 2500, toastColor);
     }
 
-    // Audio warning (if available)
+    // 音频警告(若可用)
     if (window.audio && window.audio.playBossWarning) {
       window.audio.playBossWarning();
     } else if (window.audio && window.audio.playDamage) {
@@ -1841,11 +1868,11 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // SPAWNER MINION
+  // 生成者魔仆
   // ---------------------------------------------------------------------------
   _spawnMinion(game) {
     if (!game || !game.addEntity) return;
-    // Count existing minions from this spawner
+    // 统计此生成者现有的魔仆数量
     if (game.enemies) {
       let myMinions = 0;
       for (let i = 0; i < game.enemies.length; i++) {
@@ -1865,7 +1892,7 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // BOSS SUMMONER MINION
+  // Boss 召唤者魔仆
   // ---------------------------------------------------------------------------
   _spawnBossMinion(game, minionType) {
     if (!game || !game.addEntity) return;
@@ -1880,14 +1907,14 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // BOSS DRAGON: FIRE BREATH
+  // Boss 龙: 火焰吐息
   // ---------------------------------------------------------------------------
   _fireBreath(game) {
     if (!game || !window.BulletPatterns) return;
     if (!this._isInVisibleArea()) return;
     const player = game.player;
     if (!player || !player.active) return;
-    // Fire cone toward player
+    // 朝玩家喷射火焰锥
     const angle = Math.atan2(player.y - this.y, player.x - this.x);
     const coneCount = 7;
     const coneSpread = 40 * (Math.PI / 180);
@@ -1915,12 +1942,12 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // BOSS DRAGON: TAIL SWIPE (phase 2)
+  // Boss 龙: 尾扫(阶段 2)
   // ---------------------------------------------------------------------------
   _tailSwipe(game) {
     if (!game || !window.BulletPatterns) return;
     if (!this._isInVisibleArea()) return;
-    // Sweep bullets in an arc
+    // 以弧形横扫子弹
     const sourceCategory = this.isBoss ? 'boss' : 'normal';
     window.BulletPatterns.circle(
       this.x,
@@ -1933,7 +1960,7 @@ class Enemy {
     );
   }
   // ---------------------------------------------------------------------------
-  // VISIBLE AREA CHECK
+  // 可见区域检查
   // ---------------------------------------------------------------------------
   _isInVisibleArea() {
     var margin = 80;
@@ -1948,7 +1975,7 @@ class Enemy {
     if (!BulletPatterns) return;
     if (!this._isInVisibleArea()) return;
 
-    // Blind (steam reaction): chance to miss entirely
+    // 致盲(蒸汽反应): 完全脱靶几率
     if (this._blindTimer > 0 && this._blindAmount && Math.random() < this._blindAmount) {
       return; // Miss! Shot wasted
     }
@@ -1956,11 +1983,11 @@ class Enemy {
     const player = game.player;
     const cfg = this.bulletConfig;
 
-    // Available bullet patterns — default STG: fire downward; homing/aimed only for specialists
+    // 可用子弹模式 — 默认 STG: 向下射击;追踪/瞄准仅限特殊敌人
     const DOWN_POOL = ['down', 'downSpread', 'down'];
     const AIMED_AIS = ['sniper', 'sniperElite', 'boss', 'boss_guardian', 'boss_summoner', 'boss_dragon', 'boss_phantom'];
 
-    // Determine fire pattern based on AI type
+    // 根据 AI 类型确定开火模式
     let pattern;
     if (this.homingBullets || this.ai === 'homing') {
       pattern = 'aimed';
@@ -1987,13 +2014,13 @@ class Enemy {
     const baseX = this.x;
     const baseY = this.y + this.size;
 
-    // Determine source category for damage cap enforcement
+    // 确定来源类别以强制执行伤害上限
     const sourceCategory = this.isBoss ? 'boss'
       : (this.type === 'elite' || this.type === 'sniperElite' || this.type === 'titan' || this.type === 'colossus' || this.type === 'berserker' || this.isMidBoss) ? 'elite'
       : 'normal';
     const fireOpts = { sourceCategory: sourceCategory };
 
-    // Fire based on pattern
+    // 按模式开火
     if (pattern === 'down' && BulletPatterns.down) {
       BulletPatterns.down(baseX, baseY, cfg.count || 1, cfg.speed, cfg.damage, cfg.color, cfg.spreadAngle || 0, fireOpts);
     } else if (pattern === 'downSpread' && BulletPatterns.downSpread) {
@@ -2016,12 +2043,12 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // TAKE DAMAGE
+  // 受到伤害
   // ---------------------------------------------------------------------------
   takeDamage(amount) {
     if (!this.active) return;
 
-    // Shielder: damage goes to shield first
+    // 护盾者: damage goes to shield first
     if (this.shieldMaxHp > 0 && this.shieldHp > 0 && !this.shieldDepleted) {
       const shieldDmg = Math.min(amount, this.shieldHp);
       this.shieldHp -= shieldDmg;
@@ -2034,9 +2061,9 @@ class Enemy {
       if (amount <= 0) return true; // All absorbed by shield, enemy still alive
     }
 
-    // Boss Guardian: damage goes to active shields first
+    // Boss 守护者: damage goes to active shields first
     if (this.activeShields.length > 0 && amount > 0) {
-      // Damage closest shield to player (or first shield)
+      // 伤害离玩家最近的护盾(或第一个护盾)
       const liveShields = this.activeShields.filter(s => s.hp > 0);
       if (liveShields.length > 0) {
         const shield = liveShields[0];
@@ -2047,7 +2074,7 @@ class Enemy {
       }
     }
 
-    // Mirror: 有概率反弹伤害（带冷却，避免多武器连射瞬间连扣）
+    // 镜像: 有概率反弹伤害（带冷却，避免多武器连射瞬间连扣）
     if (this.type === 'mirror' && this.reflectChance > 0) {
       var nowMs = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
       if (!this._lastReflectAt || nowMs - this._lastReflectAt >= 400) {
@@ -2084,7 +2111,7 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // DEATH
+  // 死亡
   // ---------------------------------------------------------------------------
   _onDeath() {
     const game = window.game;
@@ -2092,24 +2119,24 @@ class Enemy {
 
     this.active = false;
 
-    // Return to the pool for reuse. Bosses, clones and afterimages are exempt:
-    // bosses are `new`-allocated, clones/afterimages carry per-instance
-    // monkey-patched state that setup() cannot restore.
+    // 归还对象池复用。Boss、克隆与残影除外:
+    // Boss 为 `new` 分配,克隆/残影携带实例级
+    // 猴子补丁状态,setup() 无法恢复。
     if (!this.isBoss && !this._isClone && !this._isAfterimage && game.enemyPool && !this._inPool) {
       this._inPool = true;
       game.returnToPool(game.enemyPool, this, 120);
     }
 
-    // Score, XP, Combo handled by main.js handleEnemyKilled - DO NOT duplicate
+    // 分数、经验、连击由 main.js handleEnemyKilled 处理 - 切勿重复
 
-    // Screen shake for boss
+    // Boss 的屏幕震动
     if (this.isBoss && game.addShake) {
       game.addShake(20);
     } else if (game.addShake) {
       game.addShake(3);
     }
 
-    // Particles
+    // 粒子
     if (window.ParticleSystem) {
       if (this.isBoss) {
         window.ParticleSystem.explosion(this.x, this.y, 'normal');
@@ -2120,7 +2147,7 @@ class Enemy {
       }
     }
 
-    // Splitter: spawn small enemies on death
+    // 分裂者: spawn small enemies on death
     if (this.type === 'splitter' && this.splitCount > 0 && this.splitType) {
       const splitTemplate = GAME_CONFIG.ENEMIES[this.splitType];
       if (splitTemplate) {
@@ -2157,7 +2184,7 @@ class Enemy {
       }
     }
 
-    // Kamikaze: explode on death, damage player in radius
+    // 神风: explode on death, damage player in radius
     if (this.type === 'kamikaze' && this.explodeRadius > 0 && this._isInVisibleArea()) {
       if (game.player && game.player.active) {
         const dx = game.player.x - this.x;
@@ -2173,13 +2200,13 @@ class Enemy {
           }
         }
       }
-      // Explosion visual
+      // 爆炸视觉
       if (window.spawnParticles) {
         window.spawnParticles(this.x, this.y, 'explosion');
       }
     }
 
-    // TimeBomb: delayed explosion that creates a lingering danger zone
+    // 时间Bomb: delayed explosion that creates a lingering danger zone
     if (this.type === 'timeBomb' && this._isInVisibleArea()) {
       var bombX = this.x;
       var bombY = this.y;
@@ -2188,14 +2215,14 @@ class Enemy {
       var bombRadius = this.timeBombRadius || 100;
       var bombDuration = this.timeBombDuration || 5000;
 
-      // Warning indicator (pulsing circle during delay)
+    // 警告指示(延时期间脉动圆圈)
       if (window.ParticleSystem) {
         window.ParticleSystem.spawn(bombX, bombY, {
           count: 6, speed: 30, life: bombDelay, colors: ['#ff6600', '#ff8800', '#ffaa00'], size: 3, gravity: 0
         });
       }
 
-      // After delay: create danger zone entity
+      // 延时后: 创建危险区实体
       var zone = {
         x: bombX, y: bombY,
         active: true, category: 'hazard',
@@ -2213,14 +2240,14 @@ class Enemy {
           if (!this.active) return;
           this._zoneTimer += dt * 1000;
 
-          // Delay phase: show warning
+          // 延时阶段: 显示警告
           if (!this._zoneDelayed) {
             this._zoneAlpha = Math.min(0.5, this._zoneAlpha + dt * 2);
             if (this._zoneTimer >= this._zoneDelay) {
               this._zoneDelayed = true;
               this._zoneTimer = 0;
               this._zoneAlpha = 0.6;
-              // Explosion effect on activation
+              // 激活时爆炸效果
               if (window.ParticleSystem) {
                 window.ParticleSystem.explosion(this.x, this.y, 'normal');
               }
@@ -2229,7 +2256,7 @@ class Enemy {
             return;
           }
 
-          // Active phase: damage player in zone
+          // 活跃阶段: 区域内伤害玩家
           var elapsed = this._zoneTimer;
           if (elapsed >= this._zoneDuration) {
             this.active = false;
@@ -2237,13 +2264,13 @@ class Enemy {
             return;
           }
 
-          // Fade out near end
+          // 接近结束时淡出
           var fadeStart = this._zoneDuration * 0.7;
           if (elapsed > fadeStart) {
             this._zoneAlpha = 0.6 * (1 - (elapsed - fadeStart) / (this._zoneDuration - fadeStart));
           }
 
-          // Tick damage
+          // 逐次伤害
           this._zoneTickTimer += dt * 1000;
           if (this._zoneTickTimer >= this._zoneTickInterval) {
             this._zoneTickTimer = 0;
@@ -2263,7 +2290,7 @@ class Enemy {
           if (!this.active || this._zoneAlpha <= 0) return;
           ctx.save();
           ctx.globalAlpha = this._zoneAlpha;
-          // Warning circle (pulsing during delay, solid during active)
+          // 警告圈(延时期间脉动,活跃期间实心)
           var pulse = this._zoneDelayed ? 1 : 0.7 + Math.sin(this._zoneTimer * 0.01) * 0.3;
           ctx.beginPath();
           ctx.arc(this.x, this.y, this._zoneRadius * pulse, 0, Math.PI * 2);
@@ -2272,7 +2299,7 @@ class Enemy {
           ctx.strokeStyle = this._zoneDelayed ? '#ff4400' : '#ff8800';
           ctx.lineWidth = 2;
           ctx.stroke();
-          // Inner ring
+          // 内环
           ctx.beginPath();
           ctx.arc(this.x, this.y, this._zoneRadius * 0.5 * pulse, 0, Math.PI * 2);
           ctx.strokeStyle = this._zoneDelayed ? '#ff6600' : '#ffaa00';
@@ -2284,7 +2311,7 @@ class Enemy {
       game.addEntity(zone);
     }
 
-    // Volatile affix: explode on death
+    // 易爆词缀: 死亡时爆炸
     if (this._volatile && this._volatileRadius > 0 && this._isInVisibleArea()) {
       if (game.player && game.player.active) {
         const dx = game.player.x - this.x;
@@ -2300,13 +2327,13 @@ class Enemy {
           }
         }
       }
-      // Explosion visual
+      // 爆炸视觉
       if (window.ParticleSystem) {
         window.ParticleSystem.explosion(this.x, this.y, 'normal');
       }
     }
 
-    // Item drop signal (items.js handles actual drops)
+    // 物品掉落信号(items.js 处理实际掉落)
     if (window.onEnemyKilled) {
       window.onEnemyKilled(this);
     }
@@ -2315,7 +2342,7 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // REMOVE FROM GAME
+  // 从游戏移除
   // ---------------------------------------------------------------------------
   _remove() {
     if (window.game && window.game.removeEntity) {
@@ -2324,7 +2351,7 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // DRAW
+  // 绘制
   // ---------------------------------------------------------------------------
   draw(ctx) {
     if (!this.active) return;
@@ -2344,16 +2371,16 @@ class Enemy {
       ctx.translate(_twX, _twY);
     }
 
-    // Damage flash
+    // 伤害闪烁
     const flash = this.flashTimer > 0 ? (Math.sin(this.flashTimer * 0.5) > 0) : false;
     const color = flash ? '#ffffff' : this.color;
 
-    // Draw HP bar when damaged (not at full HP)
+    // 受损时绘制 HP 条(非满 HP)
     if (this.damaged && this.hp > 0 && this.hp < this.maxHp) {
       this._drawHpBar(ctx);
     }
 
-    // Draw shape based on type - AIRCRAFT themed
+    // 按类型绘制形状 - 飞机主题
     switch (this.type) {
       case 'small':       this._drawFighter(ctx, color, false); break;
       case 'fastSmall':   this._drawInterceptor(ctx, color); break;
@@ -2411,7 +2438,7 @@ class Enemy {
       default:            this._drawFighter(ctx, color, false); break;
     }
 
-    // Status effect visual overlays
+    // 状态效果视觉覆盖
     if (this.frozenTimer > 0) {
       ctx.fillStyle = 'rgba(100, 200, 255, 0.4)';
       ctx.beginPath();
@@ -2446,8 +2473,8 @@ class Enemy {
       ctx.fill();
     }
 
-    // --- Elemental Reaction Overlays ---
-    // Shocked (lightning): yellow electric sparks
+    // --- 元素反应覆盖 ---
+    // 电击(闪电): 黄色电火花
     if (this._shockedTimer > 0) {
       ctx.strokeStyle = 'rgba(255, 255, 0, 0.6)';
       ctx.lineWidth = 1.5;
@@ -2461,7 +2488,7 @@ class Enemy {
         ctx.stroke();
       }
     }
-    // Paralyze: green-yellow electric cage
+    // 麻痹: 绿黄色电笼
     if (this._paralyzeTimer > 0) {
       ctx.fillStyle = 'rgba(170, 255, 0, 0.3)';
       ctx.beginPath();
@@ -2473,14 +2500,14 @@ class Enemy {
       ctx.arc(0, 0, this.size * 1.15, 0, Math.PI * 2);
       ctx.stroke();
     }
-    // Blind (steam): white fog overlay
+    // 致盲(蒸汽): 白色雾气覆盖
     if (this._blindTimer > 0) {
       ctx.fillStyle = 'rgba(220, 220, 255, 0.4)';
       ctx.beginPath();
       ctx.arc(0, 0, this.size * 1.2, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Vulnerable (shatter): cracked ice lines
+    // 易伤(碎裂): 冰裂纹线
     if (this._vulnerableTimer > 0) {
       ctx.strokeStyle = 'rgba(136, 255, 255, 0.7)';
       ctx.lineWidth = 1;
@@ -2494,14 +2521,14 @@ class Enemy {
       }
     }
 
-    // Elite affix visual indicators
+    // 精英词缀视觉指示
     if (this.affixes.length > 0) {
       this._drawAffixIndicators(ctx);
     }
 
-    // Boss phase transition glow effect
+    // Boss 阶段切换发光效果
     if (this.isBoss && this.bossPhase >= 0) {
-      // Persistent phase aura (subtle tint based on phase)
+      // 持续阶段光环(基于阶段的微妙色调)
       var phaseIntensity = this.bossPhase === 0 ? 0.15 : this.bossPhase === 1 ? 0.25 : 0.35;
       var phaseColor = this.bossPhase === 0 ? 'rgba(255,150,0,' : this.bossPhase === 1 ? 'rgba(255,50,0,' : 'rgba(255,0,0,';
       ctx.fillStyle = phaseColor + phaseIntensity + ')';
@@ -2509,14 +2536,14 @@ class Enemy {
       ctx.arc(0, 0, this.size * 1.2, 0, Math.PI * 2);
       ctx.fill();
 
-      // Transition flash (decaying after phase change)
+      // 切换闪光(阶段变化后衰减)
       if (this._phaseTintTimer > 0) {
         var flashAlpha = this._phaseTintIntensity * 0.5;
         ctx.fillStyle = 'rgba(255,200,0,' + flashAlpha + ')';
         ctx.beginPath();
         ctx.arc(0, 0, this.size * (1.4 + Math.sin(Date.now() * 0.01) * 0.2), 0, Math.PI * 2);
         ctx.fill();
-        // Outer ring pulse
+        // 外环脉动
         ctx.strokeStyle = 'rgba(255,100,0,' + (flashAlpha * 0.8) + ')';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -2529,7 +2556,7 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
-  // ELITE AFFIX VISUAL INDICATORS
+  // 精英词缀视觉指示
   // ---------------------------------------------------------------------------
   _drawAffixIndicators(ctx) {
     const time = Date.now() * 0.003;
@@ -2541,14 +2568,14 @@ class Enemy {
       const x = Math.cos(angle) * radius;
       const y = Math.sin(angle) * radius;
 
-      // Draw affix icon
+      // 绘制词缀图标
       ctx.fillStyle = affix.color;
       ctx.globalAlpha = 0.8 + Math.sin(time * 2) * 0.2;
       ctx.beginPath();
       ctx.arc(x, y, 3, 0, Math.PI * 2);
       ctx.fill();
 
-      // Draw affix name (small text)
+      // 绘制词缀名称(小文本)
       if (this.size > 15) {
         ctx.fillStyle = affix.color;
         ctx.font = '8px Arial';
@@ -2563,7 +2590,7 @@ class Enemy {
   // AIRCRAFT SHAPE DRAWING (飞机大战 - 飞机形状)
   // ---------------------------------------------------------------------------
 
-  // Helper: draw a standard fuselage (nose pointing up)
+  // 辅助: 绘制标准机身(机头朝上)
   _drawFuselage(ctx, w, h, color, noseY, bodyW, bodyH) {
     ctx.beginPath();
     ctx.moveTo(0, noseY);                          // nose tip
@@ -2579,7 +2606,7 @@ class Enemy {
     ctx.stroke();
   }
 
-  // Helper: cockpit highlight
+  // 辅助: 座舱高光
   _drawCockpit(ctx, x, y, r) {
     ctx.fillStyle = 'rgba(255,255,255,0.5)';
     ctx.beginPath();
@@ -2587,19 +2614,29 @@ class Enemy {
     ctx.fill();
   }
 
-  // Helper: engine glow
+  // 辅助: 引擎发光
   _drawEngineGlow(ctx, x, y, r, glowColor) {
-    const grad = ctx.createRadialGradient(x, y, 0, x, y, r);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.3, glowColor || '#ffaa00');
-    grad.addColorStop(1, 'rgba(255,100,0,0)');
+    // T16: 按颜色缓存渐变(参考几何 translate+scale,任意位置/尺寸像素级一致)
+    var gKey = glowColor || '#ffaa00';
+    var grad = _enemyGradientCache.engineGlow[gKey];
+    if (!grad) {
+      grad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.3, gKey);
+      grad.addColorStop(1, 'rgba(255,100,0,0)');
+      _enemyGradientCache.engineGlow[gKey] = grad;
+    }
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.scale(r, r);
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   }
 
-  // Helper: draw wing (left or right)
+  // 辅助: 绘制机翼(左或右)
   _drawWing(ctx, side, attachX, attachY, tipOffsetX, tipOffsetY, sweepFactor, color) {
     const dir = side === 'left' ? -1 : 1;
     ctx.beginPath();
@@ -2616,15 +2653,15 @@ class Enemy {
   }
 
   // ===========================================================================
-  // FIGHTERS
+  // 战斗机
   // ===========================================================================
 
-  // 'small': Tiny fighter plane - triangle body + small straight wings
+  // 'small': 微型战斗机 - 三角形机身 + 小型平直翼
   _drawFighter(ctx, color, sweptWings) {
     const r = this.size;
     const sweep = sweptWings ? r * 0.6 : 0;
 
-    // Fuselage
+    // 机身
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.4);
     ctx.lineTo(r * 0.35, -r * 0.1);
@@ -2638,7 +2675,7 @@ class Enemy {
     ctx.lineWidth = 0.8;
     ctx.stroke();
 
-    // Wings
+    // 机翼
     const wingBaseY = r * 0.1 + sweep * 0.3;
     ctx.beginPath();
     ctx.moveTo(r * 0.2, wingBaseY);
@@ -2657,15 +2694,15 @@ class Enemy {
     ctx.fillStyle = color;
     ctx.fill();
 
-    // Cockpit
+    // 座舱
     this._drawCockpit(ctx, 0, -r * 0.5, r * 0.22);
   }
 
-  // 'fastSmall': Swept-wing interceptor - narrow body + swept-back wings
+  // 'fastSmall': 后掠翼截击机 - 窄机身 + 后掠翼
   _drawInterceptor(ctx, color) {
     const r = this.size;
 
-    // Fuselage - narrow dart
+    // 机身 - narrow dart
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.6);
     ctx.lineTo(r * 0.22, -r * 0.2);
@@ -2676,7 +2713,7 @@ class Enemy {
     ctx.fillStyle = color;
     ctx.fill();
 
-    // Swept-back wings (delta) - swept backward
+    // 后掠翼(三角翼) - 向后掠
     ctx.beginPath();
     ctx.moveTo(r * 0.1, -r * 0.1);
     ctx.lineTo(r * 1.1, r * 0.55);
@@ -2694,18 +2731,18 @@ class Enemy {
     ctx.fillStyle = color;
     ctx.fill();
 
-    // Sharp cockpit
+    // 锐利座舱
     this._drawCockpit(ctx, 0, -r * 0.65, r * 0.18);
 
-    // Tail engine glow
+    // 尾部引擎发光
     this._drawEngineGlow(ctx, 0, r * 0.55, r * 0.25, '#ff6600');
   }
 
-  // 'medium': Standard fighter - triangle nose + wings + tail fins
+  // 'medium': 标准战斗机 - 三角机头 + 机翼 + 尾翼
   _drawStandardFighter(ctx, color) {
     const r = this.size;
 
-    // Fuselage
+    // 机身
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.3);
     ctx.lineTo(r * 0.4, -r * 0.15);
@@ -2721,7 +2758,7 @@ class Enemy {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Main wings
+    // 主翼
     ctx.beginPath();
     ctx.moveTo(r * 0.25, -r * 0.1);
     ctx.lineTo(r * 1.15, r * 0.25);
@@ -2739,7 +2776,7 @@ class Enemy {
     ctx.fillStyle = color;
     ctx.fill();
 
-    // Tail fins
+    // 尾翼
     ctx.beginPath();
     ctx.moveTo(r * 0.12, r * 0.65);
     ctx.lineTo(r * 0.45, r * 0.95);
@@ -2755,18 +2792,18 @@ class Enemy {
     ctx.fillStyle = color;
     ctx.fill();
 
-    // Cockpit
+    // 座舱
     this._drawCockpit(ctx, 0, -r * 0.5, r * 0.25);
 
-    // Engine glow
+    // 引擎发光
     this._drawEngineGlow(ctx, 0, r * 0.7, r * 0.2, '#ffaa00');
   }
 
-  // 'elite': Heavy fighter - larger, twin tails, engine glow
+  // 'elite': 重型战斗机 - 更大、双尾翼、引擎发光
   _drawHeavyFighter(ctx, color) {
     const r = this.size;
 
-    // Fuselage - thicker
+    // 机身 - thicker
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.2);
     ctx.lineTo(r * 0.5, -r * 0.1);
@@ -2782,7 +2819,7 @@ class Enemy {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Main wings - larger
+    // 主翼 - larger
     ctx.beginPath();
     ctx.moveTo(r * 0.3, -r * 0.05);
     ctx.lineTo(r * 1.2, r * 0.25);
@@ -2800,7 +2837,7 @@ class Enemy {
     ctx.fillStyle = color;
     ctx.fill();
 
-    // Twin tail fins (vertical stabilizers)
+    // 双尾翼(垂直安定面)
     ctx.beginPath();
     ctx.moveTo(r * 0.15, r * 0.55);
     ctx.lineTo(r * 0.6, r * 1.0);
@@ -2816,20 +2853,20 @@ class Enemy {
     ctx.fillStyle = color;
     ctx.fill();
 
-    // Cockpit
+    // 座舱
     this._drawCockpit(ctx, 0, -r * 0.45, r * 0.28);
 
-    // Glowing engines
+    // 发光引擎
     this._drawEngineGlow(ctx, r * 0.25, r * 0.7, r * 0.18, '#ff8800');
     this._drawEngineGlow(ctx, -r * 0.25, r * 0.7, r * 0.18, '#ff8800');
   }
 
-  // 'weaver': Agile fighter - curved body, swept wings, flowing shape
+  // 'weaver': 敏捷战斗机 - 弧形机身、后掠翼、流畅外形
   _drawAgileFighter(ctx, color) {
     const r = this.size;
     const sway = Math.sin(this.moveTimer * 0.01) * r * 0.25;
 
-    // Curved fuselage
+    // 弧形机身
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.3);
     ctx.quadraticCurveTo(r * 0.45 + sway, -r * 0.2, r * 0.3, r * 0.5);
@@ -2844,7 +2881,7 @@ class Enemy {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Swept wings
+    // 后掠翼
     ctx.beginPath();
     ctx.moveTo(r * 0.2, -r * 0.05);
     ctx.lineTo(r * 1.05, r * 0.4);
@@ -2862,19 +2899,19 @@ class Enemy {
     ctx.fillStyle = color;
     ctx.fill();
 
-    // Streamlined cockpit
+    // 流线型座舱
     this._drawCockpit(ctx, 0, -r * 0.55, r * 0.22);
   }
 
   // ===========================================================================
-  // BOMBERS
+  // 轰炸机
   // ===========================================================================
 
-  // 'sniper': Long-range bomber - elongated body, wide wingspan
+  // 'sniper': 远程轰炸机 - 拉长机身、宽翼展
   _drawBomber(ctx, color) {
     const r = this.size;
 
-    // Long fuselage
+    // 长机身
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.4);
     ctx.lineTo(r * 0.25, -r * 0.6);
@@ -2890,7 +2927,7 @@ class Enemy {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Wide wingspan
+    // 宽翼展
     ctx.beginPath();
     ctx.moveTo(r * 0.2, -r * 0.1);
     ctx.lineTo(r * 1.4, r * 0.35);
@@ -2908,7 +2945,7 @@ class Enemy {
     ctx.fillStyle = color;
     ctx.fill();
 
-    // Tail section
+    // 尾部
     ctx.beginPath();
     ctx.moveTo(r * 0.08, r * 0.7);
     ctx.lineTo(r * 0.55, r * 1.05);
@@ -2918,20 +2955,20 @@ class Enemy {
     ctx.fillStyle = 'rgba(255,255,255,0.15)';
     ctx.fill();
 
-    // Bomber cockpit (bubble style)
+    // 轰炸机座舱(气泡式)
     this._drawCockpit(ctx, 0, -r * 0.7, r * 0.22);
 
-    // Four engine glows
+    // 四个引擎发光
     this._drawEngineGlow(ctx, r * 0.3, r * 0.55, r * 0.12, '#ffaa00');
     this._drawEngineGlow(ctx, -r * 0.3, r * 0.55, r * 0.12, '#ffaa00');
   }
 
-  // 'sniperElite': Precision bomber - thin long body, targeting sight
+  // 'sniperElite': 精准轰炸机 - 细长机身、瞄准镜
   _drawPrecisionBomber(ctx, color) {
     const r = this.size;
     const player = window.game ? window.game.player : null;
 
-    // Thin elongated fuselage
+    // 细长机身
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.5);
     ctx.lineTo(r * 0.2, -r * 0.4);
@@ -2947,7 +2984,7 @@ class Enemy {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Precision wings
+    // 精准机翼
     ctx.beginPath();
     ctx.moveTo(r * 0.15, -r * 0.05);
     ctx.lineTo(r * 1.2, r * 0.4);
@@ -2965,7 +3002,7 @@ class Enemy {
     ctx.fillStyle = color;
     ctx.fill();
 
-    // Targeting line toward player (keep existing behavior)
+    // 朝玩家的瞄准线(保留现有行为)
     if (player && player.active) {
       const dx = player.x - this.x;
       const dy = player.y - this.y;
@@ -2982,7 +3019,7 @@ class Enemy {
         ctx.lineTo(endX, endY);
         ctx.stroke();
         ctx.setLineDash([]);
-        // Targeting crosshair at end
+        // 末端的瞄准十字准星
         ctx.strokeStyle = 'rgba(255,50,50,0.8)';
         ctx.lineWidth = 1;
         ctx.beginPath();
@@ -2997,15 +3034,15 @@ class Enemy {
       }
     }
 
-    // Cockpit
+    // 座舱
     this._drawCockpit(ctx, 0, -r * 0.6, r * 0.18);
   }
 
-  // 'tank': Heavy bomber - very wide, slow, bomb bay
+  // 'tank': 重型轰炸机 - 非常宽、缓慢、弹舱
   _drawHeavyBomber(ctx, color) {
     const r = this.size;
 
-    // Very wide fuselage
+    // 非常宽的机身
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.0);
     ctx.lineTo(r * 0.7, -r * 0.1);
@@ -3021,7 +3058,7 @@ class Enemy {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Extra wide wings (squared off - bomber style)
+    // 超宽机翼(平直 - 轰炸机风格)
     ctx.beginPath();
     ctx.moveTo(r * 0.35, -r * 0.05);
     ctx.lineTo(r * 1.5, r * 0.3);
@@ -3043,7 +3080,7 @@ class Enemy {
     ctx.fill();
     ctx.stroke();
 
-    // Bomb bay markings (rectangles on belly)
+    // 弹舱标记(机腹矩形)
     ctx.strokeStyle = 'rgba(255,200,50,0.4)';
     ctx.lineWidth = 1;
     for (let i = -1; i <= 1; i++) {
@@ -3051,21 +3088,21 @@ class Enemy {
       ctx.strokeRect(bx - r * 0.15, r * 0.3, r * 0.3, r * 0.25);
     }
 
-    // Four engines in wings
+    // 机翼内四个引擎
     for (let s = -1; s <= 1; s += 2) {
       this._drawEngineGlow(ctx, s * r * 0.9, r * 0.25, r * 0.14, '#ffaa00');
       this._drawEngineGlow(ctx, s * r * 1.2, r * 0.38, r * 0.14, '#ffaa00');
     }
 
-    // Cockpit
+    // 座舱
     this._drawCockpit(ctx, 0, -r * 0.3, r * 0.22);
   }
 
-  // 'shielder': Armored bomber - thick body, shield ring
+  // 'shielder': 装甲轰炸机 - 厚机身、护盾环
   _drawArmoredBomber(ctx, color) {
     const r = this.size;
 
-    // Shield ring (keep existing shield logic)
+    // 护盾环(保留现有护盾逻辑)
     if (this.shieldHp > 0 && !this.shieldDepleted) {
       const shieldAlpha = 0.3 + (this.shieldHp / this.shieldMaxHp) * 0.4;
       let shieldStroke = this.shieldColor;
@@ -3096,7 +3133,7 @@ class Enemy {
       ctx.stroke();
     }
 
-    // Thick armored fuselage
+    // 厚重装甲机身
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.1);
     ctx.lineTo(r * 0.55, -r * 0.1);
@@ -3112,7 +3149,7 @@ class Enemy {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Armored wings
+    // 装甲机翼
     ctx.beginPath();
     ctx.moveTo(r * 0.3, r * 0.05);
     ctx.lineTo(r * 1.1, r * 0.3);
@@ -3130,19 +3167,19 @@ class Enemy {
     ctx.fillStyle = color;
     ctx.fill();
 
-    // Cockpit
+    // 座舱
     this._drawCockpit(ctx, 0, -r * 0.35, r * 0.24);
   }
 
   // ===========================================================================
-  // SPECIAL AIRCRAFT
+  // 特殊飞机
   // ===========================================================================
 
-  // 'splitter': Drone carrier - boxy body with side drones
+  // 'splitter': 无人机母舰 - 方盒机身带侧翼无人机
   _drawDroneCarrier(ctx, color) {
     const r = this.size;
 
-    // Boxy fuselage
+    // 方盒机身
     ctx.beginPath();
     ctx.moveTo(0, -r * 0.9);
     ctx.lineTo(r * 0.5, -r * 0.15);
@@ -3156,7 +3193,7 @@ class Enemy {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Deck markings
+    // 甲板标记
     ctx.strokeStyle = 'rgba(255,255,255,0.2)';
     ctx.lineWidth = 0.5;
     for (let sy = -r * 0.2; sy <= r * 0.3; sy += r * 0.25) {
@@ -3166,7 +3203,7 @@ class Enemy {
       ctx.stroke();
     }
 
-    // Side drones (small attached planes)
+    // 侧翼无人机(小型附挂飞机)
     const wobble = Math.sin(this.moveTimer * 0.005) * r * 0.15;
     for (let side = -1; side <= 1; side += 2) {
       const dx = side * (r * 0.6 + wobble);
@@ -3183,15 +3220,15 @@ class Enemy {
       ctx.stroke();
     }
 
-    // Cockpit/bridge
+    // 座舱/bridge
     this._drawCockpit(ctx, 0, -r * 0.4, r * 0.2);
   }
 
-  // 'spawner': Carrier - larger body, hangar deck shape, orbiting drones
+  // 'spawner': 航母 - 更大机身、机库甲板形状、环绕无人机
   _drawCarrier(ctx, color) {
     const r = this.size;
 
-    // Large carrier hull
+    // 大型航母船体
     ctx.beginPath();
     ctx.moveTo(0, -r * 0.8);
     ctx.lineTo(r * 0.7, -r * 0.1);
@@ -3207,7 +3244,7 @@ class Enemy {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Hangar deck (flat top with runway markings)
+    // 机库甲板(平顶带跑道标记)
     ctx.beginPath();
     ctx.moveTo(-r * 0.5, -r * 0.1);
     ctx.lineTo(r * 0.5, -r * 0.1);
@@ -3220,7 +3257,7 @@ class Enemy {
     ctx.lineWidth = 0.5;
     ctx.stroke();
 
-    // Orbiting drones (small triangles)
+    // 环绕无人机(小三角形)
     const count = 3;
     for (let i = 0; i < count; i++) {
       const angle = (Math.PI * 2 / count) * i + this.moveTimer * 0.003;
@@ -3239,15 +3276,15 @@ class Enemy {
       ctx.stroke();
     }
 
-    // Bridge/superstructure
+    // 舰桥/上层建筑
     this._drawCockpit(ctx, 0, -r * 0.3, r * 0.22);
 
-    // Engine glow
+    // 引擎发光
     this._drawEngineGlow(ctx, -r * 0.35, r * 0.7, r * 0.15, '#ff8800');
     this._drawEngineGlow(ctx, r * 0.35, r * 0.7, r * 0.15, '#ff8800');
   }
 
-  // 'charger': Ramming interceptor - arrowhead shape, engine trail
+  // 'charger': 冲撞截击机 - 箭头形、引擎拖尾
   _drawRammingInterceptor(ctx, color) {
     const r = this.size;
     let angle = 0;
@@ -3257,7 +3294,7 @@ class Enemy {
     ctx.save();
     ctx.rotate(angle);
 
-    // Arrowhead fuselage
+    // 箭头形机身
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.4);
     ctx.lineTo(r * 0.55, -r * 0.3);
@@ -3273,7 +3310,7 @@ class Enemy {
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // Forward-swept canards (small forward wings)
+    // 前掠鸭翼(小型前置翼)
     ctx.beginPath();
     ctx.moveTo(r * 0.2, -r * 0.5);
     ctx.lineTo(r * 0.7, -r * 0.7);
@@ -3289,32 +3326,40 @@ class Enemy {
     ctx.fillStyle = this.isCharging ? '#ffffff' : color;
     ctx.fill();
 
-    // Engine trail (when charging)
+    // 引擎拖尾(冲锋时)
     if (this.isCharging) {
-      const trailGrad = ctx.createLinearGradient(0, r * 0.5, 0, r * 2);
-      trailGrad.addColorStop(0, 'rgba(255,200,50,0.8)');
-      trailGrad.addColorStop(0.5, 'rgba(255,100,0,0.4)');
-      trailGrad.addColorStop(1, 'rgba(255,0,0,0)');
+      // T16: 缓存渐变,参考几何 + scale(r,r) 映射实际尺寸
+      var trailGrad = _enemyGradientCache.chargerTrail;
+      if (!trailGrad) {
+        trailGrad = ctx.createLinearGradient(0, 0.5, 0, 2);
+        trailGrad.addColorStop(0, 'rgba(255,200,50,0.8)');
+        trailGrad.addColorStop(0.5, 'rgba(255,100,0,0.4)');
+        trailGrad.addColorStop(1, 'rgba(255,0,0,0)');
+        _enemyGradientCache.chargerTrail = trailGrad;
+      }
+      ctx.save();
+      ctx.scale(r, r);
       ctx.fillStyle = trailGrad;
       ctx.beginPath();
-      ctx.moveTo(-r * 0.1, r * 0.6);
-      ctx.lineTo(r * 0.1, r * 0.6);
-      ctx.lineTo(r * 0.25, r * 1.8);
-      ctx.lineTo(-r * 0.25, r * 1.8);
+      ctx.moveTo(-0.1, 0.6);
+      ctx.lineTo(0.1, 0.6);
+      ctx.lineTo(0.25, 1.8);
+      ctx.lineTo(-0.25, 1.8);
       ctx.closePath();
       ctx.fill();
+      ctx.restore();
     }
 
-    // Cockpit highlight
+    // 座舱 highlight
     this._drawCockpit(ctx, 0, -r * 0.5, r * 0.2);
     ctx.restore();
   }
 
-  // 'teleporter': Stealth fighter - angular stealth-bomber shape
+  // 'teleporter': 隐形战斗机 - 棱角隐形轰炸机外形
   _drawStealthFighter(ctx, color) {
     const r = this.size;
 
-    // Teleport effect - dashed ring
+    // 传送效果 - 虚线环
     ctx.setLineDash([4, 4]);
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
@@ -3323,7 +3368,7 @@ class Enemy {
     ctx.stroke();
     ctx.setLineDash([]);
 
-    // Angular stealth fuselage (B-2 style from top down)
+    // 棱角隐形机身(俯视 B-2 风格)
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.2);
     ctx.lineTo(r * 0.8, -r * 0.3);
@@ -3343,32 +3388,39 @@ class Enemy {
     ctx.lineWidth = 1.2;
     ctx.stroke();
 
-    // Cockpit (small, stealthy)
+    // 座舱 (small, stealthy)
     ctx.fillStyle = 'rgba(100,200,255,0.5)';
     ctx.beginPath();
     ctx.arc(0, -r * 0.2, r * 0.15, 0, Math.PI * 2);
     ctx.fill();
 
-    // Core glow (teleport signature)
-    const coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.35);
-    coreGrad.addColorStop(0, '#ffffff');
-    coreGrad.addColorStop(1, 'rgba(0,0,0,0)');
+    // 核心发光(传送标志)
+    var coreGrad = _enemyGradientCache.stealthCore;
+    if (!coreGrad) {
+      coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      coreGrad.addColorStop(0, '#ffffff');
+      coreGrad.addColorStop(1, 'rgba(0,0,0,0)');
+      _enemyGradientCache.stealthCore = coreGrad;
+    }
+    ctx.save();
+    ctx.scale(r * 0.35, r * 0.35);
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   }
 
-  // 'swarmer': Drone swarm - multiple small planes clustered
+  // 'swarmer': 无人机群 - 多架小型飞机成群
   _drawDroneSwarm(ctx, color) {
     const r = this.size;
     const wobble = Math.sin(this.moveTimer * 0.01 + this.swarmPhase) * 0.3;
-    // 4 small drone planes arranged in cluster
+    // 4 架小型无人机成簇排列
     for (let i = 0; i < 4; i++) {
       const angle = (Math.PI * 2 / 4) * i + wobble;
       const cx = Math.cos(angle) * r * 0.55;
       const cy = Math.sin(angle) * r * 0.55;
-      // Mini triangle plane
+      // 迷你三角飞机
       ctx.beginPath();
       ctx.moveTo(cx, cy - r * 0.45);
       ctx.lineTo(cx + r * 0.2, cy + r * 0.15);
@@ -3379,7 +3431,7 @@ class Enemy {
       ctx.strokeStyle = 'rgba(255,255,255,0.3)';
       ctx.lineWidth = 0.4;
       ctx.stroke();
-      // Mini wing stubs
+      // 迷你翼根
       ctx.beginPath();
       ctx.moveTo(cx + r * 0.05, cy - r * 0.1);
       ctx.lineTo(cx + r * 0.35, cy + r * 0.05);
@@ -3395,26 +3447,35 @@ class Enemy {
       ctx.fillStyle = color;
       ctx.fill();
     }
-    // Central core
+    // 中央核心
     this._drawCockpit(ctx, 0, 0, r * 0.25);
   }
 
-  // 'kamikaze': Suicide drone - arrow shape, pulsing red glow
+  // 'kamikaze': 自杀无人机 - 箭头形、脉动红光
   _drawSuicideDrone(ctx, color) {
     const r = this.size;
     const flash = 0.5 + Math.sin(this.moveTimer * 0.02) * 0.5;
 
-    // Pulsing red outer glow
-    const outerGrad = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.6);
+    // 脉动红色外发光
+    // T16: 缓存渐变;脉动 alpha 通过 addColorStop 覆盖同 offset(不重建渐变)
+    var outerGrad = _enemyGradientCache.suicideGlow;
+    if (!outerGrad) {
+      outerGrad = ctx.createRadialGradient(0, 0, 0.125, 0, 0, 1);
+      outerGrad.addColorStop(0, 'rgba(255,30,0,0.7)');
+      outerGrad.addColorStop(0.5, 'rgba(255,0,0,0.3)');
+      outerGrad.addColorStop(1, 'rgba(255,0,0,0)');
+      _enemyGradientCache.suicideGlow = outerGrad;
+    }
     outerGrad.addColorStop(0, `rgba(255,30,0,${0.7 + flash * 0.3})`);
-    outerGrad.addColorStop(0.5, `rgba(255,0,0,${0.3})`);
-    outerGrad.addColorStop(1, 'rgba(255,0,0,0)');
+    ctx.save();
+    ctx.scale(r * 1.6, r * 1.6);
     ctx.fillStyle = outerGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.6, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    // Arrow body
+    // 箭头主体
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.3);
     ctx.lineTo(r * 0.5, -r * 0.2);
@@ -3430,7 +3491,7 @@ class Enemy {
     ctx.lineWidth = 1.5;
     ctx.stroke();
 
-    // Danger marks (X on body)
+    // 危险标记(机身 X)
     ctx.strokeStyle = 'rgba(255,255,255,0.7)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -3440,21 +3501,29 @@ class Enemy {
     ctx.lineTo(-r * 0.25, r * 0.15);
     ctx.stroke();
 
-    // Cockpit (blood red glow)
-    const cockpitGrad = ctx.createRadialGradient(0, -r * 0.3, 0, 0, -r * 0.3, r * 0.2);
-    cockpitGrad.addColorStop(0, '#ffffff');
+    // 座舱 (blood red glow)
+    var cockpitGrad = _enemyGradientCache.suicideCockpit;
+    if (!cockpitGrad) {
+      cockpitGrad = ctx.createRadialGradient(0, -1.5, 0, 0, -1.5, 1);
+      cockpitGrad.addColorStop(0, '#ffffff');
+      cockpitGrad.addColorStop(0.5, 'rgba(255,50,50,0.6)');
+      cockpitGrad.addColorStop(1, 'rgba(255,0,0,0)');
+      _enemyGradientCache.suicideCockpit = cockpitGrad;
+    }
     cockpitGrad.addColorStop(0.5, `rgba(255,50,50,${0.6 + flash * 0.4})`);
-    cockpitGrad.addColorStop(1, 'rgba(255,0,0,0)');
+    ctx.save();
+    ctx.scale(r * 0.2, r * 0.2);
     ctx.fillStyle = cockpitGrad;
     ctx.beginPath();
-    ctx.arc(0, -r * 0.3, r * 0.2, 0, Math.PI * 2);
+    ctx.arc(0, -1.5, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   }
 
-  // 'obstacle': Asteroid/debris - irregular rocky shape
+  // 'obstacle': 小行星/碎片 - 不规则岩石形状
   _drawAsteroid(ctx, color) {
     const r = this.size;
-    // Irregular jagged asteroid shape
+    // 不规则锯齿小行星形状
     const points = 10;
     ctx.beginPath();
     for (let i = 0; i < points; i++) {
@@ -3471,7 +3540,7 @@ class Enemy {
     ctx.strokeStyle = '#888888';
     ctx.lineWidth = 2;
     ctx.stroke();
-    // Rocky texture - craters
+    // 岩石纹理 - 陨石坑
     ctx.fillStyle = 'rgba(80,80,80,0.5)';
     ctx.beginPath();
     ctx.arc(-r * 0.2, -r * 0.15, r * 0.18, 0, Math.PI * 2);
@@ -3482,7 +3551,7 @@ class Enemy {
     ctx.beginPath();
     ctx.arc(0, r * 0.3, r * 0.1, 0, Math.PI * 2);
     ctx.fill();
-    // Highlight edge
+    // 高光边缘
     ctx.strokeStyle = 'rgba(255,255,255,0.15)';
     ctx.lineWidth = 0.5;
     ctx.beginPath();
@@ -3491,24 +3560,31 @@ class Enemy {
   }
 
   // ===========================================================================
-  // BATTLESHIPS (BOSSES)
+  // 战舰(Boss)
   // ===========================================================================
 
-  // 'boss': Massive battleship - complex multi-part shape with turrets, bridge, engine
+  // 'boss': 巨型战舰 - 带炮塔、舰桥、引擎的复杂多部件外形
   _drawBattleship(ctx, color) {
     const r = this.size;
 
-    // Outer glow (red)
-    const glowGrad = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.4);
-    glowGrad.addColorStop(0, 'rgba(255,30,0,0.5)');
-    glowGrad.addColorStop(0.5, 'rgba(255,0,0,0.15)');
-    glowGrad.addColorStop(1, 'rgba(255,0,0,0)');
+    // 外发光(红)
+    var glowGrad = _enemyGradientCache.battleshipGlow;
+    if (!glowGrad) {
+      glowGrad = ctx.createRadialGradient(0, 0, 0.3 / 1.4, 0, 0, 1);
+      glowGrad.addColorStop(0, 'rgba(255,30,0,0.5)');
+      glowGrad.addColorStop(0.5, 'rgba(255,0,0,0.15)');
+      glowGrad.addColorStop(1, 'rgba(255,0,0,0)');
+      _enemyGradientCache.battleshipGlow = glowGrad;
+    }
+    ctx.save();
+    ctx.scale(r * 1.4, r * 1.4);
     ctx.fillStyle = glowGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.4, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    // Main hull - massive elongated shape
+    // 主船体 - 巨大拉长外形
     ctx.beginPath();
     ctx.moveTo(0, -r * 1.0);
     ctx.lineTo(r * 0.7, -r * 0.4);
@@ -3526,7 +3602,7 @@ class Enemy {
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Bridge/superstructure
+    // 舰桥/上层建筑
     ctx.beginPath();
     ctx.moveTo(0, -r * 0.35);
     ctx.lineTo(r * 0.25, r * 0.05);
@@ -3540,7 +3616,7 @@ class Enemy {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Turrets (side gun batteries)
+    // 炮塔(侧舷炮组)
     for (let side = -1; side <= 1; side += 2) {
       for (let ty = -0.1; ty <= 0.4; ty += 0.25) {
         ctx.beginPath();
@@ -3550,7 +3626,7 @@ class Enemy {
         ctx.strokeStyle = 'rgba(255,255,255,0.3)';
         ctx.lineWidth = 0.8;
         ctx.stroke();
-        // Turret barrel
+        // 炮塔炮管
         ctx.beginPath();
         ctx.moveTo(side * r * 0.55, r * ty);
         ctx.lineTo(side * r * 0.65, r * (ty + 0.06));
@@ -3559,12 +3635,12 @@ class Enemy {
       }
     }
 
-    // Engine glow (large afterburners)
+    // 引擎发光 (large afterburners)
     this._drawEngineGlow(ctx, -r * 0.35, r * 0.7, r * 0.22, '#ff3300');
     this._drawEngineGlow(ctx, 0, r * 0.75, r * 0.25, '#ff4400');
     this._drawEngineGlow(ctx, r * 0.35, r * 0.7, r * 0.22, '#ff3300');
 
-    // Phase rings
+    // 阶段环
     if (this.bossPhase >= 0) {
       ctx.strokeStyle = 'rgba(255,255,100,0.5)';
       ctx.lineWidth = 1.5;
@@ -3578,7 +3654,7 @@ class Enemy {
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
       ctx.stroke();
-      // Spinning outer ring
+      // 旋转外环
       const rotAngle = (this.moveTimer * 0.004) % (Math.PI * 2);
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.lineWidth = 1;
@@ -3592,21 +3668,28 @@ class Enemy {
     }
   }
 
-  // 'boss_guardian': Battleship with shield turrets
+  // 'boss_guardian': 带护盾炮塔的战舰
   _drawBattleshipGuardian(ctx, color) {
     const r = this.size;
 
-    // Outer glow (blue)
-    const glowGrad = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.4);
-    glowGrad.addColorStop(0, 'rgba(68,136,255,0.5)');
-    glowGrad.addColorStop(0.5, 'rgba(68,136,255,0.15)');
-    glowGrad.addColorStop(1, 'rgba(68,136,255,0)');
+    // 外发光(蓝)
+    var glowGrad = _enemyGradientCache.guardianGlow;
+    if (!glowGrad) {
+      glowGrad = ctx.createRadialGradient(0, 0, 0.3 / 1.4, 0, 0, 1);
+      glowGrad.addColorStop(0, 'rgba(68,136,255,0.5)');
+      glowGrad.addColorStop(0.5, 'rgba(68,136,255,0.15)');
+      glowGrad.addColorStop(1, 'rgba(68,136,255,0)');
+      _enemyGradientCache.guardianGlow = glowGrad;
+    }
+    ctx.save();
+    ctx.scale(r * 1.4, r * 1.4);
     ctx.fillStyle = glowGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.4, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    // Main hull
+    // 主船体
     ctx.beginPath();
     ctx.moveTo(0, -r * 0.9);
     ctx.lineTo(r * 0.65, -r * 0.3);
@@ -3624,7 +3707,7 @@ class Enemy {
     ctx.lineWidth = 3;
     ctx.stroke();
 
-    // Bridge
+    // 舰桥
     ctx.beginPath();
     ctx.moveTo(0, -r * 0.3);
     ctx.lineTo(r * 0.2, r * 0.05);
@@ -3635,20 +3718,30 @@ class Enemy {
     ctx.fillStyle = 'rgba(255,255,255,0.18)';
     ctx.fill();
 
-    // Rotating shield orbs (keep existing logic)
+    // 旋转护盾球(保留现有逻辑)
     for (const shield of this.activeShields) {
       if (shield.hp <= 0) continue;
       const sx = Math.cos(shield.angle) * shield.radius;
       const sy = Math.sin(shield.angle) * shield.radius;
       const shieldHpPercent = shield.hp / shield.maxHp;
+      var shieldGrad = _enemyGradientCache.guardianShield;
+      if (!shieldGrad) {
+        shieldGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+        shieldGrad.addColorStop(0, 'rgba(200,220,255,0.8)');
+        shieldGrad.addColorStop(0.6, 'rgba(100,150,255,0.5)');
+        shieldGrad.addColorStop(1, 'rgba(50,100,255,0)');
+        _enemyGradientCache.guardianShield = shieldGrad;
+      }
+      ctx.save();
+      ctx.translate(sx, sy);
+      ctx.scale(r * 0.2, r * 0.2);
+      ctx.fillStyle = shieldGrad;
+      ctx.beginPath();
+      ctx.arc(0, 0, 1, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
       ctx.beginPath();
       ctx.arc(sx, sy, r * 0.2, 0, Math.PI * 2);
-      const shieldGrad = ctx.createRadialGradient(sx, sy, 0, sx, sy, r * 0.2);
-      shieldGrad.addColorStop(0, 'rgba(200,220,255,0.8)');
-      shieldGrad.addColorStop(0.6, 'rgba(100,150,255,0.5)');
-      shieldGrad.addColorStop(1, 'rgba(50,100,255,0)');
-      ctx.fillStyle = shieldGrad;
-      ctx.fill();
       ctx.strokeStyle = 'rgba(255,255,255,0.7)';
       ctx.lineWidth = 1.5;
       ctx.stroke();
@@ -3661,7 +3754,7 @@ class Enemy {
       }
     }
 
-    // Turrets
+    // 炮塔
     for (let side = -1; side <= 1; side += 2) {
       ctx.beginPath();
       ctx.arc(side * r * 0.5, r * 0.15, r * 0.09, 0, Math.PI * 2);
@@ -3670,18 +3763,18 @@ class Enemy {
       ctx.stroke();
     }
 
-    // Engine glow
+    // 引擎发光
     this._drawEngineGlow(ctx, -r * 0.3, r * 0.65, r * 0.2, '#4488ff');
     this._drawEngineGlow(ctx, r * 0.3, r * 0.65, r * 0.2, '#4488ff');
 
-    // Inner ring
+    // 内环
     ctx.strokeStyle = 'rgba(255,255,255,0.25)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2);
     ctx.stroke();
 
-    // Phase indicators
+    // 阶段指示
     if (this.bossPhase >= 0) {
       ctx.strokeStyle = 'rgba(255,255,100,0.5)';
       ctx.lineWidth = 1.5;
@@ -3698,21 +3791,28 @@ class Enemy {
     }
   }
 
-  // 'boss_summoner': Carrier battleship with minions
+  // 'boss_summoner': 带魔仆的航母战舰
   _drawBattleshipSummoner(ctx, color) {
     const r = this.size;
 
-    // Outer glow (purple)
-    const glowGrad = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.5);
-    glowGrad.addColorStop(0, 'rgba(170,68,255,0.5)');
-    glowGrad.addColorStop(0.5, 'rgba(170,68,255,0.15)');
-    glowGrad.addColorStop(1, 'rgba(170,68,255,0)');
+    // 外发光(紫)
+    var glowGrad = _enemyGradientCache.summonerGlow;
+    if (!glowGrad) {
+      glowGrad = ctx.createRadialGradient(0, 0, 0.3 / 1.5, 0, 0, 1);
+      glowGrad.addColorStop(0, 'rgba(170,68,255,0.5)');
+      glowGrad.addColorStop(0.5, 'rgba(170,68,255,0.15)');
+      glowGrad.addColorStop(1, 'rgba(170,68,255,0)');
+      _enemyGradientCache.summonerGlow = glowGrad;
+    }
+    ctx.save();
+    ctx.scale(r * 1.5, r * 1.5);
     ctx.fillStyle = glowGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    // Carrier hull (wide, flat top for launching)
+    // 航母船体(宽、平顶用于起飞)
     ctx.beginPath();
     ctx.moveTo(0, -r * 0.7);
     ctx.lineTo(r * 0.75, -r * 0.1);
@@ -3728,7 +3828,7 @@ class Enemy {
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // Flight deck markings
+    // 飞行甲板标记
     ctx.strokeStyle = 'rgba(255,255,255,0.15)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -3738,7 +3838,7 @@ class Enemy {
     ctx.lineTo(r * 0.5, r * 0.2);
     ctx.stroke();
 
-    // Bridge tower
+    // 舰桥 tower
     ctx.beginPath();
     ctx.moveTo(0, -r * 0.25);
     ctx.lineTo(r * 0.18, r * 0.0);
@@ -3749,12 +3849,12 @@ class Enemy {
     ctx.fillStyle = 'rgba(255,255,255,0.2)';
     ctx.fill();
 
-    // Orbiting minion drones
+    // 环绕魔仆无人机
     for (let i = 0; i < 4; i++) {
       const angle = (Math.PI * 2 / 4) * i + this.moveTimer * 0.002;
       const ox = Math.cos(angle) * r * 0.7;
       const oy = Math.sin(angle) * r * 0.7;
-      // Mini plane shape
+      // 迷你飞机外形
       ctx.beginPath();
       ctx.moveTo(ox, oy - r * 0.15);
       ctx.lineTo(ox + r * 0.1, oy + r * 0.08);
@@ -3767,21 +3867,28 @@ class Enemy {
       ctx.stroke();
     }
 
-    // Engine glow
+    // 引擎发光
     this._drawEngineGlow(ctx, -r * 0.3, r * 0.6, r * 0.18, '#aa44ff');
     this._drawEngineGlow(ctx, r * 0.3, r * 0.6, r * 0.18, '#aa44ff');
 
-    // Inner core
-    const coreGrad = ctx.createRadialGradient(0, 0, r * 0.08, 0, 0, r * 0.45);
-    coreGrad.addColorStop(0, '#ffffff');
-    coreGrad.addColorStop(0.4, 'rgba(200,100,255,0.6)');
-    coreGrad.addColorStop(1, 'rgba(170,68,255,0)');
+    // 内部核心
+    var coreGrad = _enemyGradientCache.summonerCore;
+    if (!coreGrad) {
+      coreGrad = ctx.createRadialGradient(0, 0, 0.08 / 0.45, 0, 0, 1);
+      coreGrad.addColorStop(0, '#ffffff');
+      coreGrad.addColorStop(0.4, 'rgba(200,100,255,0.6)');
+      coreGrad.addColorStop(1, 'rgba(170,68,255,0)');
+      _enemyGradientCache.summonerCore = coreGrad;
+    }
+    ctx.save();
+    ctx.scale(r * 0.45, r * 0.45);
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.45, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    // Phase indicators
+    // 阶段指示
     if (this.bossPhase >= 0) {
       ctx.strokeStyle = 'rgba(255,255,100,0.5)';
       ctx.lineWidth = 1.5;
@@ -3791,21 +3898,28 @@ class Enemy {
     }
   }
 
-  // 'boss_dragon': Dragon battleship with wing/tail extensions and fire
+  // 'boss_dragon': 带翼/尾延伸与火焰的龙战舰
   _drawBattleshipDragon(ctx, color) {
     const r = this.size;
 
-    // Outer glow (orange/red)
-    const glowGrad = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.6);
-    glowGrad.addColorStop(0, 'rgba(255,100,0,0.6)');
-    glowGrad.addColorStop(0.5, 'rgba(255,100,0,0.15)');
-    glowGrad.addColorStop(1, 'rgba(255,100,0,0)');
+    // 外发光(橙/红)
+    var glowGrad = _enemyGradientCache.dragonGlow;
+    if (!glowGrad) {
+      glowGrad = ctx.createRadialGradient(0, 0, 0.3 / 1.6, 0, 0, 1);
+      glowGrad.addColorStop(0, 'rgba(255,100,0,0.6)');
+      glowGrad.addColorStop(0.5, 'rgba(255,100,0,0.15)');
+      glowGrad.addColorStop(1, 'rgba(255,100,0,0)');
+      _enemyGradientCache.dragonGlow = glowGrad;
+    }
+    ctx.save();
+    ctx.scale(r * 1.6, r * 1.6);
     ctx.fillStyle = glowGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.6, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    // Main hull - jagged dragon-like shape
+    // 主船体 - jagged dragon-like shape
     ctx.beginPath();
     ctx.moveTo(0, -r * 0.85);
     ctx.lineTo(r * 0.5, -r * 0.35);
@@ -3823,7 +3937,7 @@ class Enemy {
     ctx.lineWidth = 2.5;
     ctx.stroke();
 
-    // Wings (side extensions - like dragon wings)
+    // 机翼 (side extensions - like dragon wings)
     const wingSpread = Math.sin(this.moveTimer * 0.003) * 0.2;
     for (let side = -1; side <= 1; side += 2) {
       ctx.beginPath();
@@ -3839,7 +3953,7 @@ class Enemy {
       ctx.stroke();
     }
 
-    // Tail (bottom extension)
+    // 尾(底部延伸)
     ctx.beginPath();
     ctx.moveTo(-r * 0.15, r * 0.55);
     ctx.lineTo(0, r * 1.15);
@@ -3851,18 +3965,25 @@ class Enemy {
     ctx.lineWidth = 1;
     ctx.stroke();
 
-    // Fire core
-    const coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.4);
-    coreGrad.addColorStop(0, '#ffffff');
-    coreGrad.addColorStop(0.2, '#ffdd00');
-    coreGrad.addColorStop(0.6, '#ff6600');
-    coreGrad.addColorStop(1, 'rgba(255,60,0,0)');
+    // 火焰核心
+    var coreGrad = _enemyGradientCache.dragonCore;
+    if (!coreGrad) {
+      coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      coreGrad.addColorStop(0, '#ffffff');
+      coreGrad.addColorStop(0.2, '#ffdd00');
+      coreGrad.addColorStop(0.6, '#ff6600');
+      coreGrad.addColorStop(1, 'rgba(255,60,0,0)');
+      _enemyGradientCache.dragonCore = coreGrad;
+    }
+    ctx.save();
+    ctx.scale(r * 0.4, r * 0.4);
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.4, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    // Eyes (bridge viewports)
+    // 眼睛(舰桥舷窗)
     const eyeY = -r * 0.25;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
@@ -3879,7 +4000,7 @@ class Enemy {
     ctx.arc(r * 0.18, eyeY, r * 0.05, 0, Math.PI * 2);
     ctx.fill();
 
-    // Phase indicators
+    // 阶段指示
     if (this.bossPhase >= 0) {
       ctx.strokeStyle = 'rgba(255,255,100,0.5)';
       ctx.lineWidth = 1.5;
@@ -3893,7 +4014,7 @@ class Enemy {
       ctx.beginPath();
       ctx.arc(0, 0, r * 1.0, 0, Math.PI * 2);
       ctx.stroke();
-      // Tail swipe indicator
+      // 尾扫指示
       ctx.strokeStyle = 'rgba(255,200,50,0.4)';
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -3906,17 +4027,24 @@ class Enemy {
     const r = this.size;
     const time = this.moveTimer * 0.005;
 
-    // Ghostly glow (cyan)
-    const glowGrad = ctx.createRadialGradient(0, 0, r * 0.2, 0, 0, r * 1.8);
-    glowGrad.addColorStop(0, 'rgba(136,255,255,0.5)');
-    glowGrad.addColorStop(0.5, 'rgba(136,255,255,0.1)');
-    glowGrad.addColorStop(1, 'rgba(136,255,255,0)');
+    // 幽灵ly glow (cyan)
+    var glowGrad = _enemyGradientCache.phantomGlow;
+    if (!glowGrad) {
+      glowGrad = ctx.createRadialGradient(0, 0, 0.2 / 1.8, 0, 0, 1);
+      glowGrad.addColorStop(0, 'rgba(136,255,255,0.5)');
+      glowGrad.addColorStop(0.5, 'rgba(136,255,255,0.1)');
+      glowGrad.addColorStop(1, 'rgba(136,255,255,0)');
+      _enemyGradientCache.phantomGlow = glowGrad;
+    }
+    ctx.save();
+    ctx.scale(r * 1.8, r * 1.8);
     ctx.fillStyle = glowGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.8, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    // Main body - ethereal shape
+    // 主体 - 缥缈外形
     ctx.globalAlpha = 0.7 + Math.sin(time * 3) * 0.3;
     ctx.beginPath();
     ctx.moveTo(0, -r * 0.9);
@@ -3930,7 +4058,7 @@ class Enemy {
     ctx.lineWidth = 2;
     ctx.stroke();
 
-    // Ghostly tendrils
+    // 幽灵ly tendrils
     for (let i = 0; i < 6; i++) {
       const angle = (Math.PI * 2 / 6) * i + time;
       const tendrilLength = r * (0.8 + Math.sin(time * 2 + i) * 0.3);
@@ -3949,18 +4077,25 @@ class Enemy {
 
     ctx.globalAlpha = 1;
 
-    // Core - pulsing eye
-    const coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.35);
-    coreGrad.addColorStop(0, '#ffffff');
-    coreGrad.addColorStop(0.3, '#88ffff');
-    coreGrad.addColorStop(0.7, 'rgba(136,255,255,0.3)');
-    coreGrad.addColorStop(1, 'rgba(136,255,255,0)');
+    // 核心 - 脉动之眼
+    var coreGrad = _enemyGradientCache.phantomCore;
+    if (!coreGrad) {
+      coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      coreGrad.addColorStop(0, '#ffffff');
+      coreGrad.addColorStop(0.3, '#88ffff');
+      coreGrad.addColorStop(0.7, 'rgba(136,255,255,0.3)');
+      coreGrad.addColorStop(1, 'rgba(136,255,255,0)');
+      _enemyGradientCache.phantomCore = coreGrad;
+    }
+    ctx.save();
+    ctx.scale(r * 0.35, r * 0.35);
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.35, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
 
-    // Phase indicators
+    // 阶段指示
     if (this.bossPhase >= 0) {
       ctx.strokeStyle = 'rgba(136,255,255,0.5)';
       ctx.lineWidth = 1.5;
@@ -3971,7 +4106,7 @@ class Enemy {
       ctx.setLineDash([]);
     }
     if (this.bossPhase >= 1) {
-      // Clone indicator
+      // 克隆指示
       ctx.strokeStyle = 'rgba(255,136,255,0.4)';
       ctx.lineWidth = 1;
       for (let i = 0; i < 3; i++) {
@@ -3988,14 +4123,21 @@ class Enemy {
     const r = this.size;
     const time = this.moveTimer * 0.005;
     // 元素光环
-    const glowGrad = ctx.createRadialGradient(0, 0, r * 0.3, 0, 0, r * 1.5);
-    glowGrad.addColorStop(0, glowColor + '88');
-    glowGrad.addColorStop(0.6, glowColor + '22');
-    glowGrad.addColorStop(1, glowColor + '00');
+    var glowGrad = _enemyGradientCache.element[glowColor];
+    if (!glowGrad) {
+      glowGrad = ctx.createRadialGradient(0, 0, 0.3 / 1.5, 0, 0, 1);
+      glowGrad.addColorStop(0, glowColor + '88');
+      glowGrad.addColorStop(0.6, glowColor + '22');
+      glowGrad.addColorStop(1, glowColor + '00');
+      _enemyGradientCache.element[glowColor] = glowGrad;
+    }
+    ctx.save();
+    ctx.scale(r * 1.5, r * 1.5);
     ctx.fillStyle = glowGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 1.5, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
     // 核心
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -4254,16 +4396,24 @@ class Enemy {
     const r = this.size;
     const time = this.moveTimer * 0.003;
     // 镜面效果
-    const grad = ctx.createLinearGradient(-r, -r, r, r);
-    grad.addColorStop(0, '#ffffff');
-    grad.addColorStop(0.3, color);
-    grad.addColorStop(0.5, '#ffffff');
-    grad.addColorStop(0.7, color);
-    grad.addColorStop(1, '#ffffff');
+    // T16: 按颜色缓存(颜色在受击闪烁时会切换为白色)
+    var grad = _enemyGradientCache.mirror[color];
+    if (!grad) {
+      grad = ctx.createLinearGradient(-1, -1, 1, 1);
+      grad.addColorStop(0, '#ffffff');
+      grad.addColorStop(0.3, color);
+      grad.addColorStop(0.5, '#ffffff');
+      grad.addColorStop(0.7, color);
+      grad.addColorStop(1, '#ffffff');
+      _enemyGradientCache.mirror[color] = grad;
+    }
+    ctx.save();
+    ctx.scale(r, r);
     ctx.fillStyle = grad;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.8, 0, Math.PI * 2);
+    ctx.arc(0, 0, 0.8, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
     // 反射光线
     ctx.strokeStyle = '#ffffff44';
     ctx.lineWidth = 1;
@@ -4358,14 +4508,21 @@ class Enemy {
       ctx.stroke();
     }
     // 核心
-    const coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, r * 0.4);
-    coreGrad.addColorStop(0, '#8844ff');
-    coreGrad.addColorStop(0.5, '#4422aa');
-    coreGrad.addColorStop(1, '#000000');
+    var coreGrad = _enemyGradientCache.voidCore;
+    if (!coreGrad) {
+      coreGrad = ctx.createRadialGradient(0, 0, 0, 0, 0, 1);
+      coreGrad.addColorStop(0, '#8844ff');
+      coreGrad.addColorStop(0.5, '#4422aa');
+      coreGrad.addColorStop(1, '#000000');
+      _enemyGradientCache.voidCore = coreGrad;
+    }
+    ctx.save();
+    ctx.scale(r * 0.4, r * 0.4);
     ctx.fillStyle = coreGrad;
     ctx.beginPath();
-    ctx.arc(0, 0, r * 0.4, 0, Math.PI * 2);
+    ctx.arc(0, 0, 1, 0, Math.PI * 2);
     ctx.fill();
+    ctx.restore();
   }
 
   _drawChaosUnit(ctx, color) {
@@ -4399,11 +4556,11 @@ class Enemy {
     const barHeight = 4;
     const yOffset = -this.size - 10;
 
-    // Background
+    // 背景
     ctx.fillStyle = 'rgba(0,0,0,0.6)';
     ctx.fillRect(-barWidth / 2, yOffset, barWidth, barHeight);
 
-    // HP fill
+    // HP 填充
     const hpPercent = this.hp / this.maxHp;
     const fillWidth = barWidth * hpPercent;
     let fillColor;
@@ -4414,12 +4571,12 @@ class Enemy {
     ctx.fillStyle = fillColor;
     ctx.fillRect(-barWidth / 2, yOffset, fillWidth, barHeight);
 
-    // Border
+    // 边框
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.lineWidth = 0.5;
     ctx.strokeRect(-barWidth / 2, yOffset, barWidth, barHeight);
 
-    // C3: Status icons above HP bar (small colored dots)
+    // C3: HP 条上方的状态图标(小彩色点)
     var iconX = -barWidth / 2;
     var iconY = yOffset - 9;
     var iconSpacing = 10;
@@ -4473,15 +4630,15 @@ class Enemy {
 
 
 // =============================================================================
-// WAVE SPAWNER (Enhanced with true wave system)
+// 波次生成器(增强版真实波次系统)
 // =============================================================================
 
 /**
- * Create a regular Enemy via the shared object pool.
- * Pooled instances are fully re-initialized through setup() before reuse.
- * Falls back to a plain `new Enemy` when pooling is unavailable.
- * Bosses and special spawns (clones, afterimages, boss minions) keep using
- * `new Enemy` directly.
+ * 通过共享对象池创建常规敌人。
+ * 池化实例在复用前通过 setup() 完全重新初始化。
+ * 当对象池不可用时回退为普通 `new Enemy`。
+ * Boss 与特殊生成(克隆、残影、Boss 魔仆)继续直接使用
+ * `new Enemy`。
  */
 function createEnemy(opts, template, difficulty) {
   var g = window.game;
@@ -4504,7 +4661,7 @@ class WaveSpawner {
     this.bossesSpawned = 0;
     this.lastDifficulty = 0;
 
-    // Wave system
+    // 波次系统
     this.waveNumber = 0;
     this.waveState = 'pause'; // 'active' | 'pause'
     this.wavePauseTimer = 0;
@@ -4518,41 +4675,41 @@ class WaveSpawner {
       this.waveBossTypes = GAME_CONFIG.WAVE_BOSS_ROTATION.slice();
     }
 
-    // Entry warning system: red arrow 0.5s before spawn
+    // 入场警告系统: 生成前 0.5 秒红色箭头
     this._spawnWarnings = [];
     this.WARNING_DURATION = 500; // 0.5 seconds
   }
 
   // ---------------------------------------------------------------------------
-  // UPDATE
+  // 更新
   // ---------------------------------------------------------------------------
   update(dt) {
     const game = window.game;
     if (!game || game.scene !== GAME_CONFIG.SCENES.GAMEPLAY) return;
 
-    // Process spawn warnings (red arrows before enemy spawn)
+    // 处理生成警告(敌人生成前的红色箭头)
     this._processWarnings(dt, game);
 
     const cfg = GAME_CONFIG.BALANCE;
     const spawnRules = GAME_CONFIG.WAVES.spawnRules;
 
-    // Read phase-modified difficulty from main.js (do not overwrite)
+    // 从 main.js 读取阶段修正后的难度(不要覆盖)
     const difficulty = game.difficulty || 0;
 
-    // Update spawn interval based on difficulty
+    // 根据难度更新生成间隔
     this.spawnInterval = spawnRules.baseInterval / (1 + difficulty * cfg.DIFFICULTY_SPAWN_RATE);
     if (this.spawnInterval < spawnRules.minInterval) {
       this.spawnInterval = spawnRules.minInterval;
     }
 
-    // --- Wave State Machine ---
+    // --- 波次状态机 ---
     if (this.waveState === 'pause') {
-      // Start first wave if waveNumber is 0
+      // 若 waveNumber 为 0 则开始第一波
       if (this.waveNumber === 0) {
         this._startNewWave(game, difficulty);
         return;
       }
-      // Wait for pause timer
+      // 等待暂停计时器
       this.wavePauseTimer += dt * 1000;
       if (this.wavePauseTimer >= this.wavePauseDuration) {
         this._startNewWave(game, difficulty);
@@ -4561,36 +4718,40 @@ class WaveSpawner {
     }
 
     if (this.waveState === 'active') {
-      // Check wave complete: all normal enemies spawned AND all non-boss enemies cleared
-      let activeNonBoss = 0;
-      for (let i = 0; i < game.enemies.length; i++) {
-        if (game.enemies[i].active && !game.enemies[i].isBoss) activeNonBoss++;
-      }
-      if (this.waveEnemiesSpawned >= this.waveEnemiesTotal && activeNonBoss === 0) {
-        // Boss wave: spawn boss AFTER normal enemies are cleared
-        if (this.waveNumber % 10 === 0 && !this.waveBossSpawned) {
-          this._spawnWaveBoss(game, difficulty);
-          this.waveBossSpawned = true;
-          return; // Wait for boss fight
+      // 检查波次完成: 所有普通敌人已生成 且 所有非 Boss 敌人已清除 (T15: 节流,每 0.25s 计数一次)
+      this._activeCountAcc = (this._activeCountAcc || 0) + dt;
+      if (this._activeCountAcc >= 0.25) {
+        this._activeCountAcc = 0;
+        let activeNonBoss = 0;
+        for (let i = 0; i < game.enemies.length; i++) {
+          if (game.enemies[i].active && !game.enemies[i].isBoss) activeNonBoss++;
         }
-        // For boss waves, verify boss is actually dead before completing
-        if (this.waveNumber % 10 === 0) {
-          let bossAlive = false;
-          for (let i = 0; i < game.enemies.length; i++) {
-            if (game.enemies[i].active && game.enemies[i].isBoss) { bossAlive = true; break; }
+        if (this.waveEnemiesSpawned >= this.waveEnemiesTotal && activeNonBoss === 0) {
+          // Boss 波: 在普通敌人清除后才生成 Boss
+          if (this.waveNumber % 10 === 0 && !this.waveBossSpawned) {
+            this._spawnWaveBoss(game, difficulty);
+            this.waveBossSpawned = true;
+            return; // Wait for boss fight
           }
-          if (bossAlive) return; // Still fighting boss
+          // 对 Boss 波,完成前确认 Boss 确实已死亡
+          if (this.waveNumber % 10 === 0) {
+            let bossAlive = false;
+            for (let i = 0; i < game.enemies.length; i++) {
+              if (game.enemies[i].active && game.enemies[i].isBoss) { bossAlive = true; break; }
+            }
+            if (bossAlive) return; // Still fighting boss
+          }
+          this._completeWave(game);
+          return;
         }
-        this._completeWave(game);
-        return;
       }
 
-      // Spawn enemies for current wave (limited by total)
+      // 为当前波次生成敌人(受总数限制)
       this.timer += dt * 1000;
       if (this.timer >= this.spawnInterval && this.waveEnemiesSpawned < this.waveEnemiesTotal) {
         this.timer = 0;
 
-        // Mid-boss wave: spawn one mid-boss at ~40% wave progress
+        // 中 Boss 波: 在波次进度约 40% 时生成一个中 Boss
         var midWaves = GAME_CONFIG.MID_BOSS_WAVES;
         if (!this.waveMidBossSpawned && midWaves && midWaves.indexOf(this.waveNumber) >= 0) {
           if (this.waveEnemiesSpawned >= Math.floor(this.waveEnemiesTotal * 0.35)) {
@@ -4599,24 +4760,24 @@ class WaveSpawner {
           }
         }
 
-        // Elite wave: spawn elite-focused groups
+        // 精英波: 生成以精英为主的群体
         if (this.waveNumber % 5 === 0) {
           this._spawnEliteWaveGroup(game, difficulty, spawnRules);
         } else if (this.waveNumber % 10 !== 0) {
-          // Normal wave: use existing spawn logic
+          // 普通波: 使用现有生成逻辑
           this._spawnWaveGroup(game, difficulty, spawnRules);
         }
-        // NOTE: Boss no longer spawns on first tick of boss waves.
-        // Boss now spawns after all normal enemies in the wave are cleared (see check above).
+        // 注意: Boss 不再于 Boss 波首次计时生成。
+        // Boss 现于波内所有普通敌人清除后生成(见上方检查)。
       }
     }
 
-    // --- Legacy boss spawn check disabled for wave mode (causes double boss spawns) ---
+    // --- 波次模式下禁用旧版 Boss 生成检查(会造成双 Boss 生成) ---
     // this._checkBossSpawns(game);
   }
 
   // ---------------------------------------------------------------------------
-  // START NEW WAVE
+  // 开始新波次
   // ---------------------------------------------------------------------------
   _startNewWave(game, difficulty) {
     const cfg = GAME_CONFIG.BALANCE;
@@ -4627,26 +4788,26 @@ class WaveSpawner {
     this.waveBossSpawned = false;
     this.waveMidBossSpawned = false;
 
-    // Calculate total enemies for this wave
-    // Base: 10 + waveNumber * 2, scaled by difficulty
+    // 计算本波敌人的总数
+    // 基础: 10 + 波次 × 2,按难度缩放
     const baseCount = 10 + this.waveNumber * 2;
     const diffScale = 1 + difficulty * 0.08;
     this.waveEnemiesTotal = Math.floor(baseCount * diffScale);
 
-    // Elite waves have fewer but tougher enemies
+    // 精英波敌人更少但更强
     if (this.waveNumber % 5 === 0 && this.waveNumber % 10 !== 0) {
       this.waveEnemiesTotal = Math.floor(this.waveEnemiesTotal * 0.7);
     }
-    // Boss waves have fewer normal enemies (boss is the main threat)
+    // Boss 波普通敌人更少(Boss 是主要威胁)
     if (this.waveNumber % 10 === 0) {
       this.waveEnemiesTotal = Math.floor(this.waveEnemiesTotal * 0.5);
     }
 
-    // Cap at reasonable max
+    // 限制在合理上限
     if (this.waveEnemiesTotal > 60) this.waveEnemiesTotal = 60;
     if (this.waveEnemiesTotal < 5) this.waveEnemiesTotal = 5;
 
-    // Adjust spawn interval: faster spawns in later waves
+    // 调整生成间隔: 后期波次生成更快
     const waveSpeedFactor = 1 + (this.waveNumber - 1) * 0.04;
     var endlessAccel = 1;
     if (window.game && window.game.__endlessMode && this.waveNumber > 30 && GAME_CONFIG.ENDLESS_MODE) {
@@ -4657,7 +4818,7 @@ class WaveSpawner {
       GAME_CONFIG.WAVES.spawnRules.baseInterval / (1 + difficulty * cfg.DIFFICULTY_SPAWN_RATE) / waveSpeedFactor / endlessAccel
     );
 
-    // Wave notification
+    // 波次通知
     if (game.addMessage) {
       var midWaves = GAME_CONFIG.MID_BOSS_WAVES;
       if (midWaves && midWaves.indexOf(this.waveNumber) >= 0 && this.waveNumber % 10 !== 0) {
@@ -4673,14 +4834,14 @@ class WaveSpawner {
       }
     }
 
-    // Environment events every 5 waves (not boss waves)
+    // 每 5 波触发环境事件(非 Boss 波)
     if (this.waveNumber % 5 === 0 && this.waveNumber % 10 !== 0) {
       this._triggerEnvironmentEvent(game);
     }
   }
 
   // ---------------------------------------------------------------------------
-  // ENVIRONMENT EVENTS
+  // 环境事件
   // ---------------------------------------------------------------------------
   _triggerEnvironmentEvent(game) {
     const events = [
@@ -4694,14 +4855,14 @@ class WaveSpawner {
       game.addMessage(`🌍 ${event.name}！`, event.color);
     }
 
-    // Apply event effect
+    // 应用事件效果
     switch (event.name) {
       case '陨石雨':
-        // Spawn meteors from top
+        // 从顶部生成流星
         this._spawnMeteorShower(game, event.duration);
         break;
       case '电磁干扰':
-        // Double skill cooldowns
+        // 技能冷却加倍
         if (game.player && game.player.skillManager) {
           game.player.skillManager._cooldownMultiplier = 2.0;
           setTimeout(() => {
@@ -4712,7 +4873,7 @@ class WaveSpawner {
         }
         break;
       case '重力场':
-        // Slow all enemies and player
+        // 减速所有敌人与玩家
         game.timeScale = 0.6;
         setTimeout(() => {
           game.timeScale = 1.0;
@@ -4733,7 +4894,7 @@ class WaveSpawner {
       const speed = 200 + Math.random() * 150;
       const size = 8 + Math.random() * 12;
 
-      // Create meteor enemy
+      // 创建流星敌人
       const meteorTemplate = {
         hp: 30,
         speed: speed,
@@ -4760,14 +4921,14 @@ class WaveSpawner {
   }
 
   // ---------------------------------------------------------------------------
-  // COMPLETE WAVE
+  // 完成波次
   // ---------------------------------------------------------------------------
   _completeWave(game) {
     this.waveState = 'pause';
     this.wavePauseTimer = 0;
 
-    // A4: Auto-pop wave shop after every wave clear (Brotato-style)
-    // Delay shop slightly so wave clear message is visible
+    // A4: 每次波次清除后自动弹出波次商店(Brotato 风格)
+    // 稍延迟商店弹出,使波次清除消息可见
     var self = this;
     setTimeout(function() {
       if (typeof window._showWaveShopPopup === 'function') {
@@ -4775,10 +4936,10 @@ class WaveSpawner {
       }
     }, 800);
 
-    // Boss wave cooldown: 10 seconds after boss is defeated
+    // Boss 波冷却: 击败 Boss 后 10 秒
     if (this.waveNumber % 10 === 0) {
       this.wavePauseDuration = 10000; // 10 seconds cooldown
-      // Clear all remaining enemies (except those spawned by boss)
+      // 清除所有剩余敌人(Boss 生成的除外)
       for (const enemy of game.enemies) {
         if (enemy.active && !enemy.isBoss && !enemy._spawnedByBoss) {
           enemy.hp = 0;
@@ -4797,7 +4958,7 @@ class WaveSpawner {
   }
 
   // ---------------------------------------------------------------------------
-  // SPAWN WAVE GROUP (Random Pool System)
+  // 生成波次群体(随机池系统)
   // ---------------------------------------------------------------------------
   _getMaxEnemiesOnScreen(spawnRules) {
     var isMobile = window.game && window.game.isMobile;
@@ -4817,15 +4978,15 @@ class WaveSpawner {
     var maxOnScreen = this._getMaxEnemiesOnScreen(spawnRules);
     if (activeEnemies >= maxOnScreen) return;
 
-    // Use enemy pool for random selection
+    // 使用敌人池随机选择
     const pool = GAME_CONFIG.WAVES.enemyPool;
     if (!pool) {
-      // Fallback to old system if pool not defined
+      // 池未定义时回退到旧系统
       this._spawnWaveGroupLegacy(game, difficulty, spawnRules);
       return;
     }
 
-    // Build list of available enemies for this wave
+    // 构建本波可用的敌人列表
     const available = [];
     let totalWeight = 0;
     for (const [enemyId, config] of Object.entries(pool)) {
@@ -4837,7 +4998,7 @@ class WaveSpawner {
 
     if (available.length === 0) return;
 
-    // Randomly select an enemy type
+    // 随机选择敌人类型
     let roll = Math.random() * totalWeight;
     let selected = available[0];
     for (const entry of available) {
@@ -4848,12 +5009,12 @@ class WaveSpawner {
       }
     }
 
-    // Determine spawn count with random variance
+    // 确定带随机波动的生成数量
     const baseCount = Math.ceil(GAME_CONFIG.WAVES.spawnCountBase + this.waveNumber * GAME_CONFIG.WAVES.spawnCountPerWave);
     const variance = GAME_CONFIG.WAVES.spawnCountVariance || 0.3;
     const count = Math.max(1, Math.floor(baseCount * (1 + (Math.random() * 2 - 1) * variance)));
 
-    // Create spawn template
+    // 创建生成模板
     const template = {
       enemy: selected.id,
       count: Math.min(count, 5), // Cap at 5 per group
@@ -4865,7 +5026,7 @@ class WaveSpawner {
     this.waveEnemiesSpawned += spawned;
   }
 
-  // Legacy spawn system (fallback)
+  // 旧版生成系统(兜底)
   _spawnWaveGroupLegacy(game, difficulty, spawnRules) {
     const applicableGroups = [];
     for (const group of spawnRules.groups) {
@@ -4892,7 +5053,7 @@ class WaveSpawner {
   }
 
   // ---------------------------------------------------------------------------
-  // SPAWN ELITE WAVE GROUP
+  // 生成精英波群体
   // ---------------------------------------------------------------------------
   _spawnEliteWaveGroup(game, difficulty, spawnRules) {
     let activeEnemies = 0;
@@ -4902,7 +5063,7 @@ class WaveSpawner {
     var maxOnScreen = this._getMaxEnemiesOnScreen(spawnRules);
     if (activeEnemies >= maxOnScreen) return;
 
-    // Elite wave compositions
+    // 精英波组成
     const eliteTemplates = [
       { enemy: 'elite', count: 2, spacing: 120, pattern: 'line' },
       { enemy: 'sniperElite', count: 2, spacing: 100, pattern: 'line' },
@@ -4914,7 +5075,7 @@ class WaveSpawner {
       { enemy: 'kamikaze', count: 3, spacing: 50, pattern: 'random' },
     ];
 
-    // Pick 1-2 random elite templates
+    // 挑选 1-2 个随机精英模板
     const numGroups = 1 + Math.floor(Math.random() * 2);
     for (let g = 0; g < numGroups; g++) {
       const template = eliteTemplates[Math.floor(Math.random() * eliteTemplates.length)];
@@ -4924,36 +5085,36 @@ class WaveSpawner {
   }
 
   // ---------------------------------------------------------------------------
-  // SPAWN WAVE BOSS
+  // 生成波次 Boss
   // ---------------------------------------------------------------------------
   _spawnWaveBoss(game, difficulty) {
-    // Boss warning system
+    // Boss 警告系统
     this._bossWarningTimer = (this._bossWarningTimer || 0);
 
-    // Show warning for 2 seconds before spawning
+    // 生成前显示 2 秒警告
     if (!this._bossWarningShown) {
       this._bossWarningShown = true;
       this._bossWarningTimer = 0;
 
-      // Play boss warning sound
+      // 播放 Boss 警告音效
       if (window.audio) window.audio.playBossWarning();
 
-      // Show warning message
+      // 显示警告消息
       if (game.addMessage) {
         game.addMessage('⚠️ BOSS 即将来袭！准备战斗！', '#ff4444');
       }
 
-      // Screen flash effect
+      // 屏幕闪光 effect
       if (game.addShake) game.addShake(5);
     }
 
     this._bossWarningTimer += 16; // ~60fps
 
-    // Spawn boss after 2 second warning
+    // 2 秒警告后生成 Boss
     if (this._bossWarningTimer < 2000) return;
     this._bossWarningShown = false;
 
-    // Final boss waves override rotation
+    // 最终 Boss 波覆盖轮换
     var bossType;
     var finalMap = GAME_CONFIG.FINAL_BOSS_WAVES;
     if (finalMap && finalMap[this.waveNumber]) {
@@ -4968,14 +5129,14 @@ class WaveSpawner {
     const template = GAME_CONFIG.ENEMIES[bossType];
     if (!template) return;
 
-    // Scale boss HP by wave number: HP = base × (1 + wave × 0.06)²
+    // 按波次缩放 Boss HP: HP = base × (1 + wave × 0.06)²
     const scaledTemplate = Object.assign({}, template);
     var bossHpScale = Math.pow(1 + this.waveNumber * 0.06, 2);
     if (template.isFinalBoss) bossHpScale *= 1.35;
     // Boss难度递增：第一个Boss简单，后续逐渐变强
     if (window.game && window.game.bossHpMultiplier) bossHpScale *= window.game.bossHpMultiplier;
     scaledTemplate.hp = Math.floor(template.hp * bossHpScale);
-    // Scale boss damage: damage = base × (1 + wave × 0.04)
+    // 缩放 Boss 伤害: damage = base × (1 + wave × 0.04)
     const waveDmgScale = 1 + this.waveNumber * 0.04;
     scaledTemplate.damage = Math.floor(template.damage * waveDmgScale);
     scaledTemplate.bulletDamage = Math.floor((template.bulletDamage || template.damage) * waveDmgScale);
@@ -5000,7 +5161,7 @@ class WaveSpawner {
   }
 
   // ---------------------------------------------------------------------------
-  // SPAWN MID-BOSS
+  // 生成中 Boss
   // ---------------------------------------------------------------------------
   _spawnMidBoss(game, difficulty) {
     var pool = GAME_CONFIG.MID_BOSS_WAVES || [];
@@ -5028,7 +5189,7 @@ class WaveSpawner {
   }
 
   // ---------------------------------------------------------------------------
-  // CHECK BOSS SPAWNS (legacy score-based, keeps backward compat)
+  // 检查 Boss 生成(旧版基于分数,保持向后兼容)
   // ---------------------------------------------------------------------------
   _checkBossSpawns(game) {
     const triggers = GAME_CONFIG.WAVES.bossTriggers;
@@ -5044,7 +5205,7 @@ class WaveSpawner {
   }
 
   // ---------------------------------------------------------------------------
-  // SPAWN BOSS (legacy)
+  // 生成 Boss(旧版)
   // ---------------------------------------------------------------------------
   spawnBoss() { this._spawnBoss(window.game); }
   _spawnBoss(game) {
@@ -5058,7 +5219,7 @@ class WaveSpawner {
   }
 
   // ---------------------------------------------------------------------------
-  // SPAWN GROUP (returns count spawned)
+  // 生成群体(返回生成数量)
   // ---------------------------------------------------------------------------
   _spawnGroup(game, template, difficulty) {
     const enemyConfig = GAME_CONFIG.ENEMIES[template.enemy];
@@ -5071,10 +5232,10 @@ class WaveSpawner {
 
     const positions = this._getSpawnPositions(count, spacing, pattern, cfg);
 
-    // HP/damage scaling is handled by the Enemy constructor (prevents double-scaling)
+    // HP/伤害缩放由 Enemy 构造函数处理(防止双重缩放)
 
     for (const pos of positions) {
-      // Queue entry warning: red arrow 0.5s before spawn
+      // 排队入场警告: 生成前 0.5 秒红色箭头
       this._spawnWarnings.push({
         x: pos.x,
         y: pos.y,
@@ -5088,7 +5249,7 @@ class WaveSpawner {
   }
 
   // ---------------------------------------------------------------------------
-  // GET SPAWN POSITIONS (formation patterns)
+  // 获取生成位置(编队模式)
   // ---------------------------------------------------------------------------
   _getSpawnPositions(count, spacing, pattern, cfg) {
     const positions = [];
@@ -5184,26 +5345,26 @@ class WaveSpawner {
   }
 
   // ---------------------------------------------------------------------------
-  // RESET
+  // 重置
   // ---------------------------------------------------------------------------
   reset() {
     this.timer = 0;
     this.bossesSpawned = 0;
     this.lastDifficulty = 0;
     this.spawnInterval = GAME_CONFIG.WAVES.spawnRules.baseInterval;
-    // Reset wave system
+    // 重置波次系统
     this.waveNumber = 0;
     this.waveState = 'pause';
     this.wavePauseTimer = 0;
     this.waveEnemiesSpawned = 0;
     this.waveEnemiesTotal = 0;
     this.waveBossSpawned = false;
-    // Reset spawn warnings
+    // 重置生成警告
     this._spawnWarnings = [];
   }
 
   // ---------------------------------------------------------------------------
-  // PROCESS SPAWN WARNINGS (red arrows 0.5s before spawn)
+  // 处理生成警告(生成前 0.5 秒红色箭头)
   // ---------------------------------------------------------------------------
   _processWarnings(dt, game) {
     for (let i = this._spawnWarnings.length - 1; i >= 0; i--) {
@@ -5211,7 +5372,7 @@ class WaveSpawner {
       w.timer += dt * 1000;
 
       if (w.timer >= w.duration) {
-        // Warning expired: spawn the enemy
+        // 警告过期: 生成敌人
         const opts = { x: w.x, y: w.y };
         const enemy = createEnemy(opts, w.config, w.difficulty);
         game.addEntity(enemy);
@@ -5221,7 +5382,7 @@ class WaveSpawner {
   }
 
   // ---------------------------------------------------------------------------
-  // DRAW SPAWN WARNING ARROWS (called from game draw loop)
+  // 绘制 SPAWN WARNING ARROWS (called from game draw loop)
   // ---------------------------------------------------------------------------
   draw(ctx) {
     if (!this._spawnWarnings || this._spawnWarnings.length === 0) return;
@@ -5234,18 +5395,18 @@ class WaveSpawner {
   _drawWarningArrow(ctx, x, y, progress) {
     ctx.save();
 
-    // Arrow fades in during first half, then pulses
+    // 箭头前半段淡入,然后脉动
     const alpha = progress < 0.5
       ? progress * 2  // 0 → 1 over first half
       : 0.7 + Math.sin(progress * Math.PI * 6) * 0.3; // Pulse during second half
 
     ctx.globalAlpha = alpha;
 
-    // Red warning arrow pointing downward
+    // 指向下方的红色警告箭头
     const arrowSize = 14;
     const bobOffset = Math.sin(progress * Math.PI * 4) * 3;
 
-    // Arrow body (triangle pointing down)
+    // 箭头主体 (triangle pointing down)
     ctx.fillStyle = '#ff3333';
     ctx.beginPath();
     ctx.moveTo(x, y + bobOffset + arrowSize);           // Bottom point
@@ -5254,7 +5415,7 @@ class WaveSpawner {
     ctx.closePath();
     ctx.fill();
 
-    // Glow effect
+    // 发光效果
     ctx.shadowColor = '#ff0000';
     ctx.shadowBlur = 8;
     ctx.strokeStyle = '#ff6666';
@@ -5262,7 +5423,7 @@ class WaveSpawner {
     ctx.stroke();
     ctx.shadowBlur = 0;
 
-    // "!" exclamation mark inside arrow
+    // 箭头内的"!"感叹号
     ctx.fillStyle = '#ffffff';
     ctx.font = 'bold 10px Arial';
     ctx.textAlign = 'center';
@@ -5275,7 +5436,7 @@ class WaveSpawner {
 
 
 // =============================================================================
-// F1: OBSTACLE CLASS
+// F1: 障碍物类
 // =============================================================================
 var Obstacle = function(x, y, radius, hp) {
   this.x = x; this.y = y;
@@ -5319,18 +5480,18 @@ Obstacle.prototype = {
     ctx.strokeStyle = flash ? '#bbb' : '#888888';
     ctx.lineWidth = 2;
     ctx.stroke();
-    // Craters
+    // 陨石坑
     ctx.fillStyle = 'rgba(80,80,80,0.5)';
     ctx.beginPath(); ctx.arc(-r * 0.2, -r * 0.15, r * 0.18, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(r * 0.25, r * 0.1, r * 0.13, 0, Math.PI * 2); ctx.fill();
     ctx.beginPath(); ctx.arc(0, r * 0.3, r * 0.1, 0, Math.PI * 2); ctx.fill();
-    // Highlight edge
+    // 高光边缘
     ctx.strokeStyle = 'rgba(255,255,255,0.15)';
     ctx.lineWidth = 0.5;
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.85, -Math.PI * 0.4, Math.PI * 0.2);
     ctx.stroke();
-    // HP bar
+    // HP 条
     if (this.hp < this.maxHp) {
       var barW = r * 1.5, barH = 4;
       var barX = -barW / 2, barY = -r - 10;
@@ -5345,7 +5506,7 @@ Obstacle.prototype = {
 };
 
 // =============================================================================
-// F2: DAMAGE ZONE CLASS
+// F2: 伤害区域类
 // =============================================================================
 var DamageZone = function(x, y, radius, dps, duration, type) {
   this.x = x; this.y = y;
@@ -5365,7 +5526,7 @@ DamageZone.prototype = {
     if (!this.active) return;
     this._timer += dt;
     if (this._timer >= this.duration) { this.active = false; return; }
-    // Damage player within radius
+    // 半径内伤害玩家
     var game = window.game;
     if (game && game.player && game.player.active) {
       var p = game.player;
@@ -5397,7 +5558,7 @@ DamageZone.prototype = {
     ctx.beginPath();
     ctx.arc(0, 0, this.radius, 0, Math.PI * 2);
     ctx.fill();
-    // Pulsing border
+    // 脉动边框
     var pulse = 0.7 + Math.sin(this._timer * 3) * 0.3;
     ctx.strokeStyle = clr;
     ctx.lineWidth = 2 * pulse;
@@ -5409,7 +5570,7 @@ DamageZone.prototype = {
 };
 
 // =============================================================================
-// F3: DESTRUCTIBLE CLASS (crates & crystals)
+// F3: 可破坏物类(箱子与水晶)
 // =============================================================================
 var Destructible = function(x, y, type) {
   this.x = x; this.y = y;
@@ -5427,7 +5588,7 @@ var Destructible = function(x, y, type) {
     this.hp = 120; this.maxHp = 120;
     this.color = '#4488ff'; this.hitRadius = 16;
   }
-  // Track which bullets already hit this frame (prevent double-hit per frame)
+  // 跟踪本帧已命中的子弹(防止同帧双重命中)
   this._hitBy = {};
   this._hitFrame = 0;
 };
@@ -5438,7 +5599,7 @@ Destructible.prototype = {
     this._hitFrame++;
     if (this.hp <= 0) { this.active = false; this._onDestroy(); }
 
-    // Enemy bullet proximity damage (for "both player and enemy bullets damage it")
+    // 敌人子弹近距伤害(用于"玩家与敌人子弹都能破坏它")
     var game = window.game;
     if (game && game.enemyBullets) {
       var r2 = this.hitRadius * this.hitRadius;
@@ -5472,7 +5633,7 @@ Destructible.prototype = {
       ctx.beginPath(); ctx.moveTo(-s * 0.7, -s * 0.7); ctx.lineTo(s * 0.7, s * 0.7);
       ctx.moveTo(s * 0.7, -s * 0.7); ctx.lineTo(-s * 0.7, s * 0.7); ctx.stroke();
     } else {
-      // Crystal diamond
+      // 水晶菱形
       ctx.fillStyle = flash ? '#88ccff' : this.color;
       ctx.beginPath();
       ctx.moveTo(0, -s * 0.8); ctx.lineTo(s * 0.5, 0);
@@ -5500,7 +5661,7 @@ Destructible.prototype = {
     if (!game) return;
     if (window.ParticleSystem) ParticleSystem.explosion(this.x, this.y, 'small');
     if (this.type === 'crate') {
-      // Drop 1-3 GoldCoin
+      // 掉落 1-3 个金币
       var count = 1 + Math.floor(Math.random() * 3);
       for (var i = 0; i < count; i++) {
         if (typeof window.createGoldCoin === 'function') {
@@ -5514,7 +5675,7 @@ Destructible.prototype = {
         }
       }
     } else if (this.type === 'crystal') {
-      // Drop 1 item - try item spawn helper, fallback to gold
+      // 掉落 1 个物品 - 尝试物品生成辅助,兜底为金币
       if (typeof window._spawnItem === 'function') {
         var items = ['health', 'energy', 'shield'];
         window._spawnItem(this.x, this.y, items[Math.floor(Math.random() * items.length)]);
@@ -5526,7 +5687,7 @@ Destructible.prototype = {
 };
 
 // =============================================================================
-// F4: EVENT MANAGER (random events every 120-240s)
+// F4: 事件管理器(每 120-240 秒随机事件)
 // =============================================================================
 var EventManager = {
   _timer: 0,
@@ -5537,38 +5698,38 @@ var EventManager = {
 
   eventPool: [
     {
-      name: 'GoldRain', label: '💰 Gold Rain!', color: '#ffd700',
-      description: 'Double gold for 15s', duration: 15,
+      name: 'GoldRain', label: '💰 金币雨!', color: '#ffd700',
+      description: '15秒双倍金币', duration: 15,
       effect: function() {
         var g = window.game; if (g) g._goldMultiplier = 2;
       }
     },
     {
-      name: 'XpBoost', label: '✨ XP Boost!', color: '#44ff44',
-      description: 'Double XP for 20s', duration: 20,
+      name: 'XpBoost', label: '✨ 经验增益!', color: '#44ff44',
+      description: '20秒双倍经验', duration: 20,
       effect: function() {
         var g = window.game; if (g) g._xpMultiplier = 2;
       }
     },
     {
-      name: 'EnemyFrenzy', label: '👾 Enemy Frenzy!', color: '#ff4444',
-      description: 'Massive enemy wave incoming!', duration: 12,
+      name: 'EnemyFrenzy', label: '👾 敌群暴走!', color: '#ff4444',
+      description: '大批敌人来袭!', duration: 12,
       effect: function() {
         var g = window.game;
         if (!g) return;
-        // Spawn extra enemies continuously for the duration
+        // 持续时间内不断生成额外敌人
         g._frenzyTimer = 0;
         g._frenzyInterval = 0.5; // Every 0.5s
         g._frenzyActive = true;
       }
     },
     {
-      name: 'EarlyBoss', label: '💀 Early Boss!', color: '#ff44ff',
-      description: 'A boss appears early!', duration: 0,
+      name: 'EarlyBoss', label: '💀 首领提前现身!', color: '#ff44ff',
+      description: '首领提前出现!', duration: 0,
       effect: function() {
         var g = window.game;
         if (!g || !g._waveSpawner) return;
-        // Spawn a mini-boss immediately
+        // 立即生成一个迷你 Boss
         var bossTemplates = ['boss_guardian', 'boss_summoner'];
         var tplId = bossTemplates[Math.floor(Math.random() * bossTemplates.length)];
         var tpl = GAME_CONFIG.ENEMIES[tplId];
@@ -5594,7 +5755,7 @@ var EventManager = {
 
     this._timer += dt;
 
-    // Enemy Frenzy spawner (tick while active)
+    // 敌群暴走生成器(活跃期间计时)
     if (game._frenzyActive) {
       game._frenzyTimer += dt;
       if (game._frenzyTimer >= game._frenzyInterval) {
@@ -5619,7 +5780,7 @@ var EventManager = {
       }
     }
 
-    // Active event countdown
+    // 活跃事件倒计时
     if (this._activeEvent) {
       this._eventTimer += dt;
       if (this._eventDuration > 0 && this._eventTimer >= this._eventDuration) {
@@ -5630,7 +5791,7 @@ var EventManager = {
       return;
     }
 
-    // Trigger new event
+    // 触发新事件
     if (this._timer >= this._nextTrigger) {
       this._triggerRandomEvent();
       this._timer = 0;
@@ -5662,7 +5823,7 @@ var EventManager = {
     this._activeEvent = null;
     this._eventTimer = 0;
     this._eventDuration = 0;
-    // Reset global multipliers
+    // 重置全局乘数
     if (game._goldMultiplier) game._goldMultiplier = 1;
     if (game._xpMultiplier) game._xpMultiplier = 1;
     if (game._frenzyActive) {
@@ -5675,12 +5836,12 @@ var EventManager = {
 
 
 // =============================================================================
-// EXPORT TO WINDOW
+// 导出到 window
 // =============================================================================
 if (typeof window !== 'undefined') {
   window.Enemy = Enemy;
   window.WaveSpawner = WaveSpawner;
-  // F1-F4 new entity classes
+  // F1-F4 新实体类
   window.Obstacle = Obstacle;
   window.DamageZone = DamageZone;
   window.Destructible = Destructible;

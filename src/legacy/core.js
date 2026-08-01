@@ -1,24 +1,24 @@
 /**
- * STG Game Core Engine
- * Game loop, object pool, canvas management, scene system, entity management.
+ * STG 游戏核心引擎
+ * 游戏循环、对象池、画布管理、场景系统、实体管理。
  * 
- * Global: window.game = Game instance
- * Other modules access engine via window.game
+ * 全局对象: window.game = Game 实例
+ * 其他模块通过 window.game 访问引擎
  */
 
 // ============================================================
-//  OBJECT POOL
+//  对象池
 // ============================================================
 
 /**
- * Pre-allocated reusable object pool.
- * Expands dynamically on demand, never shrinks (no GC pressure).
- * Compatible with game.getFromPool / game.returnToPool via array-like interface.
+ * 预分配的可复用对象池。
+ * 按需动态扩展,永不收缩(无 GC 压力)。
+ * 通过类数组接口与 game.getFromPool / game.returnToPool 兼容。
  */
 class ObjectPool {
   /**
-   * @param {Function} factory - Creates a new object: factory()
-   * @param {number}   initialSize - Number of objects to pre-allocate
+   * @param {Function} factory - 创建新对象: factory()
+   * @param {number}   initialSize - 预分配的对象数量
    */
   constructor(factory, initialSize) {
     this._items = [];
@@ -28,12 +28,12 @@ class ObjectPool {
     }
   }
 
-  /** Number of available (inactive) objects in pool. */
+  /** 池中可用(非活跃)对象数量。 */
   get length() { return this._items.length; }
 
   /**
-   * Remove and return an object from the pool.
-   * If pool is empty, creates a new one via factory (dynamic expansion).
+   * 从池中取出并返回一个对象。
+   * 池为空时,通过 factory 新建一个(动态扩展)。
    */
   pop() {
     if (this._items.length > 0) {
@@ -43,19 +43,19 @@ class ObjectPool {
   }
 
   /**
-   * Return an object to the pool.
-   * Always accepted — pool never shrinks.
+   * 将对象归还池中。
+   * 始终接受——池永不收缩。
    */
   push(obj) {
     this._items.push(obj);
   }
 }
 
-// Expose globally so other modules can use it
+// 暴露到全局,供其他模块使用
 window.ObjectPool = ObjectPool;
 
 // ============================================================
-//  EVENT EMITTER
+//  事件发射器
 // ============================================================
 
 /**
@@ -100,7 +100,7 @@ class EventEmitter {
   }
 }
 
-// Expose globally
+// 暴露到全局
 window.EventEmitter = EventEmitter;
 
 class Game {
@@ -113,14 +113,14 @@ class Game {
     this.offsetX = 0;
     this.offsetY = 0;
 
-    // Canvas design resolution (16:9 letterbox)
+    // 画布设计分辨率(16:9 信箱模式)
     this.canvasW = 1280;
     this.canvasH = 720;
     this.gameScale = 1;
     this.gameOffsetX = 0;
     this.gameOffsetY = 0;
 
-    // Game state
+    // 游戏状态
     this.scene = GAME_CONFIG.SCENES.MENU;
     this.previousScene = null;
     this.isPaused = false;
@@ -135,7 +135,7 @@ class Game {
     this.maxCombo = 0;
     this.kills = 0;
 
-    // Input state
+    // 输入状态
     this.mouseX = this.width / 2;
     this.mouseY = this.height / 2;
     this.isPointerDown = false;
@@ -161,16 +161,16 @@ class Game {
     // Swarmer 蜂群 AI 共享质心缓存（每 0.25s 重算一次，避免每帧 O(n²) 遍历）
     this._swarmCentroid = { x: 0, y: 0, count: 0, valid: false, timer: 0 };
 
-    // Entity pools
+    // 实体池
     this.entities = [];
     this.pendingAdd = [];
     this.pendingRemove = [];
-    // Cursor hint: slot where the last eviction landed at the 800-entity cap.
-    // Lets addEntity find an inactive entity to evict in O(1) amortized instead
-    // of a full O(n) scan on every add (see addEntity).
+    // 游标提示: 记录上次驱逐落在 800 实体上限时的槽位。
+    // 让 addEntity 能以摊还 O(1) 找到一个非活跃实体进行驱逐,而
+    // 不是每次添加都做全量 O(n) 扫描(见 addEntity)。
     this._inactiveHint = 0;
 
-    // Entity categories for fast iteration
+    // 用于快速迭代的实体分类数组
     this.players = [];
     this.enemies = [];
     this.playerBullets = [];
@@ -179,12 +179,12 @@ class Game {
     this.particles = [];
     this.obstacles = [];
 
-    // Draw-layer buckets: every categorized entity (except damage numbers, which
-    // are not drawn by _draw) is also pushed into layerBuckets[drawLayer], so
-    // _draw does 8 bucket traversals instead of 8 layers × 7 category arrays = 56.
+    // 绘制层桶: 每个已分类实体(伤害数字除外,它不由 _draw 绘制)也会
+    // 被推入 layerBuckets[drawLayer],因此 _draw 只需 8 次桶遍历,
+    // 而不是 8 层 × 7 个分类数组 = 56 次。
     this.layerBuckets = Array.from({ length: 8 }, () => []);
 
-    // Object pools (pre-allocated in _initPools after all classes load)
+    // 对象池(在 _initPools 中所有类加载完成后预分配)
     this.bulletPool = [];
     this.particlePool = [];
     this.itemPool = [];
@@ -199,29 +199,29 @@ class Game {
       items: 30,
     };
 
-    // Global time scale (for slow-mo effects)
+    // 全局时间缩放(用于慢动作效果)
     this.timeScale = 1.0;
 
-    // Screen shake
+    // 屏幕震动
     this.shakeX = 0;
     this.shakeY = 0;
     this.shakeIntensity = 0;
     this.shakeDuration = 0;
     this.shakeEnabled = true;
 
-    // Hitstop / frame-freeze
+    // 打击停顿 / 帧冻结
     this.hitstopTimer = 0;
     this.hitstopResumeTimer = 0;
     this.hitstopFlashAlpha = 0;
     this._preHitstopTimeScale = 1.0;
 
-    // Player reference (single player game)
+    // 玩家引用(单人游戏)
     this.player = null;
 
-    // Callbacks for UI
+    // 供 UI 使用的回调
     this.onSceneChange = null;
 
-    // Bind methods
+    // 绑定方法
     this._loop = this._loop.bind(this);
     this._onResize = this._onResize.bind(this);
     this._onPointerMove = this._onPointerMove.bind(this);
@@ -238,7 +238,7 @@ class Game {
     }
     this.ctx = this.canvas.getContext('2d');
 
-    // Event listeners
+    // 事件监听器
     window.addEventListener('resize', this._onResize);
     this.canvas.addEventListener('mousemove', this._onPointerMove);
     this.canvas.addEventListener('mousedown', this._onPointerDown);
@@ -250,7 +250,7 @@ class Game {
     this.canvas.addEventListener('touchcancel', this._onPointerUp);
     window.addEventListener('keydown', this._onKeyDown);
 
-    // Prevent context menu on canvas
+    // 阻止画布上的右键菜单
     this.canvas.addEventListener('contextmenu', e => e.preventDefault());
 
     this._onResize();
@@ -293,15 +293,15 @@ class Game {
     if (this.onSceneChange) this.onSceneChange(scene, this.previousScene);
   }
 
-  // ===== ENTITY MANAGEMENT =====
+  // ===== 实体管理 =====
   addEntity(entity) {
-    // Reset reverse pointers: the entity is (re)entering the entity graph.
-    // The indexes are re-assigned in _update (pendingAdd) and _categorizeEntity.
+    // 重置反向指针: 实体(重新)进入实体关系图。
+    // 索引会在 _update(pendingAdd)与 _categorizeEntity 中重新分配。
     entity._arrayIdx = null;
     entity._catIdx = null;
     entity._layerIdx = null;
 
-    // Per-category entity limits
+    // 每类别的实体上限
     var cat = entity.category;
     var limits = this.ENTITY_LIMITS;
     if (cat === 'enemy' && this.enemies.length >= limits.enemies) return;
@@ -316,18 +316,17 @@ class Game {
           ? (GAME_CONFIG.BALANCE.MAX_DAMAGE_NUMBERS_MOBILE || 30)
           : (GAME_CONFIG.BALANCE.MAX_DAMAGE_NUMBERS || 48);
       }
-      // `_countActiveDamageNumbers` is module-scoped in particles.js (ES module,
-      // not on window); access it via the exposed ParticleSystem API.
+      // `_countActiveDamageNumbers` 是 particles.js 模块作用域内的函数(ES 模块,
+      // 不在 window 上);通过暴露的 ParticleSystem API 访问。
       if (window.ParticleSystem && typeof window.ParticleSystem._countActiveDamageNumbers === 'function' &&
           window.ParticleSystem._countActiveDamageNumbers() >= dnMax) return;
     }
 
-    // Cap total entities to prevent memory explosion
+    // 限制实体总数,防止内存爆炸
     if (this.entities.length >= 800) {
-      // Drop an inactive entity to make room (swap-and-pop).
-      // `_inactiveHint` is a cursor that resumes where the last eviction
-      // stopped, so sweeping out a batch of dead entities costs O(1) amortized
-      // instead of re-scanning the whole array on every single add.
+      // 驱逐一个非活跃实体腾出空间(交换并弹出)。
+      // `_inactiveHint` 是记录上次驱逐停止位置的游标,这样批量清理
+      // 死亡实体只需摊还 O(1) 代价,而不是每次添加都重新扫描整个数组。
       const list = this.entities;
       let h = this._inactiveHint;
       if (h == null || h < 0 || h >= list.length) h = 0;
@@ -344,10 +343,10 @@ class Game {
           if (moved._arrayIdx != null) moved._arrayIdx = i;
         }
         list.pop();
-        // Next add re-checks the swapped-in slot (it may also be inactive).
+        // 下次添加会重新检查换入的槽位(它可能也是非活跃的)。
         this._inactiveHint = moved.active ? (i + 1) % list.length : i;
       }
-      if (this.entities.length >= 800) return; // All active, refuse new
+      if (this.entities.length >= 800) return; // 全部活跃,拒绝新增
     }
     this.pendingAdd.push(entity);
   }
@@ -366,15 +365,15 @@ class Game {
     this.entities.length = 0;
     for (let i = 0; i < 8; i++) this.layerBuckets[i].length = 0;
     this.player = null;
-    // Damage-number module state must follow the cleared scene (M3): stale
-    // references + the ratcheting counter would otherwise leak across runs.
+    // 伤害数字模块状态必须随场景清空(M3): 过期的
+    // 引用与棘轮计数器否则会跨局泄漏。
     if (window.ParticleSystem && typeof window.ParticleSystem.resetDamageNumbers === 'function') {
       window.ParticleSystem.resetDamageNumbers();
     }
   }
 
   _categorizeEntity(entity) {
-    // Record the category-array index as a reverse pointer so removal is O(1).
+    // 记录分类数组索引作为反向指针,使移除为 O(1)。
     switch (entity.category) {
       case 'player': this.players.push(entity); entity._catIdx = this.players.length - 1; break;
       case 'enemy': this.enemies.push(entity); entity._catIdx = this.enemies.length - 1; break;
@@ -385,12 +384,12 @@ class Game {
       case 'damageNumber': break;
       case 'obstacle': this.obstacles.push(entity); entity._catIdx = this.obstacles.length - 1; break;
     }
-    // Bucket by drawLayer (0-7) so _draw can iterate one bucket per layer.
-    // damageNumber is excluded: it is not drawn by _draw (only updated via
-    // _updateEphemeralParticles), so bucketing it would change rendering.
+    // 按 drawLayer(0-7)分桶,让 _draw 每层只需遍历一个桶。
+    // damageNumber 被排除: 它不由 _draw 绘制(仅通过
+    // _updateEphemeralParticles 更新),分桶会改变渲染行为。
     if (entity.category !== 'damageNumber') {
       let layer = entity.drawLayer || 0;
-      if (layer < 0 || layer > 7) layer = 0; // defensive clamp
+      if (layer < 0 || layer > 7) layer = 0; // 防御性钳制
       this.layerBuckets[layer].push(entity);
       entity._layerIdx = this.layerBuckets[layer].length - 1;
     }
@@ -410,7 +409,7 @@ class Game {
     if (list) {
       let idx = entity._catIdx;
       if (idx == null || idx < 0 || idx >= list.length || list[idx] !== entity) {
-        idx = list.indexOf(entity); // fallback: stale/untracked pointer (old path)
+        idx = list.indexOf(entity); // fallback: 过期/未跟踪指针(旧路径)
       }
       if (idx >= 0) {
         const last = list.length - 1;
@@ -422,15 +421,15 @@ class Game {
         list.pop();
       }
     }
-    // Remove from its draw-layer bucket (swap-and-pop, mirrors the above).
-    // drawLayer is fixed at spawn time, so the bucket index is stable.
+    // 从其绘制层桶中移除(交换并弹出,与上面类似)。
+    // drawLayer 在生成时即固定,因此桶索引稳定。
     if (entity.category !== 'damageNumber' && entity._layerIdx != null) {
       const layer = entity.drawLayer || 0;
       const bucket = (layer >= 0 && layer <= 7) ? this.layerBuckets[layer] : null;
       if (bucket) {
         let idx = entity._layerIdx;
         if (idx < 0 || idx >= bucket.length || bucket[idx] !== entity) {
-          idx = bucket.indexOf(entity); // fallback: stale/untracked pointer
+          idx = bucket.indexOf(entity); // fallback: 过期/未跟踪指针
         }
         if (idx >= 0) {
           const last = bucket.length - 1;
@@ -446,14 +445,14 @@ class Game {
     }
   }
 
-  // Periodically clean inactive entities from category arrays to prevent memory leaks
+  // 定期从分类数组中清理非活跃实体,防止内存泄漏
   _purgeCategoryArrays() {
     const purgeList = (list) => {
       let write = 0;
       for (let read = 0; read < list.length; read++) {
         if (list[read].active) {
           list[write] = list[read];
-          list[write]._catIdx = write; // compaction moves entries: keep back-pointer in sync
+          list[write]._catIdx = write; // 压缩移动条目: 保持反向指针同步
           write++;
         }
       }
@@ -467,8 +466,8 @@ class Game {
     purgeList(this.particles);
     purgeList(this.obstacles);
 
-    // Purge inactive entities from draw-layer buckets too (same compaction,
-    // but fixing _layerIdx instead of _catIdx).
+    // 同样清理绘制层桶中的非活跃实体(相同的压缩,
+    // 但修正 _layerIdx 而非 _catIdx)。
     const purgeBucket = (bucket) => {
       let write = 0;
       for (let read = 0; read < bucket.length; read++) {
@@ -483,7 +482,7 @@ class Game {
     for (let l = 0; l < 8; l++) purgeBucket(this.layerBuckets[l]);
   }
 
-  // ===== OBJECT POOL =====
+  // ===== 对象池 =====
   getFromPool(pool, factory) {
     if (pool.length > 0) {
       const obj = pool.pop();
@@ -499,10 +498,10 @@ class Game {
     }
   }
 
-  // ===== POOL PRE-ALLOCATION =====
+  // ===== 对象池预分配 =====
   /**
-   * Pre-allocate all object pools. Called once after all entity classes are loaded.
-   * Pools expand dynamically if exhausted, but never shrink (no GC).
+   * 预分配所有对象池。在所有实体类加载完成后调用一次。
+   * 池耗尽时会动态扩展,但永不收缩(无 GC)。
    */
   _initPools() {
     if (this._poolsInitialized) return;
@@ -547,7 +546,7 @@ class Game {
       return { active: false, category: 'enemy' };
     }, poolEnemies);
 
-    // Item pool: 30 pre-allocated
+    // 物品池: 预分配 30 个
     this.itemPool = new ObjectPool(function() {
       if (typeof Item !== 'undefined') {
         var item = new Item(0, -200, { size: 12, color: '#ffffff', shape: 'circle', type: 'buff' });
@@ -557,7 +556,7 @@ class Game {
       return { active: false, category: 'item' };
     }, 30);
 
-    // Damage number pool: 50 pre-allocated
+    // 伤害数字池: 预分配 50 个
     this.damageNumberPool = new ObjectPool(function() {
       if (typeof _createDamageNumber !== 'undefined') return _createDamageNumber();
       return { active: false };
@@ -664,6 +663,39 @@ class Game {
       }
     }
     return result;
+  }
+
+  /**
+   * 半径感知网格查询:查找以 (x,y) 为圆心、radius 内(含边界)的指定类别实体
+   * 调用方必须提供 out buffer(勿用共享 _nearbyScratch,嵌套查询会互相覆盖)
+   * @param {number} x - 圆心 x
+   * @param {number} y - 圆心 y
+   * @param {number} radius - 查询半径(px)
+   * @param {string|null} category - 类别过滤(可空)
+   * @param {Array} out - 结果缓冲(由调用方提供)
+   * @returns {Array} 传入的 out(就地填充)
+   */
+  _getNearbyInRadius(x, y, radius, category, out) {
+    var col = Math.floor(x / this.gridCellW);
+    var row = Math.floor(y / this.gridCellH);
+    var dcMax = Math.ceil(radius / this.gridCellW);
+    var drMax = Math.ceil(radius / this.gridCellH);
+    var r2 = radius * radius;
+    out.length = 0;
+    for (var dr = -drMax; dr <= drMax; dr++) {
+      for (var dc = -dcMax; dc <= dcMax; dc++) {
+        var r = row + dr, c = col + dc;
+        if (r < 0 || r >= this.gridRows || c < 0 || c >= this.gridCols) continue;
+        var cell = this.collisionGrid[r * this.gridCols + c];
+        for (var i = 0; i < cell.length; i++) {
+          var ent = cell[i];
+          if (category && ent.category !== category) continue;
+          var dx = ent.x - x, dy = ent.y - y;
+          if (dx * dx + dy * dy <= r2) out.push(ent);
+        }
+      }
+    }
+    return out;
   }
 
   /**
@@ -803,23 +835,23 @@ class Game {
     }
   }
 
-  // ===== SCREEN SHAKE =====
+  // ===== 屏幕震动 =====
   /**
-   * Trigger screen shake with time-based decay.
-   * @param {number} intensity - Peak shake amplitude (pixels)
-   * @param {number} [duration] - Duration in ms (auto-calculated if omitted)
+   * 触发带时间衰减的屏幕震动。
+   * @param {number} intensity - 峰值震动幅度(像素)
+   * @param {number} [duration] - 持续时间(毫秒,省略时自动计算)
    */
   addShake(intensity, duration) {
-    // Check user settings (lazy, browser-safe)
+    // 检查用户设置(惰性、浏览器安全)
     if (window.SettingsManager && SettingsManager.get('screenShake') === false) return;
 
-    // Track peak for linear decay reference
+    // 记录峰值作为线性衰减参考
     if (intensity > this.shakeIntensity) {
       this._shakePeakIntensity = intensity;
     }
     this.shakeIntensity = Math.max(this.shakeIntensity, intensity);
 
-    // Duration: explicit > auto-calculated from intensity (backward compat)
+    // 时长: 显式 > 由强度自动计算(向后兼容)
     const newDuration = duration !== undefined ? duration : (intensity * 25 + 80);
     if (newDuration > this.shakeDuration) {
       this.shakeDuration = newDuration;
@@ -827,7 +859,7 @@ class Game {
     }
   }
 
-  // ===== COORDINATE CONVERSION =====
+  // ===== 坐标转换 =====
   canvasToGame(clientX, clientY) {
     const rect = this.canvas.getBoundingClientRect();
     const canvasX = (clientX - rect.left) / this.scale;
@@ -840,49 +872,49 @@ class Game {
     return { x, y };
   }
 
-  // ===== MAIN GAME LOOP =====
+  // ===== 主游戏循环 =====
   _loop(timestamp) {
     if (!this.isRunning) return;
 
     const rawDt = timestamp - this.lastTime;
     this.lastTime = timestamp;
 
-    // ===== HITSTOP: Freeze phase =====
+    // ===== 打击停顿: 冻结阶段 =====
     if (this.hitstopTimer > 0) {
       this.hitstopTimer -= rawDt;
       if (this.hitstopTimer <= 0) {
         this.hitstopTimer = 0;
-        this.hitstopResumeTimer = 100; // 100ms resume ramp
+        this.hitstopResumeTimer = 100; // 100ms 恢复斜坡
         this._preHitstopTimeScale = this.timeScale;
         this.timeScale = 0;
       }
-      // Flash alpha decays during freeze
+      // 冻结期间闪光透明度衰减
       if (this.hitstopFlashAlpha > 0) {
         this.hitstopFlashAlpha = Math.max(0, this.hitstopFlashAlpha - rawDt / 200);
       }
       try { this._draw(); } catch(e) { console.warn('draw err:', e.message); }
       this.rafId = requestAnimationFrame(this._loop);
-      return; // Skip update during hitstop
+      return; // 打击停顿期间跳过更新
     }
 
-    // ===== HITSTOP: Resume ramp =====
+    // ===== 打击停顿: 恢复斜坡 =====
     if (this.hitstopResumeTimer > 0) {
       this.hitstopResumeTimer -= rawDt;
       if (this.hitstopResumeTimer < 0) this.hitstopResumeTimer = 0;
       const progress = 1 - (this.hitstopResumeTimer / 100);
-      const eased = 1 - Math.pow(1 - progress, 3); // ease-out cubic
+      const eased = 1 - Math.pow(1 - progress, 3); // 三次缓出
       this.timeScale = (this._preHitstopTimeScale || 1.0) * eased;
       if (this.hitstopResumeTimer <= 0) {
         this.timeScale = this._preHitstopTimeScale || 1.0;
       }
     }
 
-    // Flash alpha decays during resume too
+    // 恢复期间闪光透明度同样衰减
     if (this.hitstopFlashAlpha > 0) {
       this.hitstopFlashAlpha = Math.max(0, this.hitstopFlashAlpha - rawDt / 200);
     }
 
-    // Cap delta time to prevent spiral of death
+    // 限制增量时间,防止死亡螺旋
     const dt = Math.min(rawDt, 50) * 0.001 * this.timeScale;
 
     // 低性能检测（仅在游戏运行时检测）
@@ -894,12 +926,12 @@ class Game {
       this.gameTime += rawDt;
       try { this._update(dt); } catch(e) { console.warn('update err:', e.message); }
     } else {
-      // Keep damage numbers / short UI particles ticking while paused
+      // 暂停时让伤害数字/短效 UI 粒子继续计时
       var pauseDt = Math.min(rawDt, 50) * 0.001;
       this._updateEphemeralParticles(pauseDt);
     }
 
-    // HUD + homing target manager (single RAF — no separate ui loop)
+    // HUD + 追踪目标管理器(单一 RAF — 无独立 ui 循环)
     if (this.scene === GAME_CONFIG.SCENES.GAMEPLAY) {
       if (!this.isPaused) {
         if (window.homingTargets && this.player) {
@@ -913,7 +945,7 @@ class Game {
           }
         }
       } else if (window._isLevelingUp && window.ui && typeof window.ui.updateHUDResources === 'function') {
-        // Keep gold/XP visible while choosing skills
+        // 选择技能时保持金币/经验可见
         try { window.ui.updateHUDResources(); } catch(e) { /* ignore */ }
       }
     }
@@ -992,11 +1024,11 @@ class Game {
   }
 
   _update(dt) {
-    // Process pending adds/removes
+    // 处理挂起的添加/移除
     if (this.pendingAdd.length > 0) {
       for (const entity of this.pendingAdd) {
         this.entities.push(entity);
-        entity._arrayIdx = this.entities.length - 1; // reverse pointer for O(1) removal
+        entity._arrayIdx = this.entities.length - 1; // O(1) 移除的反向指针
         this._categorizeEntity(entity);
       }
       this.pendingAdd.length = 0;
@@ -1007,7 +1039,7 @@ class Game {
         const list = this.entities;
         let idx = entity._arrayIdx;
         if (idx == null || idx < 0 || idx >= list.length || list[idx] !== entity) {
-          idx = list.indexOf(entity); // fallback: untracked entity (old path)
+          idx = list.indexOf(entity); // fallback: 未跟踪实体(旧路径)
         }
         if (idx >= 0) {
           const last = list.length - 1;
@@ -1026,7 +1058,7 @@ class Game {
     // Swarmer 蜂群质心缓存：每 0.25s 全量扫一遍，swarmer 每帧只读缓存
     this._updateSwarmCentroid(dt);
 
-    // Periodically purge inactive entities from category arrays (every 60 frames ~1 second)
+    // 定期从分类数组中清理非活跃实体(每 60 帧约 1 秒)
     if (this._purgeCounter === undefined) this._purgeCounter = 0;
     this._purgeCounter++;
     if (this._purgeCounter >= 60) {
@@ -1037,7 +1069,7 @@ class Game {
     // 构建空间网格（用于碰撞检测优化，统一纳入敌人+玩家子弹+重力井）
     this._buildCollisionGrid(this.enemies);
 
-    // Update combo timer
+    // 更新连击计时器
     if (this.comboTimer > 0) {
       this.comboTimer -= dt * 1000;
       if (this.comboTimer <= 0) {
@@ -1046,12 +1078,12 @@ class Game {
       }
     }
 
-    // Update screen shake (time-based decay)
+    // 更新屏幕震动(基于时间的衰减)
     if (this.shakeIntensity > 0 && this.shakeDuration > 0) {
       this.shakeX = (Math.random() - 0.5) * this.shakeIntensity * 2;
       this.shakeY = (Math.random() - 0.5) * this.shakeIntensity * 2;
       this.shakeDuration -= dt * 1000;
-      // Linear intensity decay from peak toward 0
+      // 从峰值到 0 的线性强度衰减
       if (this._shakeStartDuration > 0) {
         this.shakeIntensity = (this._shakePeakIntensity || this.shakeIntensity) * Math.max(0, this.shakeDuration / this._shakeStartDuration);
       }
@@ -1064,13 +1096,13 @@ class Game {
       }
     }
 
-    // Update all active entities (backward iteration for safe removal)
-    // Also purge inactive entities from the array to prevent memory leaks
+    // 更新所有活跃实体(倒序迭代以便安全移除)
+    // 同时从数组中清理非活跃实体,防止内存泄漏
     for (let i = this.entities.length - 1; i >= 0; i--) {
       const entity = this.entities[i];
       if (!entity.active) {
         this._uncategorizeEntity(entity);
-        // Swap-and-pop: O(1) removal instead of splice O(N)
+        // 交换并弹出: O(1) 移除,而非 splice 的 O(N)
         const last = this.entities.length - 1;
         const moved = this.entities[last];
         if (i !== last) {
@@ -1085,7 +1117,7 @@ class Game {
       }
     }
 
-    // F4: EventManager tick (random events every 120-240s)
+    // F4: EventManager 计时(每 120-240 秒触发随机事件)
     if (window.EventManager) window.EventManager.update(dt);
   }
 
@@ -1093,39 +1125,39 @@ class Game {
     const ctx = this.ctx;
     const dpr = window.devicePixelRatio || 1;
 
-    // Clear full canvas (reset to DPR-only transform, then restore)
+    // 清空整个画布(重置为仅 DPR 变换,然后恢复)
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#050515';
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.restore();
 
-    // Persistent game transform is now active
+    // 持久游戏变换现在生效
     ctx.save();
 
-    // Apply screen shake (in game coordinates)
+    // 应用屏幕震动(以游戏坐标)
     if (this.shakeIntensity > 0) {
       ctx.translate(this.shakeX, this.shakeY);
     }
 
-    // Fill game area background
+    // 填充游戏区域背景
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, this.width, this.height);
 
-    // Draw entities by layer
-    // Layer 0: background effects (particles behind)
-    // Layer 1: items
-    // Layer 2: enemy bullets
-    // Layer 3: enemies
-    // Layer 4: player bullets
-    // Layer 5: player
-    // Layer 6: foreground particles
-    // Layer 7: damage numbers
+    // 按图层绘制实体
+    // 图层 0: 背景效果(背后的粒子)
+    // 图层 1: 物品
+    // 图层 2: 敌人子弹
+    // 图层 3: 敌人
+    // 图层 4: 玩家子弹
+    // 图层 5: 玩家
+    // 图层 6: 前景粒子
+    // 图层 7: 伤害数字
 
-    // Entities are bucketed by drawLayer in _categorizeEntity, so each layer is
-    // a single pass over its own bucket: 8 traversals instead of
-    // 8 layers × 7 category arrays = 56. The per-entity layer re-check keeps
-    // rendering correct even if a bucket ever goes stale.
+    // 实体在 _categorizeEntity 中按 drawLayer 分桶,因此每层
+    // 只需遍历自己的桶: 8 次遍历,而非
+    // 8 层 × 7 个分类数组 = 56 次。逐实体图层复核保持
+    // 渲染正确,即使桶偶尔过期。
     for (let layer = 0; layer <= 7; layer++) {
       const bucket = this.layerBuckets[layer];
       for (const entity of bucket) {
@@ -1137,7 +1169,7 @@ class Game {
 
     ctx.restore();
 
-    // Hitstop white flash overlay (in full-canvas coordinates)
+    // 打击停顿白色闪光覆盖层(以整画布坐标)
     if (this.hitstopFlashAlpha > 0) {
       ctx.save();
       ctx.setTransform(1, 0, 0, 1, 0, 0);
@@ -1147,7 +1179,7 @@ class Game {
     }
   }
 
-  // ===== EVENT HANDLERS =====
+  // ===== 事件处理器 =====
   _onResize() {
     // 更新设备检测
     this.isMobile = window.innerWidth < 768;
@@ -1156,31 +1188,31 @@ class Game {
     const vpW = container.clientWidth || window.innerWidth;
     const vpH = container.clientHeight || window.innerHeight;
 
-    // Canvas fills the entire viewport (no letterbox on canvas itself)
+    // 画布填满整个视口(画布本身无信箱模式)
     this.canvasW = vpW;
     this.canvasH = vpH;
 
-    // Scale for CSS display (1:1 since canvas matches viewport)
+    // CSS 显示缩放(画布与视口一致,因此为 1:1)
     this.scale = 1;
 
-    // Game-to-canvas coordinate mapping: center the game area (600x900) within the full viewport
+    // 游戏到画布的坐标映射: 将游戏区域(600x900)居中于整个视口内
 	    this.gameScale = Math.min(this.canvasW / this.width, this.canvasH / this.height);
     this.gameOffsetX = (this.canvasW - this.width * this.gameScale) / 2;
     this.gameOffsetY = (this.canvasH - this.height * this.gameScale) / 2;
 
-    // No viewport centering offset needed (canvas fills viewport)
+    // 无需视口居中偏移(画布填满视口)
     this.offsetX = 0;
     this.offsetY = 0;
 
-    // Apply canvas element sizing and persistent transform
+    // 应用画布元素尺寸与持久变换
     const dpr = window.devicePixelRatio || 1;
     this.canvas.style.width = vpW + 'px';
     this.canvas.style.height = vpH + 'px';
     this.canvas.width = this.canvasW * dpr;
     this.canvas.height = this.canvasH * dpr;
 
-    // Persistent transform: game coordinates → canvas device pixels
-    // All draw calls using game coords (0,0)-(600,900) map correctly
+    // 持久变换: 游戏坐标 → 画布设备像素
+    // 所有使用游戏坐标 (0,0)-(600,900) 的绘制调用都会正确映射
     this.ctx.setTransform(
       dpr * this.gameScale, 0, 0,
       dpr * this.gameScale,
@@ -1238,7 +1270,7 @@ class Game {
         break;
       case 'Escape':
         if (this.scene === GAME_CONFIG.SCENES.GAMEPLAY) {
-          // If in-run shop is open, close it instead of pausing
+          // 若局内商店已打开,关闭它而不是暂停
           if (typeof window._shopState !== 'undefined' && window._shopState.open) {
             if (typeof window._closeInRunShop === 'function') window._closeInRunShop();
             return;
@@ -1271,7 +1303,7 @@ class Game {
     }
   }
 
-  // ===== COLLISION DETECTION =====
+  // ===== 碰撞检测 =====
   checkCollision(a, b) {
     const dx = a.x - b.x;
     const dy = a.y - b.y;
@@ -1289,7 +1321,7 @@ class Game {
   }
 }
 
-// Singleton instance
+// 单例实例
 window.game = new Game();
 
 // 全局事件总线，供流派效果系统使用
@@ -1302,7 +1334,7 @@ window.toggleFullscreen = function() {
   var exitFs = document.exitFullscreen || document.webkitExitFullscreen || document.mozCancelFullScreen || document.msExitFullscreen;
   var fsEl = document.fullscreenElement || document.webkitFullscreenElement || document.mozFullScreenElement || document.msFullscreenElement;
 
-  /* iOS CSS fullscreen fallback */
+  /* iOS CSS 全屏回退方案 */
   var isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
 
   function applyIOSFallback() {
@@ -1326,7 +1358,7 @@ window.toggleFullscreen = function() {
     if (closeBtn) closeBtn.remove();
   }
 
-  /* If already in iOS fallback mode, exit it */
+  /* 若已处于 iOS 回退模式,则退出 */
   if (document.body.classList.contains('fs-ios-fallback')) {
     removeIOSFallback();
     return;

@@ -15,6 +15,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 const legacy = path.join(root, 'src/legacy');
 
+// Node 无 window:skills.js/config.js 顶层写 window._smBulletStorm / window.GAME_CONFIG,
+// eval 解析这些自由变量,shim 到 globalThis 使脚本可在 Node 下执行。
+globalThis.window = globalThis.window || globalThis;
+
 let errors = 0;
 function fail(msg) { console.error('FAIL:', msg); errors++; }
 function ok(msg) { console.log('OK:', msg); }

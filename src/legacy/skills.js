@@ -1,13 +1,13 @@
 /**
- * STG Game - Skill Manager
- * XP tracking, level-up, random skill selection, passive/active/conditional effects.
+ * STG 游戏 - 技能管理器
+ * 经验跟踪、升级、随机技能选择、被动/主动/条件效果。
  *
- * Global: window.SkillManager
- * Dependencies: window.GAME_CONFIG, window.game, window.Player, window.Bullet
+ * 全局对象: window.SkillManager
+ * 依赖: window.GAME_CONFIG, window.game, window.Player, window.Bullet
  */
 
 // ====================================================================
-//  FACTION SYSTEM — Core passives, exclusive skills, ultimate talents
+//  流派系统 — 核心被动、专属技能、终极天赋
 // ====================================================================
 var FACTION_SYSTEM = {
   attackSpeed: {
@@ -306,7 +306,7 @@ var FACTION_SYSTEM = {
       effects: [{ stat: 'randomEffectChance', op: 'set', value: 1.0 }, { stat: 'chaosMultiplier', op: 'multiply', value: 3.0 }, { stat: 'chaosDoubleProc', op: 'set', value: true }],
       visualColor: '#ff44aa', visualType: 'poison' }
   },
-  // ===== New Faction Systems (43) =====
+  // ===== 新流派系统 (43) =====
   light: {
     corePassive: { effects: [{ stat: 'attack', op: 'multiply', value: 0.1 }, { stat: 'lightCharge', op: 'add', value: 10 }] },
     exclusiveSkills: ['lt_radiance', 'lt_flash', 'lt_solarBeam'],
@@ -716,7 +716,7 @@ var FACTION_SYSTEM = {
       visualColor: '#8877aa', visualType: 'poison' }
   },
 
-  // ===== Mass-content ext factions (20) =====
+  // ===== 批量内容扩展流派 (20) =====
   extFac_blaze: {
     corePassive: { effects: [{ stat: 'attack', op: 'multiply', value: 0.1 }, { stat: 'burnDamage', op: 'add', value: 3 }] },
     exclusiveSkills: ['extFac_blaze_s1', 'extFac_blaze_s2', 'extFac_blaze_s3'],
@@ -877,7 +877,7 @@ var FACTION_SYSTEM = {
       effects: [{ stat: 'critRate', op: 'add', value: 0.2 }, { stat: 'runeDrop', op: 'multiply', value: 2.0 }, { stat: 'runeDuration', op: 'multiply', value: 2.0 }],
       visualColor: '#cc66ff', visualType: 'holy' }
   },
-  // ===== W3-29: New ext factions (8) =====
+  // ===== W3-29: 新扩展流派 (8) =====
   extFac_necro: {
     corePassive: { effects: [{ stat: 'maxHp', op: 'add', value: 0.1 }, { stat: 'necroCurseDamage', op: 'add', value: 0.1 }] },
     exclusiveSkills: ['extFac_necro_s1', 'extFac_necro_s2', 'extFac_necro_s3'],
@@ -944,7 +944,7 @@ var FACTION_SYSTEM = {
   }
 };
 
-// Build exclusive→faction lookup and inject ultimates into SKILLS pool
+// 构建专属技能→流派查找,并将终极技能注入 SKILLS 池
 var _EXCLUSIVE_TO_FACTION = {};
 (function() {
   for (var fid in FACTION_SYSTEM) {
@@ -959,50 +959,62 @@ var _EXCLUSIVE_TO_FACTION = {};
   }
 })();
 
+// T16: _fireConditional 命中热路径复用 scratch 数组(每次调用清空,避免按命中分配)
+// _applyEffect 不会同步重入 _fireConditional(已验证),因此模块级共享安全。
+var _condScratchByChance = [];
+var _condScratchGuaranteed = [];
+var _condScratchAll = [];
+// 空列表共享常量(只读,调用方仅迭代不修改)
+var _COND_EMPTY_LIST = [];
+
 class SkillManager {
   constructor(player) {
     this.player = player;
 
-    // XP & level
+    // 经验与等级
     this.xp = 0;
     this.level = 1;
     this.skillPoints = 0;
 
-    // Learned skills: Map of skillId → stack count (1 = base, 2+ = stacked)
+    // 已学技能: skillId 的 Map — 堆叠计数(1 = 基础,2+ = 已堆叠)
     this.learnedSkills = new Map();
 
-    // Weapon levels: Map of weaponId → level (0 = not owned, 1-5 = owned)
+    // T16: 条件技能按触发器预索引(Map<trigger, skillId[]>),惰性构建,
+    //      在 learnedSkills 变更时失效重建,避免每次命中遍历全部已学技能。
+    this._conditionalByTrigger = null;
+
+    // 武器等级: weaponId 的 Map — 等级(0 = 未拥有,1-5 = 已拥有)
     this.weaponLevels = new Map();
 
-    // Reference to WeaponManager (set externally by main.js)
+    // WeaponManager 引用(由 main.js 在外部设置)
     this.weaponManager = null;
 
-    // Active skill cooldowns: Map of skillId → remaining ms
+    // 主动技能冷却: skillId 的 Map — 剩余毫秒
     this.activeCooldowns = new Map();
 
-    // Conditional skill cooldowns: Map of skillId → remaining ms
+    // 条件技能冷却: skillId 的 Map — 剩余毫秒
     this.conditionalCooldowns = new Map();
 
-    // Active timed effects: array of { skillId, remaining, mods: [...], buffRecords: [...] }
+    // 活跃计时效果: { skillId, remaining, mods: [...], buffRecords: [...] } 数组
     this._activeTimers = [];
 
-    // Temporary stat buff records: array of { stat, modIndex, _tempId }
-    // Used to remove temporary modifiers when they expire
+    // 临时属性增益记录: { stat, modIndex, _tempId } 数组
+    // 用于在临时修正到期时移除它们
     this._tempBuffs = [];
 
-    // Level-up UI state
+    // 升级 UI 状态
     this._pendingLevelUps = 0;
     this._isChoosing = false;
     this._nextTempId = 1;
 
-    // Slot expansion system
+    // 槽位扩展系统
     this.MAX_WEAPON_SLOTS = 6;
     this.MAX_PASSIVE_SLOTS = 6;
     this.weaponSlotsUnlocked = 4;   // Start with 4 weapon slots for smoother endless runs
     this.passiveSlotsUnlocked = 2;  // Start with 2 passive skill slots
     this._slotUnlockLevel = 5;      // Minimum level for passive slot expansion
 
-    // Fusion system state
+    // 融合系统状态
     this.fusedWeapons = new Set();   // Set of fused weapon IDs already created
     this.fusedSkills = new Set();    // Set of fused skill IDs already created
     this._pendingFusions = [];       // Array of available fusion recipes
@@ -1011,29 +1023,29 @@ class SkillManager {
     this.catalystFireCount = 0;      // 元素融合剂 (catalystFire) 数量
     this.catalystVoidCount = 0;      // 传奇融合剂 (catalystVoid) 数量
 
-    // Faction system state
+    // 流派系统状态
     this._factionPassiveApplied = false;
     this._exclusiveSkillsLearned = {};  // factionId → [skillId, ...]
     this._ultimateUnlocked = {};        // factionId → boolean
 
-    // Auto-apply faction passive on creation if faction already set
+    // 创建时若流派已设置则自动应用流派被动
     if (this.player.factionId) {
       this.applyFactionPassive();
     }
 
-    // Link SkillManager to player for bidirectional access
+    // 将 SkillManager 链接到玩家,实现双向访问
     if (typeof this.player.linkSkillManager === 'function') {
       this.player.linkSkillManager(this);
     }
   }
 
   // ====================================================================
-  //  FACTION PASSIVE
+  //  流派被动
   // ====================================================================
 
   /**
-   * Apply faction core passive (permanent stat modifiers).
-   * Called once on game start when faction is set.
+   * 应用流派核心被动(永久属性修正)。
+   * 在流派已设置的游戏开始时调用一次。
    */
   applyFactionPassive() {
     if (this._factionPassiveApplied) return;
@@ -1051,7 +1063,7 @@ class SkillManager {
 
     this._grantFactionSignatureActive(fid);
 
-    // Visual feedback: faction-colored burst
+    // 视觉反馈: 流派色爆发
     this._spawnFactionVisual(this.player.x, this.player.y, 'burst');
   }
 
@@ -1100,8 +1112,8 @@ class SkillManager {
   }
 
   /**
-   * Check if all exclusive skills for a faction are learned.
-   * If so, inject the ultimate into the next skill choice.
+   * 检查某流派的所有专属技能是否已学习。
+   * 若是,将终极技能注入下一次技能选择。
    */
   _checkUltimateUnlock(factionId) {
     var fData = FACTION_SYSTEM[factionId];
@@ -1116,9 +1128,9 @@ class SkillManager {
   }
 
   /**
-   * Spawn faction-colored visual effect.
-   * @param {number} x - Origin X
-   * @param {number} y - Origin Y
+   * 生成流派色视觉效果。
+   * @param {number} x - 原点 X
+   * @param {number} y - 原点 Y
    * @param {string} type - 'burst' | 'aura' | 'unlock'
    */
   _spawnFactionVisual(x, y, type) {
@@ -1128,13 +1140,13 @@ class SkillManager {
     if (!faction) return;
     var color = faction.color;
 
-    // Parse hex color
+    // 解析十六进制颜色
     var r = parseInt(color.slice(1, 3), 16);
     var g = parseInt(color.slice(3, 5), 16);
     var b = parseInt(color.slice(5, 7), 16);
 
     if (type === 'burst') {
-      // Expanding ring burst
+      // 扩展环爆发
       window.game.addEntity({
         x: x, y: y, radius: 10, maxRadius: 120,
         active: true, category: 'particle', drawLayer: 4,
@@ -1158,7 +1170,7 @@ class SkillManager {
           ctx.restore();
         }
       });
-      // Particle sparks
+      // 粒子火花
       for (var i = 0; i < 12; i++) {
         var angle = (i / 12) * Math.PI * 2;
         var spd = 100 + Math.random() * 150;
@@ -1184,7 +1196,7 @@ class SkillManager {
         });
       }
     } else if (type === 'unlock') {
-      // Dramatic screen flash + expanding rings
+      // 戏剧性屏幕闪光 + 扩展环
       if (window.ParticleSystem) {
         ParticleSystem.screenFlash('rgba(' + r + ',' + g + ',' + b + ',0.3)', 500);
       }
@@ -1220,8 +1232,8 @@ class SkillManager {
   }
 
   /**
-   * Spawn persistent ultimate aura that follows the player.
-   * Visual style depends on faction's visualType.
+   * 生成跟随玩家的持久终极光环。
+   * 视觉风格取决于流派的 visualType。
    */
   _spawnUltimateAura() {
     var self = this;
@@ -1253,7 +1265,7 @@ class SkillManager {
         ctx.save();
 
         if (this._vType === 'fire') {
-          // Fire aura: flickering orange glow
+          // 火焰光环: 闪烁橙色光
           var flicker = 0.6 + Math.sin(t * 12) * 0.2 + Math.sin(t * 19) * 0.1;
           var grad = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, baseR + 10);
           grad.addColorStop(0, 'rgba(' + this._r + ',' + this._g + ',' + this._b + ',' + (0.25 * flicker) + ')');
@@ -1264,13 +1276,13 @@ class SkillManager {
           ctx.arc(p.x, p.y, baseR + 10, 0, Math.PI * 2);
           ctx.fill();
         } else if (this._vType === 'ice') {
-          // Ice aura: crystalline blue ring
+          // 冰光环: 晶体蓝环
           ctx.strokeStyle = 'rgba(' + this._r + ',' + this._g + ',' + this._b + ',' + (0.4 + Math.sin(t * 2) * 0.15) + ')';
           ctx.lineWidth = 2;
           ctx.beginPath();
           ctx.arc(p.x, p.y, baseR, 0, Math.PI * 2);
           ctx.stroke();
-          // Frost particles
+          // 霜冻粒子
           for (var i = 0; i < 6; i++) {
             var ang = t * 1.5 + (i / 6) * Math.PI * 2;
             var px = p.x + Math.cos(ang) * (baseR + 4);
@@ -1281,7 +1293,7 @@ class SkillManager {
             ctx.fill();
           }
         } else if (this._vType === 'lightning') {
-          // Lightning aura: yellow sparks
+          // 闪电光环: 黄色火花
           ctx.strokeStyle = 'rgba(' + this._r + ',' + this._g + ',' + this._b + ',' + (0.3 + Math.sin(t * 8) * 0.2) + ')';
           ctx.lineWidth = 1.5;
           for (var j = 0; j < 4; j++) {
@@ -1294,7 +1306,7 @@ class SkillManager {
             }
           }
         } else if (this._vType === 'poison') {
-          // Poison aura: green bubbles
+          // 毒光环: 绿色气泡
           var pAlpha = 0.3 + Math.sin(t * 2) * 0.1;
           var grad2 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, baseR + 8);
           grad2.addColorStop(0, 'rgba(' + this._r + ',' + this._g + ',' + this._b + ',' + (pAlpha * 0.5) + ')');
@@ -1314,7 +1326,7 @@ class SkillManager {
             ctx.fill();
           }
         } else {
-          // Holy/default aura: radiant glow
+          // 圣光/默认光环: 辐射光辉
           var hAlpha = 0.2 + Math.sin(t * 2.5) * 0.1;
           var grad3 = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, baseR + 12);
           grad3.addColorStop(0, 'rgba(' + this._r + ',' + this._g + ',' + this._b + ',' + (hAlpha * 0.6) + ')');
@@ -1324,7 +1336,7 @@ class SkillManager {
           ctx.beginPath();
           ctx.arc(p.x, p.y, baseR + 12, 0, Math.PI * 2);
           ctx.fill();
-          // Rotating rays
+          // 旋转光线
           for (var m = 0; m < 6; m++) {
             var ra = t * 1.0 + (m / 6) * Math.PI * 2;
             ctx.fillStyle = 'rgba(255,255,255,' + (0.08 + Math.sin(t * 3 + m) * 0.05) + ')';
@@ -1342,11 +1354,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  XP SYSTEM
+  //  经验系统
   // ====================================================================
 
   /**
-   * Add XP, apply multiplier, check for level-ups.
+   * 添加经验、应用乘数、检查升级。
    */
   addXp(amount) {
     var mult = 1;
@@ -1355,19 +1367,19 @@ class SkillManager {
     }
     this.xp += amount * mult;
 
-    // Process all level-ups
+    // 处理所有升级
     while (this.xp >= this.xpNeeded) {
       this.levelUp();
     }
-    // Show level-up choices once (all pending are accumulated)
+    // 仅显示一次升级选项(所有待处理已累积)
     if (this._pendingLevelUps > 0 && !this._isChoosing) {
       this._showLevelUpChoices();
     }
   }
 
   /**
-   * XP needed for current level → next level.
-   * Reads from GAME_CONFIG.BALANCE.XP_CURVE[level], capped at last entry.
+   * 当前等级到下一级所需经验。
+   * 从 GAME_CONFIG.BALANCE.XP_CURVE[level] 读取,上限为最后一项。
    */
   get xpNeeded() {
     var curve = GAME_CONFIG.BALANCE.XP_CURVE;
@@ -1377,7 +1389,7 @@ class SkillManager {
   }
 
   /**
-   * Gain a level. Deducts XP, increments level, queues UI callback.
+   * 升一级。扣除经验、等级加一、排队 UI 回调。
    */
   levelUp() {
     this.xp -= this.xpNeeded;
@@ -1387,7 +1399,7 @@ class SkillManager {
   }
 
   /**
-   * Show level-up skill selection (pauses game, fires callback).
+   * 显示升级技能选择(暂停游戏,触发回调)。
    */
   _finishLevelUpFlow() {
     this._pendingLevelUps = Math.max(0, (this._pendingLevelUps || 1) - 1);
@@ -1416,26 +1428,26 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  SKILL SELECTION (weighted random)
+  //  技能选择(加权随机)
   // ====================================================================
 
   /**
-   * Get `count` random skill/weapon choices from the combined pool.
-   * Weighted by rarity and faction bias (3x weight for matching faction).
-   * Includes both skills (unlearned) and weapons (owned=upgrade, new=acquire).
-   * @param {number} count - Number of choices (default 3)
-   * @returns {Array} Array of skill/weapon config objects with _choiceType field
+   * 从组合池中获取 `count` 个随机技能/武器选项。
+   * 按稀有度与流派偏向加权(匹配流派权重 3 倍)。
+   * 同时包含技能(未学)与武器(已拥有=升级,新=获取)。
+   * @param {number} count - 选项数量(默认 3)
+   * @returns {Array} 带 _choiceType 字段的技能/武器配置对象数组
    */
   getSkillChoices(count) {
     count = count || 3;
 
-    // B4/B5: Auto-upgrade duplicate weapons and skills before building choices
-    // Auto-upgrade one random owned weapon (if any below max level)
+    // B4/B5: 构建选项前自动升级重复武器与技能
+    // 自动升级一把随机已拥有武器(若有低于最高等级)
     this._autoUpgradeRandomWeapon();
-    // Auto-stack one random learned skill (if any)
+    // 自动堆叠一个随机已学技能(若有)
     this._autoUpgradeRandomSkill();
 
-    // Build pool of ALL skills (learned ones can be re-selected for stacking)
+    // 构建所有技能的池(已学可重新选择以堆叠)
     var pool = [];
     var playerFaction = this.player.factionId;
 
@@ -1443,11 +1455,11 @@ class SkillManager {
       var skill = GAME_CONFIG.SKILLS[i];
       if (skill.fused) continue; // Fused skills don't appear in normal choices
       if (skill.ultimate) continue; // Ultimates handled separately below
-      // Exclusive skills: only appear for matching faction
+      // 专属技能: 仅对匹配流派出现
       var ownerFaction = _EXCLUSIVE_TO_FACTION[skill.id];
       if (ownerFaction && ownerFaction !== playerFaction) continue;
       var curStack = this.learnedSkills.get(skill.id) || 0;
-      // Skip new passive skills when passive slots are full
+      // 被动槽满时跳过新被动技能
       if (skill.type === 'passive' && curStack === 0 &&
           this._countEquippedPassiveSkills() >= this.passiveSlotsUnlocked) {
         continue;
@@ -1455,7 +1467,7 @@ class SkillManager {
       pool.push({ _choiceType: 'skill', _data: skill, _stackCount: curStack });
     }
 
-    // Check if ultimate talent should be offered
+    // 检查是否应提供终极技能
     if (playerFaction && this._checkUltimateUnlock(playerFaction)) {
       var ultSkill = FACTION_SYSTEM[playerFaction].ultimate;
       if (ultSkill) {
@@ -1464,7 +1476,7 @@ class SkillManager {
       }
     }
 
-    // Build pool of weapons (exclude fused weapons — they're created via fusion)
+    // 构建武器池(排除融合武器 — 它们通过融合创建)
     var weapons = GAME_CONFIG.WEAPONS;
     var upgradeCfg = GAME_CONFIG.WEAPON_UPGRADE;
     var maxLvl = (typeof window.getWeaponMaxLevel === 'function')
@@ -1478,9 +1490,9 @@ class SkillManager {
       if (w.fused && !(typeof window.isUnlimitedUpgradeMode === 'function' && window.isUnlimitedUpgradeMode())) continue;
       var curLvl = this.weaponLevels.get(wid) || 0;
       if (curLvl >= maxLvl) continue; // Already max level, skip
-      // If weapon is not yet owned, only offer it when a slot is available
+      // 若武器尚未拥有,仅在有可用槽时提供
       if (curLvl === 0 && !hasEmptySlot) continue;
-      // Create a weapon choice entry
+      // 创建武器选项条目
       var wChoice = {
         _choiceType: 'weapon',
         _data: w,
@@ -1492,10 +1504,10 @@ class SkillManager {
       pool.push(wChoice);
     }
 
-    // --- Slot expansion choices ---
-    // Count empty weapon slots
+    // --- 槽位扩展选项 ---
+    // 统计空武器槽
     var emptyWeaponSlots = this.MAX_WEAPON_SLOTS - this.weaponSlotsUnlocked;
-    // Count empty passive slots (only if level >= _slotUnlockLevel)
+    // 统计空被动槽(仅当等级 >= _slotUnlockLevel)
     var emptyPassiveSlots = (this.level >= this._slotUnlockLevel)
       ? this.MAX_PASSIVE_SLOTS - this.passiveSlotsUnlocked
       : 0;
@@ -1525,38 +1537,38 @@ class SkillManager {
       });
     }
 
-    // Nothing left to choose
+    // 无可选择
     if (pool.length === 0) return [];
-    // Clamp count to pool size
+    // 将数量钳制到池大小
     if (count > pool.length) count = pool.length;
 
     var factionId = this.player.factionId;
     var choices = [];
 
     for (var c = 0; c < count; c++) {
-      // Calculate weights
+      // 计算权重
       var totalWeight = 0;
       var weightedList = [];
       for (var j = 0; j < pool.length; j++) {
         var item = pool[j];
         var d = item._data;
         var weight = GAME_CONFIG.RARITY_WEIGHTS[d.rarity] || 1;
-        // Faction bias: 3x weight for matching faction skills (only for skills)
+        // 流派偏向: 匹配流派技能权重 3 倍(仅技能)
         if (item._choiceType === 'skill' && d.faction === factionId) {
           weight *= 3;
         }
-        // Faction signature weapons: 2.5x weight for thematic weapons
+        // 流派签名武器: 主题武器权重 2.5 倍
         if (item._choiceType === 'weapon' && factionId && GAME_CONFIG.FACTION_SIGNATURE_WEAPONS) {
           var sigList = GAME_CONFIG.FACTION_SIGNATURE_WEAPONS[factionId];
           if (sigList && sigList.indexOf(item._weaponId) >= 0) {
             weight *= 2.5;
           }
         }
-        // Weapon upgrade: slight weight boost for already-owned weapons (encourage upgrading)
+        // 武器升级: 已拥有武器权重轻微提升(鼓励升级)
         if (item._choiceType === 'weapon' && item._currentLevel > 0) {
           weight *= 1.5;
         }
-        // Slot choices: high priority when slots are empty (weight = emptySlots * 20)
+        // 槽位选项: 槽空时高优先级(权重 = 空槽数 × 20)
         if (item._choiceType === 'slot') {
           var emptyCount = (item._slotType === 'weapon')
             ? (this.MAX_WEAPON_SLOTS - this.weaponSlotsUnlocked)
@@ -1567,7 +1579,7 @@ class SkillManager {
         weightedList.push({ item: item, weight: weight, cumulative: totalWeight });
       }
 
-      // Weighted random pick
+      // 加权随机挑选
       var roll = Math.random() * totalWeight;
       var picked = null;
       var pickedIdx = -1;
@@ -1578,14 +1590,14 @@ class SkillManager {
           break;
         }
       }
-      // Fallback (shouldn't happen)
+      // 兜底(不应发生)
       if (!picked) {
         picked = pool[pool.length - 1];
         pickedIdx = pool.length - 1;
       }
 
       choices.push(picked);
-      // Remove from pool to avoid duplicate choices
+      // 从池中移除以避免重复选项
       pool.splice(pickedIdx, 1);
       if (pool.length === 0) break;
     }
@@ -1604,21 +1616,21 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  LEARN SKILL
+  //  学习技能
   // ====================================================================
 
   /**
-   * Learn a skill by ID. Apply passive effects, register active cooldowns,
-   * or set up conditional triggers.
+   * 按 ID 学习技能。应用被动效果、注册主动冷却,
+   * 或设置条件触发器。
    */
   learnSkill(skillId) {
     var skill = this._findSkill(skillId);
     if (!skill) return;
 
-    // Track stack count: increment if already learned, start at 1 if new
+    // 跟踪堆叠计数: 已学则加一,新学从 1 开始
     var prevCount = this.learnedSkills.get(skillId) || 0;
 
-    // Enforce passive skill slot limit for new passives
+    // 为新手动被动技能强制执行被动槽上限
     if (skill.type === 'passive' && prevCount === 0) {
       var passiveCount = this._countEquippedPassiveSkills();
       if (passiveCount >= this.passiveSlotsUnlocked) {
@@ -1630,6 +1642,7 @@ class SkillManager {
     }
 
     this.learnedSkills.set(skillId, prevCount + 1);
+    this._invalidateConditionalIndex();
     if (window.UpgradeTrack) UpgradeTrack.increment('skills', skillId);
     if (window.CodexProgressManager && prevCount === 0) {
       window.CodexProgressManager.discoverSkill(skillId);
@@ -1637,7 +1650,7 @@ class SkillManager {
 
     switch (skill.type) {
       case 'passive':
-        // Apply stat modifiers from effects array (re-apply for each stack)
+        // 应用 effects 数组中的属性修正(每层重新应用)
         this.player.applyStatModifiers(skill.effects);
         break;
       case 'active':
@@ -1648,21 +1661,21 @@ class SkillManager {
         }
         break;
       case 'conditional':
-        // Conditional skills are handled by trigger methods (onKill, onHit, etc.)
-        // Register cooldown if skill has one (only on first learn)
+        // 条件技能由触发器方法处理(onKill, onHit 等)
+        // 若技能有冷却则注册(仅首次学习时)
         if (skill.cooldown && prevCount === 0) {
           this.conditionalCooldowns.set(skillId, 0);
         }
         break;
     }
 
-    // Check for available fusions after learning a skill
+    // 学习技能后检查可用融合
     var availableFusions = this.checkFusions();
     if (availableFusions.length > 0 && this.onFusionAvailable) {
       this.onFusionAvailable(availableFusions);
     }
 
-    // Track exclusive skill learning and check ultimate unlock
+    // 跟踪专属技能学习并检查终极解锁
     var fid = this.player.factionId;
     if (fid && FACTION_SYSTEM[fid]) {
       var ownerFaction = _EXCLUSIVE_TO_FACTION[skillId];
@@ -1670,13 +1683,13 @@ class SkillManager {
         if (!this._exclusiveSkillsLearned[fid]) this._exclusiveSkillsLearned[fid] = [];
         if (this._exclusiveSkillsLearned[fid].indexOf(skillId) === -1) {
           this._exclusiveSkillsLearned[fid].push(skillId);
-          // Visual feedback for exclusive skill acquisition
+          // 专属技能获得的视觉反馈
           this._spawnFactionVisual(this.player.x, this.player.y, 'burst');
         }
-        // Check if all 3 exclusives learned → unlock ultimate
+        // 检查是否学全 3 个专属技能 → 解锁终极
         if (this._checkUltimateUnlock(fid) && !this._ultimateUnlocked[fid]) {
           this._ultimateUnlocked[fid] = true;
-          // Dramatic unlock visual
+          // 戏剧性解锁视觉
           this._spawnFactionVisual(this.player.x, this.player.y, 'unlock');
           if (window.ui) {
             var ult = FACTION_SYSTEM[fid].ultimate;
@@ -1684,7 +1697,7 @@ class SkillManager {
           }
         }
       }
-      // If ultimate itself was learned, apply aura visual
+      // 若终极技能本身已学习,应用光环视觉
       var ultData = FACTION_SYSTEM[fid].ultimate;
       if (ultData && skillId === ultData.id) {
         this._spawnUltimateAura();
@@ -1693,7 +1706,7 @@ class SkillManager {
 
     this._pendingLevelUps--;
     if (this._pendingLevelUps > 0) {
-      // More level-ups pending: show next set of choices
+      // 仍有升级待处理: 显示下一组选项
       this._isChoosing = false; // Reset before recursive call
       this._showLevelUpChoices();
     } else {
@@ -1704,15 +1717,15 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  WEAPON SELECTION & UPGRADE
+  //  武器选择与升级
   // ====================================================================
 
   /**
-   * Select or upgrade a weapon by ID.
-   * If weapon is new: find first empty slot in weaponManager.weaponSlots, assign it there.
-   *   If all slots full, auto-replace slot 0 with a warning.
-   * If weapon is already owned: upgrade its level (up to max) in its current slot.
-   * @param {string} weaponId - key in GAME_CONFIG.WEAPONS
+   * 按 ID 选择或升级武器。
+   * 若武器是新的: 在 weaponManager.weaponSlots 中找第一个空槽并分配。
+   *   若所有槽满,自动替换槽 0 并发出警告。
+   * 若武器已拥有: 在其当前槽位升级等级(至上限)。
+   * @param {string} weaponId - GAME_CONFIG.WEAPONS 中的键
    */
   selectWeapon(weaponId) {
     var wCfg = GAME_CONFIG.WEAPONS[weaponId];
@@ -1725,14 +1738,14 @@ class SkillManager {
     var curLvl = this.weaponLevels.get(weaponId) || 0;
     var isNew = curLvl === 0;
 
-    // Level or acquire
+    // 升级或获取
     if (curLvl < maxLvl) {
       curLvl++;
       this.weaponLevels.set(weaponId, curLvl);
       if (window.UpgradeTrack) UpgradeTrack.increment('weapons', weaponId);
     }
 
-    // Slot management via WeaponManager
+    // 通过 WeaponManager 进行槽位管理
     if (this.weaponManager) {
       var wmSlots = this.weaponManager.weaponSlots;
 
@@ -1747,7 +1760,7 @@ class SkillManager {
         }
       }
 
-      // Sync the slot's level to match weaponLevels (source of truth for damage/fire-rate calcs)
+      // 同步槽位等级以匹配 weaponLevels(伤害/射速计算的唯一依据)
       for (var i = 0; i < wmSlots.length; i++) {
         if (wmSlots[i] && wmSlots[i].weaponId === weaponId) {
           wmSlots[i].level = curLvl;
@@ -1758,7 +1771,7 @@ class SkillManager {
       this._applyWeaponUpgrades(weaponId);
     }
 
-    // Show toast notification
+    // 显示 toast 通知
     if (window.ui) {
       var label = upgradeCfg && upgradeCfg.descriptions ? upgradeCfg.descriptions[curLvl] : ('Lv' + curLvl);
       if (isNew) {
@@ -1770,13 +1783,13 @@ class SkillManager {
     }
     if (window.CodexProgressManager && isNew) CodexProgressManager.discoverWeapon(weaponId);
 
-    // Check for available fusions after weapon upgrade
+    // 武器升级后检查可用融合
     var availableFusions = this.checkFusions();
     if (availableFusions.length > 0 && this.onFusionAvailable) {
       this.onFusionAvailable(availableFusions);
     }
 
-    // Handle pending level-ups (same logic as learnSkill)
+    // 处理待处理升级(与 learnSkill 相同逻辑)
     this._pendingLevelUps--;
     if (this._pendingLevelUps > 0) {
       this._isChoosing = false;
@@ -1789,15 +1802,15 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  B4/B5: AUTO-UPGRADE DUPLICATE WEAPONS &amp; SKILLS
+  //  B4/B5: 自动升级重复武器与技能
   // ====================================================================
-  //  B4/B5: AUTO-UPGRADE DUPLICATE WEAPONS & SKILLS
+  //  B4/B5: 自动升级重复武器与技能
   // ====================================================================
 
   /**
-   * Auto-upgrade one random owned weapon that is below max level.
-   * Called during getSkillChoices(). B4 requirement.
-   * Uses lightweight upgrade (does NOT trigger level-up UI flow).
+   * 自动升级一把低于最高等级的随机已拥有武器。
+   * 在 getSkillChoices() 期间调用。B4 需求。
+   * 使用轻量级升级(不触发升级 UI 流程)。
    */
   _autoUpgradeRandomWeapon() {
     var upgradeCfg = GAME_CONFIG.WEAPON_UPGRADE;
@@ -1805,7 +1818,7 @@ class SkillManager {
       ? window.getWeaponMaxLevel()
       : (upgradeCfg ? upgradeCfg.maxLevel : 5);
 
-    // Collect all owned weapons below max level that are NOT fused and currently equipped
+    // 收集所有低于最高等级、未融合且当前已装备的武器
     var candidates = [];
     var weapons = GAME_CONFIG.WEAPONS;
     var wmSlots = this.weaponManager ? this.weaponManager.weaponSlots : null;
@@ -1815,7 +1828,7 @@ class SkillManager {
       if (w.fused) continue;
       var curLvl = this.weaponLevels.get(wid) || 0;
       if (curLvl > 0 && curLvl < maxLvl) {
-        // Only auto-upgrade weapons that are currently in a slot
+        // 仅自动升级当前在槽位中的武器
         if (wmSlots) {
           var inSlot = false;
           for (var i = 0; i < wmSlots.length; i++) {
@@ -1829,7 +1842,7 @@ class SkillManager {
 
     if (candidates.length === 0) return;
 
-    // Pick one random candidate and upgrade it (no UI flow triggers)
+    // 挑选一个随机候选并升级(不触发 UI 流程)
     var pick = candidates[Math.floor(Math.random() * candidates.length)];
     var wCfg = GAME_CONFIG.WEAPONS[pick];
     var curLvl = this.weaponLevels.get(pick) || 0;
@@ -1837,7 +1850,7 @@ class SkillManager {
 
     this.weaponLevels.set(pick, newLvl);
 
-    // Sync slot level
+    // 同步槽位等级
     if (wmSlots) {
       for (var i = 0; i < wmSlots.length; i++) {
         if (wmSlots[i] && wmSlots[i].weaponId === pick) {
@@ -1855,9 +1868,9 @@ class SkillManager {
   }
 
   /**
-   * Auto-stack one random learned skill (if any).
-   * Called during getSkillChoices(). B5 requirement.
-   * Uses lightweight stack (does NOT trigger level-up UI flow).
+   * 自动堆叠一个随机已学技能(若有)。
+   * 在 getSkillChoices() 期间调用。B5 需求。
+   * 使用轻量级堆叠(不触发升级 UI 流程)。
    */
   _autoUpgradeRandomSkill() {
     var candidates = [];
@@ -1874,8 +1887,9 @@ class SkillManager {
     var pick = candidates[Math.floor(Math.random() * candidates.length)];
     var stackCount = (this.learnedSkills.get(pick) || 0) + 1;
     this.learnedSkills.set(pick, stackCount);
+    this._invalidateConditionalIndex();
 
-    // Re-apply passive effects
+    // 重新应用被动效果
     var skill = this._findSkill(pick);
     if (skill && skill.type === 'passive') {
       this.player.applyStatModifiers(skill.effects);
@@ -1889,13 +1903,13 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  SLOT EXPANSION
+  //  槽位扩展
   // ====================================================================
 
   /**
-   * Assign a new weapon or passive slot.
-   * Called when player selects a slot expansion card in the level-up choices.
-   * @param {string} slotType - 'weapon' or 'passive'
+   * 分配一个新的武器或被动槽。
+   * 玩家在升级选项中选择槽位扩展卡片时调用。
+   * @param {string} slotType - 'weapon' 或 'passive'
    */
   _assignSlot(slotType) {
     if (slotType === 'weapon') {
@@ -1932,7 +1946,7 @@ class SkillManager {
       }
     }
 
-    // Handle pending level-ups (same pattern as learnSkill / selectWeapon)
+    // 处理待处理升级(与 learnSkill / selectWeapon 相同模式)
     this._pendingLevelUps--;
     if (this._pendingLevelUps > 0) {
       this._isChoosing = false;
@@ -1945,24 +1959,24 @@ class SkillManager {
   }
 
   /**
-   * Apply weapon upgrade stat modifiers based on weapon level.
-   * Modifies the weapon's effective stats by adjusting player stat modifiers.
+   * 根据武器等级应用武器升级属性修正。
+   * 通过调整玩家属性修正来修改武器的有效属性。
    * @param {string} weaponId
    */
   _applyWeaponUpgrades(weaponId) {
-    // Weapon upgrades are applied dynamically during fire() in weapons.js
-    // via getWeaponDamageMult() and getWeaponFireRateMult() which read from here.
-    // No permanent stat modifiers needed — the WeaponManager reads these methods.
+    // 武器升级在 weapons.js 的 fire() 期间动态应用
+    // 通过从此处读取的 getWeaponDamageMult() 与 getWeaponFireRateMult()。
+    // 无需永久属性修正 — WeaponManager 读取这些方法。
   }
 
   /**
-   * Get damage multiplier for a weapon based on its upgrade level.
-   * Called by WeaponManager.fire().
+   * 根据武器升级等级获取伤害乘数。
+   * 由 WeaponManager.fire() 调用。
    * @param {string} weaponId
-   * @returns {number} damage multiplier (1.0 at base)
+   * @returns {number} 伤害乘数(基础为 1.0)
    */
   /**
-   * Extrapolate weapon upgrade multiplier beyond configured array (endless high levels).
+   * 超出配置数组后外推武器升级乘数(无尽高等级)。
    */
   _scaleWeaponMult(arr, lvl) {
     if (!arr || arr.length === 0) return 1.0;
@@ -1983,10 +1997,10 @@ class SkillManager {
   }
 
   /**
-   * Get fire rate multiplier for a weapon based on its upgrade level.
-   * Called by WeaponManager.fire(). Lower = faster.
+   * 根据武器升级等级获取射速乘数。
+   * 由 WeaponManager.fire() 调用。 Lower = faster.
    * @param {string} weaponId
-   * @returns {number} fire rate multiplier (1.0 at base)
+   * @returns {number} 射速乘数(基础为 1.0)
    */
   getWeaponFireRateMult(weaponId) {
     var lvl = this.weaponLevels.get(weaponId) || 0;
@@ -1997,10 +2011,10 @@ class SkillManager {
   }
 
   /**
-   * Get special stat multiplier for a weapon based on its upgrade level.
-   * Used for weapon-specific stats (explosion radius, chain count, etc.).
+   * 根据武器升级等级获取特殊属性乘数。
+   * 用于武器专属属性(爆炸半径、连锁数等)。
    * @param {string} weaponId
-   * @returns {number} special multiplier (1.0 at base)
+   * @returns {number} 特殊乘数(基础为 1.0)
    */
   getWeaponSpecialMult(weaponId) {
     var lvl = this.weaponLevels.get(weaponId) || 0;
@@ -2011,15 +2025,15 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  FUSION SYSTEM
+  //  融合系统
   // ====================================================================
 
   /**
-   * Check all fusion recipes and return those that are now available.
-   * A fusion is available when both ingredients are at the required level
-   * and the fusion hasn't been completed yet.
-   * Weapon fusions also require at least one fusion core.
-   * @returns {Array} Array of available fusion recipe objects
+   * 检查所有融合配方并返回当前可用的。
+   * 当两种材料都达到所需等级
+   * 且融合尚未完成时,该融合可用。
+   * 武器融合还需至少一个融合核心。
+   * @returns {Array} 可用融合配方对象数组
    */
   checkFusions() {
     var recipes = GAME_CONFIG.FUSION_RECIPES;
@@ -2040,13 +2054,13 @@ class SkillManager {
       }
     }
 
-    // Check skill fusions (also require fusion core for consistency)
+    // 检查技能融合(为一致性也要求融合核心)
     for (var j = 0; j < recipes.skills.length; j++) {
       var sRecipe = recipes.skills[j];
       if (this.fusedSkills.has(sRecipe.id)) continue;
       var hasA = this.learnedSkills.has(sRecipe.ingredientA);
       var hasB = this.learnedSkills.has(sRecipe.ingredientB);
-      // For skills, both must be learned and a fusion core is required
+      // 对技能,两者都须已学习且需要融合核心
       if (hasA && hasB && hasFusionCore && this._hasCatalystFor(sRecipe)) {
         available.push({ type: 'skill', recipe: sRecipe });
       }
@@ -2056,10 +2070,10 @@ class SkillManager {
   }
 
   /**
-   * Check whether the player owns the catalyst required by a recipe.
-   * Recipes without a `catalyst` field have no extra material requirement.
-   * @param {object} recipe - Fusion recipe from FUSION_RECIPES
-   * @returns {boolean} true when the recipe needs no catalyst or the catalyst is held
+   * 检查玩家是否拥有配方所需的催化剂。
+   * 无 `catalyst` 字段的配方无额外材料需求。
+   * @param {object} recipe - 来自 FUSION_RECIPES 的融合配方
+   * @returns {boolean} 配方无需催化剂或已持有催化剂时为 true
    */
   _hasCatalystFor(recipe) {
     if (!recipe || !recipe.catalyst) return true;
@@ -2067,9 +2081,9 @@ class SkillManager {
   }
 
   /**
-   * Get the held count for a catalyst type.
-   * @param {string} type - 'catalystFire' or 'catalystVoid'
-   * @returns {number} held count (0 for unknown types)
+   * 获取某催化剂类型的持有数量。
+   * @param {string} type - 'catalystFire' 或 'catalystVoid'
+   * @returns {number} 持有数量(未知类型为 0)
    */
   _catalystCount(type) {
     if (type === 'catalystFire') return this.catalystFireCount || 0;
@@ -2078,8 +2092,8 @@ class SkillManager {
   }
 
   /**
-   * Consume the catalyst required by a recipe (if any).
-   * @param {object} recipe - Fusion recipe from FUSION_RECIPES
+   * 消耗配方所需的催化剂(若有)。
+   * @param {object} recipe - 来自 FUSION_RECIPES 的融合配方
    */
   _consumeCatalyst(recipe) {
     if (!recipe || !recipe.catalyst) return;
@@ -2091,50 +2105,50 @@ class SkillManager {
   }
 
   /**
-   * Execute a weapon fusion: consume both ingredient weapons and a fusion core, create the fused weapon.
-   * @param {object} recipe - Fusion recipe from FUSION_RECIPES.weapons
+   * 执行武器融合: 消耗两把材料武器与一个融合核心,创建融合武器。
+   * @param {object} recipe - 来自 FUSION_RECIPES 的融合配方.weapons
    */
   executeWeaponFusion(recipe) {
     if (this.fusedWeapons.has(recipe.id)) return false;
 
-    // Check fusion core
+    // 检查融合核心
     if (this.fusionCoreCount <= 0) return false;
 
-    // Check extra catalyst material (if the recipe requires one)
+    // 检查额外催化剂材料(若配方要求)
     if (!this._hasCatalystFor(recipe)) return false;
 
-    // Mark as fused
+    // 标记为已融合
     this.fusedWeapons.add(recipe.id);
 
-    // Consume one fusion core
+    // 消耗一个融合核心
     this.fusionCoreCount--;
 
-    // Consume the recipe's catalyst (if any)
+    // 消耗配方的催化剂(若有)
     this._consumeCatalyst(recipe);
 
-    // Remove ingredient weapons from weaponLevels (they're consumed)
+    // 从 weaponLevels 中移除材料武器(它们已被消耗)
     this.weaponLevels.delete(recipe.ingredientA);
     this.weaponLevels.delete(recipe.ingredientB);
 
-    // Add the fused weapon at max level
+    // 以最高等级添加融合武器
     var fusedWeaponId = recipe.result;
     var fusedLevel = (typeof window.getWeaponMaxLevel === 'function')
       ? window.getWeaponMaxLevel()
       : (GAME_CONFIG.WEAPON_UPGRADE.maxLevel || 5);
     this.weaponLevels.set(fusedWeaponId, fusedLevel);
 
-    // Remove ingredient weapons from their slots and place the fused weapon
+    // 从槽位中移除材料武器并放置融合武器
     if (this.weaponManager) {
       var wmSlots = this.weaponManager.weaponSlots;
 
-      // Clear ingredient weapons from their slots
+      // 从槽位清除材料武器
       for (var i = 0; i < wmSlots.length; i++) {
         if (wmSlots[i] && (wmSlots[i].weaponId === recipe.ingredientA || wmSlots[i].weaponId === recipe.ingredientB)) {
           this.weaponManager.removeWeaponFromSlot(i);
         }
       }
 
-      // Place fused weapon in first empty slot (or slot 0)
+      // 将融合武器放入第一个空槽(或槽 0)
       var slotIdx = -1;
       for (var i = 0; i < wmSlots.length; i++) {
         if (!wmSlots[i]) { slotIdx = i; break; }
@@ -2142,7 +2156,7 @@ class SkillManager {
       if (slotIdx === -1) slotIdx = 0;
       this.weaponManager.addWeaponToSlot(fusedWeaponId, slotIdx);
 
-      // Sync level on the slot
+      // 同步槽位等级
       var maxLevel = GAME_CONFIG.WEAPON_UPGRADE.maxLevel || 5;
       for (var i = 0; i < wmSlots.length; i++) {
         if (wmSlots[i] && wmSlots[i].weaponId === fusedWeaponId) {
@@ -2152,7 +2166,7 @@ class SkillManager {
       }
     }
 
-    // Show toast
+    // 显示 toast
     if (window.ui) {
       window.ui.showToast('🔮 融合成功: ' + recipe.name + '!', 3000, '#ff44ff');
     }
@@ -2161,21 +2175,21 @@ class SkillManager {
   }
 
   /**
-   * Execute a skill fusion: mark both ingredients as fused, learn the fused skill.
-   * @param {object} recipe - Fusion recipe from FUSION_RECIPES.skills
+   * 执行技能融合: 将两种材料标记为已融合,学习融合技能。
+   * @param {object} recipe - 来自 FUSION_RECIPES 的融合配方.skills
    */
   executeSkillFusion(recipe) {
     if (this.fusedSkills.has(recipe.id)) return false;
 
-    // Check fusion core
+    // 检查融合核心
     if (this.fusionCoreCount <= 0) return false;
 
-    // Check extra catalyst material (if the recipe requires one)
+    // 检查额外催化剂材料(若配方要求)
     if (!this._hasCatalystFor(recipe)) return false;
 
-    // Check that the result skill exists in SKILLS config.
-    // Must run BEFORE consuming the core / marking the recipe fused,
-    // otherwise a missing config would waste the core and block retries.
+    // 检查结果技能是否存在于 SKILLS 配置中。
+    // 必须在消耗核心/标记配方融合之前运行,
+    // 否则缺失配置会浪费核心并阻止重试。
     var fusedSkill = this._findSkill(recipe.result);
     if (!fusedSkill) {
       if (window.ui) {
@@ -2184,28 +2198,29 @@ class SkillManager {
       return false;
     }
 
-    // Mark as fused
+    // 标记为已融合
     this.fusedSkills.add(recipe.id);
 
-    // Consume one fusion core
+    // 消耗一个融合核心
     this.fusionCoreCount--;
 
-    // Consume the recipe's catalyst (if any)
+    // 消耗配方的催化剂(若有)
     this._consumeCatalyst(recipe);
 
-    // Remove ingredient skills from learnedSkills (they're consumed)
+    // 从 learnedSkills 中移除材料技能(它们已被消耗)
     this.learnedSkills.delete(recipe.ingredientA);
     this.learnedSkills.delete(recipe.ingredientB);
 
-    // Add the fused skill
+    // 添加融合技能
     this.learnedSkills.set(recipe.result, 1);
+    this._invalidateConditionalIndex();
 
-    // Apply the fused skill's effects
+    // 应用融合技能的效果
     if (fusedSkill.type === 'active' && fusedSkill.cooldown) {
       this.activeCooldowns.set(recipe.result, 0);
     }
 
-    // Show toast
+    // 显示 toast
     if (window.ui) {
       window.ui.showToast('✨ 融合成功: ' + recipe.name + '!', 3000, '#44ffff');
     }
@@ -2214,7 +2229,7 @@ class SkillManager {
   }
 
   /**
-   * Get all fusion recipes (for UI display / codex).
+   * 获取所有融合配方(供 UI 显示 / 图鉴)。
    * @returns {object} { weapons: [...], skills: [...] }
    */
   getAllFusionRecipes() {
@@ -2222,7 +2237,7 @@ class SkillManager {
   }
 
   /**
-   * Check if a specific fusion has been completed.
+   * 检查某个融合是否已完成。
    * @param {string} fusionId
    * @returns {boolean}
    */
@@ -2231,16 +2246,16 @@ class SkillManager {
   }
 
   /**
-   * Add fusion cores to inventory.
-   * @param {number} count - number of cores to add (default 1)
+   * 将融合核心加入库存。
+   * @param {number} count - 要添加的核心数量(默认 1)
    */
   addFusionCore(count) {
     this.fusionCoreCount += (count || 1);
-    // Notify player
+    // 通知玩家
     if (window.ui) {
       window.ui.showToast('🔮 获得融合核心! (拥有: ' + this.fusionCoreCount + ')', 2000, '#cc44ff');
     }
-    // Check if any new fusions are now available
+    // 检查是否有新的可用融合
     var availableFusions = this.checkFusions();
     if (availableFusions.length > 0 && this.onFusionAvailable) {
       this.onFusionAvailable(availableFusions);
@@ -2248,7 +2263,7 @@ class SkillManager {
   }
 
   /**
-   * Check if player has at least one fusion core.
+   * 检查玩家是否至少有一个融合核心。
    * @returns {boolean}
    */
   hasFusionCore() {
@@ -2256,21 +2271,21 @@ class SkillManager {
   }
 
   /**
-   * Add fusion catalysts to inventory.
-   * Catalysts are extra materials required by advanced fusion recipes.
-   * @param {string} type - 'catalystFire' or 'catalystVoid'
-   * @param {number} count - number of catalysts to add (default 1)
+   * 将融合催化剂加入库存。
+   * 催化剂是高级融合配方所需的额外材料。
+   * @param {string} type - 'catalystFire' 或 'catalystVoid'
+   * @param {number} count - 要添加的催化剂数量(默认 1)
    */
   addCatalyst(type, count) {
     if (type === 'catalystFire') this.catalystFireCount += (count || 1);
     else if (type === 'catalystVoid') this.catalystVoidCount += (count || 1);
     else return;
-    // Notify player
+    // 通知玩家
     var names = { catalystFire: '🧪 元素融合剂', catalystVoid: '💠 传奇融合剂' };
     if (window.ui) {
       window.ui.showToast((names[type] || '融合剂') + ' +' + (count || 1) + ' (拥有: ' + this._catalystCount(type) + ')', 2000, '#ff88cc');
     }
-    // Check if any new fusions are now available
+    // 检查是否有新的可用融合
     var availableFusions = this.checkFusions();
     if (availableFusions.length > 0 && this.onFusionAvailable) {
       this.onFusionAvailable(availableFusions);
@@ -2278,8 +2293,8 @@ class SkillManager {
   }
 
   /**
-   * Check if player has at least one catalyst of the given type.
-   * @param {string} type - 'catalystFire' or 'catalystVoid'
+   * 检查玩家是否至少有一个指定类型的催化剂。
+   * @param {string} type - 'catalystFire' 或 'catalystVoid'
    * @returns {boolean}
    */
   hasCatalyst(type) {
@@ -2287,7 +2302,7 @@ class SkillManager {
   }
 
   /**
-   * Open a weapon crate: gives the player a random unowned weapon.
+   * 打开武器箱: 给玩家一把随机未拥有的武器。
    */
   _openWeaponCrate() {
     if (!this.weaponManager) return;
@@ -2319,56 +2334,61 @@ class SkillManager {
       var wCfg = allWeapons[pick];
       window.ui.showToast('📦 获得新武器: ' + (wCfg ? wCfg.name : pick) + '!', 2500, '#44ddff');
     }
-    // Codex discovery
+    // 图鉴发现
     if (window.CodexProgressManager) {
       window.CodexProgressManager.discoverWeapon(pick);
     }
   }
 
   // ====================================================================
-  //  PASSIVE EFFECTS
+  //  被动效果
   // ====================================================================
 
   /**
-   * Recalculate all passive stat modifiers from learned passive skills.
-   * Calls player._recalculateStats() to rebuild computed stats.
+   * 从已学被动技能重新计算所有被动属性修正。
+   * 调用 player._recalculateStats() 重建计算属性。
    */
   applyPassiveEffects() {
     this.player._recalculateStats();
   }
 
   // ====================================================================
-  //  UPDATE (per-frame)
+  //  更新(每帧)
   // ====================================================================
 
   /**
-   * Update cooldowns, active timers, and auto-fire active skills.
-   * @param {number} dt - Delta time in seconds
+   * 更新冷却、活跃计时器与自动开火的主动技能。
+   * @param {number} dt - 以秒为单位的增量时间
    */
   update(dt) {
     var dtMs = dt * 1000;
 
-    // --- Decrement active skill cooldowns & auto-fire ---
-    this.activeCooldowns.forEach(function(remaining, skillId, map) {
+    // --- 递减主动技能冷却与自动开火 ---
+    // T16: for..of 替代 forEach + 绑定(每帧零闭包/零绑定分配)
+    for (var activeEntry of this.activeCooldowns) {
+      var skillId = activeEntry[0];
+      var remaining = activeEntry[1];
       var newRemaining = remaining - dtMs;
       if (newRemaining <= 0) {
-        // Cooldown ready: fire the active skill and reset cooldown
-        map.set(skillId, 0);
+        // 冷却就绪: 触发主动技能并重置冷却
+        this.activeCooldowns.set(skillId, 0);
         this._dispatchActive(skillId);
       } else {
-        map.set(skillId, newRemaining);
+        this.activeCooldowns.set(skillId, newRemaining);
       }
-    }.bind(this));
+    }
 
-    // --- Decrement conditional skill cooldowns ---
-    this.conditionalCooldowns.forEach(function(remaining, skillId, map) {
-      if (remaining > 0) {
-        var newRemaining = remaining - dtMs;
-        map.set(skillId, Math.max(0, newRemaining));
+    // --- 递减条件技能冷却 ---
+    for (var condEntry of this.conditionalCooldowns) {
+      var condSkillId = condEntry[0];
+      var condRemaining = condEntry[1];
+      if (condRemaining > 0) {
+        var condNewRemaining = condRemaining - dtMs;
+        this.conditionalCooldowns.set(condSkillId, Math.max(0, condNewRemaining));
       }
-    }.bind(this));
+    }
 
-    // --- Decrement active timed effects (temporary buffs) ---
+    // --- 递减活跃计时效果(临时增益) ---
     for (var i = this._activeTimers.length - 1; i >= 0; i--) {
       var timer = this._activeTimers[i];
       timer.remaining -= dtMs;
@@ -2378,13 +2398,13 @@ class SkillManager {
       }
     }
 
-    // --- Star charge accumulation ---
+    // --- 星辰充能累积 ---
     var player = this.player;
     if (player && player.stats) {
       var chargeRate = player.stats.chargeRate || 0;
       var maxCharge = player.stats.maxStarCharge || 0;
       if (chargeRate > 0 && maxCharge > 0) {
-        // Accumulate charge over time
+        // 随时间累积充能
         player.stats.starCharge = (player.stats.starCharge || 0) + chargeRate * dtMs / 1000;
         if (player.stats.starCharge >= maxCharge) {
           player.stats.starCharge = maxCharge;
@@ -2393,10 +2413,10 @@ class SkillManager {
       }
     }
 
-    // --- Rune effect proc timer ---
+    // --- 符文效果触发计时器 ---
     if (player && player.stats && player.stats.runeDrop > 0) {
       this._runeProcTimer = (this._runeProcTimer || 0) + dtMs;
-      // Proc rune effect every 3 seconds when rune stats are present
+      // 存在符文属性时每 3 秒触发符文效果
       if (this._runeProcTimer >= 3000) {
         this._runeProcTimer = 0;
         if (player.stats.runeEffect && Math.random() < player.stats.runeEffect) {
@@ -2407,134 +2427,139 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  TRIGGER HANDLERS
+  //  触发器处理
   // ====================================================================
 
   /**
-   * Fire onKill trigger. Called when an enemy is killed.
-   * @param {number} x - Kill position X
-   * @param {number} y - Kill position Y
+   * 触发 onKill 触发器。敌人被击杀时调用。
+   * @param {number} x - 击杀位置 X
+   * @param {number} y - 击杀位置 Y
    */
   onKill(x, y) {
     this._fireConditional('onKill', x, y);
   }
 
   /**
-   * Fire onHit trigger when player lands an attack on an enemy.
-   * @param {number} x - Hit position X
-   * @param {number} y - Hit position Y
+   * 玩家攻击命中敌人时触发 onHit 触发器。
+   * @param {number} x - 命中位置 X
+   * @param {number} y - 命中位置 Y
    */
   onAttackHit(x, y) {
     this._fireConditional('onHit', x, y);
   }
 
   /**
-   * @deprecated Use onAttackHit for attack conditionals; kept for player-damage hooks.
+   * @deprecated 攻击条件请使用 onAttackHit;此处保留用于玩家受伤钩子。
    */
   onHit() {
     this._fireConditional('onHit');
   }
 
   /**
-   * Fire onDodge trigger. Called when the player dodges an attack.
+   * 触发 onDodge 触发器。玩家闪避攻击时调用。
    */
   onDodge() {
     this._fireConditional('onDodge');
   }
 
   /**
-   * Fire onCrit trigger. Called when the player lands a critical hit.
-   * @param {number} x - Hit position X
-   * @param {number} y - Hit position Y
+   * 触发 onCrit 触发器。玩家造成暴击时调用。
+   * @param {number} x - 命中位置 X
+   * @param {number} y - 命中位置 Y
    */
   onCrit(x, y) {
     this._fireConditional('onCrit', x, y);
   }
 
   /**
-   * Fire onPickup trigger. Called when the player picks up an item.
+   * 触发 onPickup 触发器。玩家拾取物品时调用。
    */
   onPickup() {
     this._fireConditional('onPickup');
   }
 
   /**
-   * Fire onKillFrozen trigger. Called when a frozen enemy is killed.
-   * @param {number} x - Kill position X
-   * @param {number} y - Kill position Y
+   * 触发 onKillFrozen 触发器。冰冻敌人被击杀时调用。
+   * @param {number} x - 击杀位置 X
+   * @param {number} y - 击杀位置 Y
    */
   onKillFrozen(x, y) {
     this._fireConditional('onKillFrozen', x, y);
   }
 
   /**
-   * Fire onStealthEnd trigger. Called when shadow stealth expires.
+   * 触发 onStealthEnd 触发器。暗影隐身到期时调用。
    */
   onStealthEnd() {
     this._fireConditional('onStealthEnd');
   }
 
   /**
-   * Fire onRuneTrigger trigger. Called when a rune effect procs.
-   * @param {number} x - Event position X
-   * @param {number} y - Event position Y
+   * 触发 onRuneTrigger 触发器。符文效果触发时调用。
+   * @param {number} x - 事件位置 X
+   * @param {number} y - 事件位置 Y
    */
   onRuneTrigger(x, y) {
     this._fireConditional('onRuneTrigger', x, y);
   }
 
   /**
-   * Fire onDecoyDestroy trigger. Called when a decoy is destroyed.
-   * @param {number} x - Destroy position X
-   * @param {number} y - Destroy position Y
+   * 触发 onDecoyDestroy 触发器。诱饵被摧毁时调用。
+   * @param {number} x - 摧毁位置 X
+   * @param {number} y - 摧毁位置 Y
    */
   onDecoyDestroy(x, y) {
     this._fireConditional('onDecoyDestroy', x, y);
   }
 
   /**
-   * Fire onLethalDamage trigger. Called when the player would die.
+   * 触发 onLethalDamage 触发器。玩家将要死亡时调用。
    */
   onLethalDamage() {
     this._fireConditional('onLethalDamage');
   }
 
   /**
-   * Fire onMaxCharge trigger. Called when star charge reaches maximum.
-   * @param {number} x - Player position X
-   * @param {number} y - Player position Y
+   * 触发 onMaxCharge 触发器。星辰充能达到最大时调用。
+   * @param {number} x - 玩家位置 X
+   * @param {number} y - 玩家位置 Y
    */
   onMaxCharge(x, y) {
     this._fireConditional('onMaxCharge', x, y);
   }
 
   // ====================================================================
-  //  INTERNAL: DISPATCH
+  //  内部: 分发
   // ====================================================================
 
   /**
-   * Find and fire all learned conditional skills matching the given trigger.
-   * @param {string} trigger - Trigger type ('onKill', 'onHit', etc.)
-   * @param {number} [x] - Event position X
-   * @param {number} [y] - Event position Y
+   * 查找并触发所有匹配给定触发器的已学条件技能。
+   * @param {string} trigger - 触发器类型('onKill', 'onHit' 等)
+   * @param {number} [x] - 事件位置 X
+   * @param {number} [y] - 事件位置 Y
    */
   _fireConditional(trigger, x, y) {
     var player = this.player;
     var self = this;
-    this.learnedSkills.forEach(function(count, skillId) {
+    // T16: 按触发器预索引只遍历匹配技能(learnedSkills 变更时失效重建)
+    var list = this._getConditionalSkillsByTrigger(trigger);
+    for (var li = 0; li < list.length; li++) {
+      var skillId = list[li];
       var skill = self._findSkill(skillId);
-      if (!skill || skill.type !== 'conditional' || skill.trigger !== trigger) return;
+      if (!skill || skill.type !== 'conditional' || skill.trigger !== trigger) continue;
 
-      // Check conditional cooldown
+      // 检查条件冷却
       if (skill.cooldown) {
         var cd = self.conditionalCooldowns.get(skill.id) || 0;
-        if (cd > 0) return;
+        if (cd > 0) continue;
       }
 
-      // Check probability (chance field on individual effects)
+      // 检查概率(单个效果上的 chance 字段)——复用 scratch 数组,不按命中分配
       var effects = skill.effects || [];
-      var byChance = [];
-      var guaranteed = [];
+      var byChance = _condScratchByChance;
+      var guaranteed = _condScratchGuaranteed;
+      byChance.length = 0;
+      guaranteed.length = 0;
       for (var j = 0; j < effects.length; j++) {
         var fx = effects[j];
         if (fx.chance !== undefined) {
@@ -2546,32 +2571,71 @@ class SkillManager {
         }
       }
 
-      var allFx = guaranteed.concat(byChance);
-      if (allFx.length === 0) return;
+      var allLen = guaranteed.length + byChance.length;
+      if (allLen === 0) continue;
 
-      // Set cooldown if skill has one
+      // 若技能有冷却则设置
       if (skill.cooldown) {
         self.conditionalCooldowns.set(skill.id, skill.cooldown);
       }
 
-      // Position for position-dependent effects
+      // 位置相关效果的位置
       var posX = (x !== undefined) ? x : player.x;
       var posY = (y !== undefined) ? y : player.y;
 
-      // Apply effects
-      for (var k = 0; k < allFx.length; k++) {
-        self._applyEffect(allFx[k], posX, posY, skill);
+      // 应用效果(顺序与原 guaranteed.concat(byChance) 一致)
+      for (var k = 0; k < guaranteed.length; k++) {
+        self._applyEffect(guaranteed[k], posX, posY, skill);
+      }
+      for (var k2 = 0; k2 < byChance.length; k2++) {
+        self._applyEffect(byChance[k2], posX, posY, skill);
       }
 
-      // If skill has a duration, register temp buff tracking
-      if (skill.duration && allFx.length > 0) {
+      // 若技能有时长,注册临时增益跟踪
+      if (skill.duration && allLen > 0) {
+        // 组装与原 guaranteed.concat(byChance) 等价的 scratch 数组
+        var allFx = _condScratchAll;
+        allFx.length = 0;
+        for (var m = 0; m < guaranteed.length; m++) allFx.push(guaranteed[m]);
+        for (var m2 = 0; m2 < byChance.length; m2++) allFx.push(byChance[m2]);
         self._registerTempTimer(skill, allFx);
       }
-    });
+    }
   }
 
   /**
-   * Dispatch an active skill (auto-fire when cooldown is ready).
+   * 获取给定触发器的已学条件技能列表(惰性构建预索引)。
+   * 每次 learnedSkills 变更(_learnSkill/fusion/_autoUpgradeRandomSkill/
+   * _shopUpgradeRandomSkill)时索引失效,下次触发重建。
+   * @param {string} trigger - 触发器类型('onKill', 'onHit' 等)
+   * @returns {string[]} 匹配该触发器的已学条件技能 id 列表(只读)
+   */
+  _getConditionalSkillsByTrigger(trigger) {
+    if (!this._conditionalByTrigger) {
+      var index = new Map();
+      var self = this;
+      this.learnedSkills.forEach(function(count, skillId) {
+        var sk = self._findSkill(skillId);
+        if (!sk || sk.type !== 'conditional' || !sk.trigger) return;
+        var bucket = index.get(sk.trigger);
+        if (!bucket) {
+          bucket = [];
+          index.set(sk.trigger, bucket);
+        }
+        bucket.push(skillId);
+      });
+      this._conditionalByTrigger = index;
+    }
+    return this._conditionalByTrigger.get(trigger) || _COND_EMPTY_LIST;
+  }
+
+  /** T16: 条件技能触发器索引失效(learnedSkills 变更后调用) */
+  _invalidateConditionalIndex() {
+    this._conditionalByTrigger = null;
+  }
+
+  /**
+   * 分发主动技能(冷却就绪时自动开火)。
    * @param {string} skillId
    */
   _dispatchActive(skillId) {
@@ -2589,21 +2653,21 @@ class SkillManager {
       this._applyEffect(fx, player.x, player.y, skill);
     }
 
-    // Reset cooldown after firing
+    // 开火后重置冷却
     if (skill.cooldown) {
       this.activeCooldowns.set(skillId, skill.cooldown);
     }
   }
 
   /**
-   * Apply a single effect object.
-   * @param {object} fx - Effect config
-   * @param {number} x - Origin X
-   * @param {number} y - Origin Y
-   * @param {object} skill - Parent skill config
+   * 应用单个效果对象。
+   * @param {object} fx - 效果配置
+   * @param {number} x - 原点 X
+   * @param {number} y - 原点 Y
+   * @param {object} skill - 父级技能配置
    */
   _applyEffect(fx, x, y, skill) {
-    // Stat modifier effects
+    // 属性修正效果
     if (fx.stat !== undefined) {
       var mod = {
         stat: fx.stat,
@@ -2614,15 +2678,15 @@ class SkillManager {
       };
 
       if (fx.duration && fx.duration > 0) {
-        // Temporary stat buff: apply and track for expiry
+        // 临时属性增益: 应用并跟踪到期
         this._applyTempStatMod(mod, fx.duration);
       } else {
-        // Permanent or instant stat change
+        // 永久或即时属性变化
         if (fx.stat === 'hp') {
           if (fx.value > 0) this.player.heal(fx.value);
           else this.player.takeDamage(-fx.value);
         } else if (fx.stat === 'shieldAmount') {
-          // Instant shield gain
+          // 即时护盾获得
           this.player.maxShield = (this.player.maxShield || 0) + fx.value;
           this.player.shield = Math.min(
             (this.player.shield || 0) + fx.value,
@@ -2640,7 +2704,7 @@ class SkillManager {
       return;
     }
 
-    // Action effects
+    // 动作效果
     if (fx.action !== undefined) {
       switch (fx.action) {
         case 'shockwave':
@@ -2712,7 +2776,7 @@ class SkillManager {
         case 'vampiricShield':
           this._doVampiricShield(fx.shieldAmount, fx.duration, fx.lifestealOnHit, fx.reflectDamage);
           break;
-        // --- Meteor / Fire ---
+        // --- 流星 / 火 ---
         case 'meteorShower':
           this._doMeteorShower(x, y, fx.damage, fx.count, fx.duration, fx.radius, fx.fallRadius);
           break;
@@ -2728,7 +2792,7 @@ class SkillManager {
         case 'flameWave':
           this._doFlameWave(x, y, fx.damage, fx.radius, fx.angle);
           break;
-        // --- Ice / Frost ---
+        // --- 冰 / 霜 ---
         case 'frostNova':
           this._doFrostNova(x, y, fx.damage, fx.radius, fx.freezeDuration);
           break;
@@ -2741,7 +2805,7 @@ class SkillManager {
         case 'frostArmor':
           this._doFrostArmor(fx.duration, fx.freezeAttackers, fx.freezeDuration, fx.defense);
           break;
-        // --- Lightning / Thunder ---
+        // --- 闪电 / 雷电 ---
         case 'thunderbolt':
           this._doThunderbolt(x, y, fx.damage, fx.radius, fx.stunDuration);
           break;
@@ -2754,7 +2818,7 @@ class SkillManager {
         case 'thunderclap':
           this._doThunderclap(x, y, fx.damage, fx.radius, fx.stunDuration);
           break;
-        // --- Poison / Toxic ---
+        // --- 毒 / 剧毒 ---
         case 'poisonCloud':
           this._doPoisonCloud(x, y, fx.damage, fx.duration, fx.radius, fx.poisonDamage, fx.poisonDuration);
           break;
@@ -2767,7 +2831,7 @@ class SkillManager {
         case 'venomStrike':
           this._doVenomStrike(fx.damage, fx.poisonDamage, fx.poisonDuration, fx.singleTarget);
           break;
-        // --- Summon / Minions ---
+        // --- 召唤 / 魔仆 ---
         case 'summonTurret':
           this._doSummonTurret(x, y, fx.damage, fx.duration, fx.fireRate, fx.count);
           break;
@@ -2780,7 +2844,7 @@ class SkillManager {
         case 'arcaneMissiles':
           this._doArcaneMissiles(x, y, fx.damage, fx.count, fx.homing, fx.homingStrength);
           break;
-        // --- Defense / Barrier ---
+        // --- 防御 / 屏障 ---
         case 'barrier':
           this._doBarrier(fx.shieldAmount, fx.duration, fx.radius);
           break;
@@ -2793,7 +2857,7 @@ class SkillManager {
         case 'reverseBullets':
           this._doReverseBullets(fx.duration, fx.radius, fx.reflectedDamage);
           break;
-        // --- Mobility / Teleport ---
+        // --- 机动 / 传送 ---
         case 'teleport':
           this._doTeleport(fx.range, fx.damage, fx.radius);
           break;
@@ -2806,7 +2870,7 @@ class SkillManager {
         case 'phantomStrike':
           this._doPhantomStrike(fx.damage, fx.count, fx.dashDistance, fx.slashRadius);
           break;
-        // --- AOE / Explosion ---
+        // --- 范围 / 爆炸 ---
         case 'chainExplosion':
           this._doChainExplosion(x, y, fx.damage, fx.radius, fx.chainCount, fx.chainRange);
           break;
@@ -2819,7 +2883,7 @@ class SkillManager {
         case 'plasmaBall':
           this._doPlasmaBall(x, y, fx.damage, fx.speed, fx.radius, fx.duration, fx.pierce);
           break;
-        // --- Special / Unique ---
+        // --- 特殊 / 独特 ---
         case 'laserSweep':
           this._doLaserSweep(x, y, fx.damage, fx.duration, fx.sweepAngle, fx.beamLength, fx.tickRate);
           break;
@@ -2865,14 +2929,14 @@ class SkillManager {
         case 'starBurst':
           this._doStarBurst(x, y, fx.damage, fx.radius, fx.chargeReset);
           break;
-        // --- Mass content extension actives (nova/heal) ---
+        // --- 批量内容扩展主动技能(nova/heal) ---
         case 'nova':
           this._doNova(x, y, fx.damage, fx.radius);
           break;
         case 'heal':
           this._doHeal(fx.amount);
           break;
-        // --- Holy / Order / Truth ---
+        // --- 圣光 / 秩序 / 真理 ---
         case 'holyNova':
           this._doHolyNova(x, y, fx.damage, fx.radius, fx.healAmount);
           break;
@@ -2906,7 +2970,7 @@ class SkillManager {
         case 'iaijutsu':
           this._doIaijutsu(x, y, fx.damage, fx.radius, fx.lineWidth);
           break;
-        // --- Shadow / Nightmare / Fear ---
+        // --- 暗影 / 梦魇 / 恐惧 ---
         case 'voidStrike':
           this._doVoidStrike(x, y, fx.damage, fx.radius, fx.shadowBonus);
           break;
@@ -2928,7 +2992,7 @@ class SkillManager {
         case 'haunt':
           this._doHaunt(x, y, fx.damage, fx.duration, fx.radius, fx.fearChance);
           break;
-        // --- Gravity / Void / Black hole ---
+        // --- 重力 / 虚空 / 黑洞 ---
         case 'blackHole':
           this._doBlackHole(x, y, fx.damage, fx.duration, fx.radius, fx.pullForce, fx.finalExplosion);
           break;
@@ -2947,7 +3011,7 @@ class SkillManager {
         case 'orbitCapture':
           this._doOrbitCapture(fx.damage, fx.orbitRadius, fx.orbitSpeed, fx.maxOrbits);
           break;
-        // --- Time ---
+        // --- 时间 ---
         case 'timeFreeze':
           this._doTimeFreeze(fx.duration, fx.radius);
           break;
@@ -2957,7 +3021,7 @@ class SkillManager {
         case 'paradox':
           this._doParadox(fx.doubleCastChance);
           break;
-        // --- Wind / Storm / Tornado ---
+        // --- 风 / 风暴 / 龙卷风 ---
         case 'tornado':
           this._doTornado(x, y, fx.damage, fx.duration, fx.radius, fx.travelSpeed, fx.pullForce);
           break;
@@ -2985,7 +3049,7 @@ class SkillManager {
         case 'steamCloud':
           this._doSteamCloud(x, y, fx.damage, fx.duration, fx.radius, fx.slowAmount);
           break;
-        // --- Ocean / Water ---
+        // --- 海洋 / 水 ---
         case 'tsunami':
           this._doTsunami(x, y, fx.damage, fx.radius, fx.pushForce, fx.slowAmount);
           break;
@@ -2998,7 +3062,7 @@ class SkillManager {
         case 'geyser':
           this._doGeyser(x, y, fx.damage, fx.radius, fx.pushForce);
           break;
-        // --- Nature / Forest / Vine ---
+        // --- 自然 / 森林 / 藤蔓 ---
         case 'bloom':
           this._doBloom(fx.healAmount, fx.duration, fx.radius, fx.regenBoost);
           break;
@@ -3032,7 +3096,7 @@ class SkillManager {
         case 'glacierBreak':
           this._doGlacierBreak(x, y, fx.damage, fx.radius, fx.freezeDuration);
           break;
-        // --- Explosive / Volcano / Lava ---
+        // --- 爆炸 / 火山 / 熔岩 ---
         case 'bigBang':
           this._doBigBang(x, y, fx.damage, fx.radius, fx.chainExplosionBonus);
           break;
@@ -3057,7 +3121,7 @@ class SkillManager {
         case 'cleaveExplosion':
           this._doCleaveExplosion(x, y, fx.damage, fx.radius);
           break;
-        // --- Light / Crystal / Beam ---
+        // --- 光 / 水晶 / 光束 ---
         case 'flash':
           this._doFlash(x, y, fx.damage, fx.radius, fx.blindDuration);
           break;
@@ -3079,7 +3143,7 @@ class SkillManager {
         case 'mirrorBlade':
           this._doMirrorBlade(x, y, fx.damage, fx.duration, fx.radius, fx.tickRate);
           break;
-        // --- Archery / Arrow ---
+        // --- 弓术 / 箭 ---
         case 'arrowRain':
           this._doArrowRain(x, y, fx.damage, fx.count, fx.radius);
           break;
@@ -3101,7 +3165,7 @@ class SkillManager {
         case 'wolfHunt':
           this._doWolfHunt(fx.damage, fx.count, fx.duration, fx.targetLowHp);
           break;
-        // --- Sonic ---
+        // --- 音波 ---
         case 'sonicBoom':
           this._doSonicBoom(x, y, fx.damage, fx.duration, fx.radius, fx.pushForce, fx.stunDuration);
           break;
@@ -3111,14 +3175,14 @@ class SkillManager {
         case 'sonicResonance':
           this._doSonicResonance(x, y, fx.damage, fx.duration, fx.radius, fx.stunDuration);
           break;
-        // --- Thunder ---
+        // --- 雷电 ---
         case 'thorWrath':
           this._doThorWrath(x, y, fx.damage, fx.duration, fx.chainCount, fx.radius, fx.interval);
           break;
         case 'thunderStorm':
           this._doThunderStorm(x, y, fx.damage, fx.count, fx.duration, fx.radius);
           break;
-        // --- Summon / Minions ---
+        // --- 召唤 / 魔仆 ---
         case 'summonSkeleton':
           this._doSummonSkeleton(fx.count, fx.duration, fx.damage);
           break;
@@ -3134,7 +3198,7 @@ class SkillManager {
         case 'puppetMaster':
           this._doPuppetMaster(fx.duration, fx.convertChance, fx.radius);
           break;
-        // --- Decoy / Mirror / Illusion ---
+        // --- 诱饵 / 镜像 / 幻象 ---
         case 'createDecoy':
           this._doCreateDecoy(fx.count, fx.duration);
           break;
@@ -3147,7 +3211,7 @@ class SkillManager {
         case 'illusionField':
           this._doIllusionField(fx.duration, fx.radius, fx.confuseEnemies, fx.decoyCount);
           break;
-        // --- Ax / Spear / Whip ---
+        // --- 斧 / 枪 / 鞭 ---
         case 'axWhirlwind':
           this._doAxWhirlwind(x, y, fx.damage, fx.duration, fx.radius);
           break;
@@ -3160,7 +3224,7 @@ class SkillManager {
         case 'whipSnare':
           this._doWhipSnare(fx.duration, fx.slowAmount);
           break;
-        // --- Dragon / Phoenix ---
+        // --- 龙 / 凤凰 ---
         case 'dragonAscend':
           this._doDragonAscend(x, y, fx.damage, fx.duration, fx.radius, fx.burnDamage);
           break;
@@ -3170,7 +3234,7 @@ class SkillManager {
         case 'stalk':
           this._doStalk(fx.duration, fx.stealth, fx.nextAttackBonus);
           break;
-        // --- Magnet / Field ---
+        // --- 磁力 / 力场 ---
         case 'emp':
           this._doEmp(fx.radius, fx.destroyBullets, fx.damage);
           break;
@@ -3204,7 +3268,7 @@ class SkillManager {
         case 'arcaneStorm':
           this._doArcaneStorm(x, y, fx.damage, fx.duration, fx.radius, fx.tickRate);
           break;
-        // --- Karma / Fate ---
+        // --- 业力 / 命运 ---
         case 'karmaBalance':
           this._doKarmaBalance(fx.damage, fx.healAmount);
           break;
@@ -3217,7 +3281,7 @@ class SkillManager {
         case 'fateRedemption':
           this._doFateRedemption(fx.healPercent, fx.markedEnemyDamage);
           break;
-        // --- Blood / Chaos ---
+        // --- 血 / 混沌 ---
         case 'bloodRitual':
           this._doBloodRitual(fx.hpCost, fx.damageBoost, fx.duration, fx.radius);
           break;
@@ -3247,11 +3311,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  ACTIVE EFFECT DISPATCHERS
+  //  主动效果分发器
   // ====================================================================
 
   /**
-   * Shockwave: expanding circle that damages enemies in radius.
+   * 冲击波: 扩展圆环,伤害半径内敌人。
    */
   _doShockwave(x, y, damage, radius) {
     damage = damage || 25;
@@ -3275,7 +3339,7 @@ class SkillManager {
           window.game.removeEntity(this);
           return;
         }
-        // Damage enemies within current radius
+        // 伤害当前半径内的敌人
         var enemies = window.game.enemies;
         for (var i = enemies.length - 1; i >= 0; i--) {
           var e = enemies[i];
@@ -3287,8 +3351,8 @@ class SkillManager {
             e.takeDamage(this.damage);
           }
         }
-        // Kill tracking: if enemy dies from this, trigger onKill
-        // (handled by enemy takeDamage if it calls back)
+        // 击杀跟踪: 若敌人因此死亡,触发 onKill
+        // (若敌人 takeDamage 回调则由其处理)
       },
 
       draw: function(ctx) {
@@ -3307,7 +3371,7 @@ class SkillManager {
   }
 
   /**
-   * Lightning: strike random enemies with visual bolts.
+   * 闪电: 用视觉闪电击中随机敌人。
    */
   _doLightning(damage, count) {
     damage = damage || 60;
@@ -3315,14 +3379,14 @@ class SkillManager {
     var player = this.player;
     var enemies = window.game.enemies;
 
-    // Collect active enemies
+    // 收集活跃敌人
     var targets = [];
     for (var i = 0; i < enemies.length; i++) {
       if (enemies[i].active) targets.push(enemies[i]);
     }
     if (targets.length === 0) return;
 
-    // Pick random targets (up to count)
+    // 挑选随机目标(最多 count 个)
     var picked = [];
     var remaining = targets.slice();
     for (var j = 0; j < count && remaining.length > 0; j++) {
@@ -3331,7 +3395,7 @@ class SkillManager {
       remaining.splice(idx, 1);
     }
 
-    // Strike each target
+    // 击打每个目标
     for (var k = 0; k < picked.length; k++) {
       var target = picked[k];
       target.takeDamage(damage);
@@ -3342,7 +3406,7 @@ class SkillManager {
   }
 
   /**
-   * Spawn a visual lightning bolt entity between two points.
+   * 在两点之间生成视觉闪电实体。
    */
   _spawnLightningBolt(x1, y1, x2, y2) {
     var midX = (x1 + x2) / 2;
@@ -3373,7 +3437,7 @@ class SkillManager {
         ctx.lineWidth = 2.5 * alpha;
         ctx.beginPath();
         ctx.moveTo(this.x1, this.y1);
-        // Jagged line segments
+        // 锯齿线段
         var segments = 5 + Math.floor(Math.random() * 3);
         var sx = this.x1, sy = this.y1;
         var stepX = (this.x2 - this.x1) / segments;
@@ -3384,7 +3448,7 @@ class SkillManager {
           ctx.lineTo(jx, jy);
         }
         ctx.stroke();
-        // Bright core
+        // 明亮核心
         ctx.strokeStyle = 'rgba(255, 255, 255, ' + (alpha * 0.6) + ')';
         ctx.lineWidth = 1 * alpha;
         ctx.stroke();
@@ -3394,7 +3458,7 @@ class SkillManager {
   }
 
   /**
-   * Time Slow: reduce game time scale temporarily.
+   * 时间减速: 暂时降低游戏时间缩放。
    */
   _doTimeSlow(amount, duration) {
     amount = amount || 0.4;
@@ -3408,14 +3472,14 @@ class SkillManager {
   }
 
   /**
-   * Invincible: make player invincible for a duration.
+   * 无敌: 使玩家在一段时间内无敌。
    */
   _doInvincible(duration) {
     this.player.invincibleTimer = Math.max(this.player.invincibleTimer, duration);
   }
 
   /**
-   * Burst Fire: rapid-fire many bullets from player.
+   * 爆发射击: 从玩家快速发射大量子弹。
    */
   _doBurstFire(bulletCount, duration) {
     bulletCount = bulletCount || 36;
@@ -3428,7 +3492,7 @@ class SkillManager {
     function fireOne() {
       if (fired >= bulletCount) return;
       fired++;
-      // Fire toward mouse/enemy direction
+      // 朝鼠标/敌人方向射击
       var game = window.game;
       var angle = self._getForwardAngle(0.3);
       self._spawnPlayerBullet(player.x, player.y, angle);
@@ -3438,7 +3502,7 @@ class SkillManager {
   }
 
   /**
-   * Fire Nova: expanding fire ring that damages and burns enemies.
+   * 火焰 Nova: 扩展火焰环,伤害并灼烧敌人。
    */
   _doFireNova(x, y, damage, radius, burnDuration) {
     damage = damage || 50;
@@ -3471,7 +3535,7 @@ class SkillManager {
           if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
             this._hitEnemies[e._id] = true;
             e.takeDamage(this.damage);
-            // Apply burn
+            // 应用灼烧
             if (e.burnTimer === undefined) e.burnTimer = 0;
             e.burnTimer = this.burnDuration;
             e.burnDamage = 5;
@@ -3482,13 +3546,13 @@ class SkillManager {
       draw: function(ctx) {
         var alpha = 1 - (this.radius / this.maxRadius);
         ctx.save();
-        // Outer fire ring
+        // 外部火焰环
         ctx.strokeStyle = 'rgba(255, 100, 20, ' + (alpha * 0.7) + ')';
         ctx.lineWidth = 6 * alpha;
         ctx.beginPath();
         ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
         ctx.stroke();
-        // Inner glow
+        // 内部发光
         ctx.strokeStyle = 'rgba(255, 220, 50, ' + (alpha * 0.5) + ')';
         ctx.lineWidth = 2 * alpha;
         ctx.stroke();
@@ -3500,7 +3564,7 @@ class SkillManager {
   }
 
   /**
-   * Blizzard: slow all enemies in a large radius for a duration.
+   * 暴风雪: 在一段时间内减速大范围内所有敌人。
    */
   _doBlizzard(x, y, damage, duration, radius) {
     damage = damage || 5;
@@ -3508,7 +3572,7 @@ class SkillManager {
     radius = radius || 350;
     var game = window.game;
 
-    // Slow enemies and do periodic damage
+    // 减速敌人并造成周期性伤害
     var elapsed = 0;
     var tickInterval = 500; // ms between damage ticks
 
@@ -3527,7 +3591,7 @@ class SkillManager {
       update: function(dt) {
         this._elapsed += dt * 1000;
         if (this._elapsed >= this.duration) {
-          // Remove slow from all tracked enemies
+          // 从所有跟踪的敌人移除减速
           for (var si = 0; si < this._slowedEnemies.length; si++) {
             var entry = this._slowedEnemies[si];
             if (entry.enemy && entry.enemy.active) {
@@ -3539,7 +3603,7 @@ class SkillManager {
           return;
         }
 
-        // Apply slow to enemies in radius
+        // 对半径内敌人应用减速
         var enemies = window.game.enemies;
         for (var i = 0; i < enemies.length; i++) {
           var e = enemies[i];
@@ -3548,7 +3612,7 @@ class SkillManager {
           var dy = e.y - this.y;
           var inside = Math.sqrt(dx * dx + dy * dy) < this.radius;
           if (inside) {
-            // Check if already tracked
+            // 检查是否已被跟踪
             var alreadyTracked = false;
             for (var si = 0; si < this._slowedEnemies.length; si++) {
               if (this._slowedEnemies[si].enemy === e) { alreadyTracked = true; break; }
@@ -3556,13 +3620,13 @@ class SkillManager {
             if (!alreadyTracked) {
               this._slowedEnemies.push({ enemy: e, origSpeed: e.speed });
               e.speed *= 0.35;
-              // Apply freeze effect to enemies in blizzard radius
+              // 对暴风雪半径内敌人应用冰冻效果
               e.frozenTimer = Math.max(e.frozenTimer || 0, 1000);
             }
           }
         }
 
-        // Periodic damage tick
+        // 周期性伤害计时
         this._tickTimer += dt * 1000;
         while (this._tickTimer >= tickInterval) {
           this._tickTimer -= tickInterval;
@@ -3581,7 +3645,7 @@ class SkillManager {
       draw: function(ctx) {
         var alpha = Math.max(0, 1 - (this._elapsed / this.duration));
         ctx.save();
-        // Snow particles
+        // 雪花粒子
         for (var i = 0; i < 12; i++) {
           var angle = (i / 12) * Math.PI * 2 + this._elapsed * 0.003;
           var r = this.radius * 0.3 + (i % 3) * this.radius * 0.2;
@@ -3592,7 +3656,7 @@ class SkillManager {
           ctx.arc(sx, sy, 3 + Math.random() * 2, 0, Math.PI * 2);
           ctx.fill();
         }
-        // Outer ring
+        // 外环
         ctx.strokeStyle = 'rgba(150, 200, 255, ' + (alpha * 0.3) + ')';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -3606,7 +3670,7 @@ class SkillManager {
   }
 
   /**
-   * Shield Burst: damage enemies based on current shield amount.
+   * 护盾爆发: 根据当前护盾量伤害敌人。
    */
   _doShieldBurst(x, y, damage, radius) {
     var player = this.player;
@@ -3616,7 +3680,7 @@ class SkillManager {
   }
 
   /**
-   * Plague: apply poison DoT to all enemies in radius.
+   * 瘟疫: 对半径内所有敌人应用中毒持续伤害。
    */
   _doPlague(x, y, damage, duration, radius) {
     damage = damage || 20;
@@ -3624,7 +3688,7 @@ class SkillManager {
     radius = radius || 300;
     var enemies = window.game.enemies;
 
-    // Apply poison to each enemy in radius
+    // 对半径内每个敌人应用中毒
     for (var i = 0; i < enemies.length; i++) {
       var e = enemies[i];
       if (!e.active) continue;
@@ -3636,7 +3700,7 @@ class SkillManager {
       }
     }
 
-    // Visual effect: green expanding circle
+    // 视觉效果: 绿色扩展圆环
     window.game.addEntity({
       x: x, y: y,
       radius: 20,
@@ -3669,7 +3733,7 @@ class SkillManager {
   }
 
   /**
-   * Bullet Storm: fire bullets in all directions.
+   * 子弹风暴: 向所有方向发射子弹。
    */
   _doBulletStorm(bulletCount, duration, spreadAngle) {
     bulletCount = bulletCount || 60;
@@ -3693,20 +3757,20 @@ class SkillManager {
   }
 
   /**
-   * Overdrive: massive damage boost + visual effect.
+   * 超载: 巨大伤害提升 + 视觉效果。
    */
   _doOverdrive(damage, duration) {
     duration = duration || 6000;
     var player = this.player;
 
-    // Apply temp attack buff
+    // 应用临时攻击增益
     this._applyTempStatMod({
       stat: 'attack',
       op: 'multiply',
       value: 1.5
     }, duration);
 
-    // Visual aura
+    // 视觉光环
     var elapsed = 0;
     var aura = {
       active: true,
@@ -3741,7 +3805,7 @@ class SkillManager {
   }
 
   /**
-   * Orbital Strike: drop damage zones from top of screen.
+   * 轨道打击: 从屏幕顶部投下伤害区域。
    */
   _doOrbitalStrike(damage, radius, count) {
     damage = damage || 300;
@@ -3757,7 +3821,7 @@ class SkillManager {
       var strikeRadius = radius;
 
       setTimeout(function(sx, sr, sd) {
-        // Warning indicator
+        // 警告指示
         var indicator = {
           x: sx,
           y: -20,
@@ -3788,7 +3852,7 @@ class SkillManager {
         };
         window.game.addEntity(indicator);
 
-        // Damage all enemies in radius
+        // 伤害半径内所有敌人
         window.game.addShake(8);
         var enemies = window.game.enemies;
         for (var j = 0; j < enemies.length; j++) {
@@ -3801,7 +3865,7 @@ class SkillManager {
           }
         }
 
-        // Strike flash
+        // 打击闪光
         window.game.addEntity({
           x: sx,
           y: window.game.height / 2,
@@ -3838,7 +3902,7 @@ class SkillManager {
   }
 
   /**
-   * Clone: create temporary duplicate player entities that fire.
+   * 克隆: 创建会开火的临时玩家副本实体。
    */
   _doClone(count, duration) {
     count = count || 2;
@@ -3864,18 +3928,18 @@ class SkillManager {
         update: function(dt) {
           this._age += dt * 1000;
           if (this._age >= this.lifetime) {
-            // Fire onDecoyDestroy trigger before removing
+            // 移除前触发 onDecoyDestroy 触发器
             if (skillManager && typeof skillManager.onDecoyDestroy === 'function') {
               skillManager.onDecoyDestroy(this.x, this.y);
             }
             window.game.removeEntity(this);
             return;
           }
-          // Follow player loosely
+          // 松散跟随玩家
           this.x += (player.x + offsetX - this.x) * 0.1;
           this.y += (player.y + offsetY - this.y) * 0.1;
 
-          // Auto-fire toward enemies
+          // 朝敌人自动开火
           this._fireTimer += dt * 1000;
           if (this._fireTimer >= this._fireRate) {
             this._fireTimer = 0;
@@ -3918,7 +3982,7 @@ class SkillManager {
   }
 
   /**
-   * Explosion: damage enemies in radius (from onKill conditional).
+   * 爆炸: 伤害半径内敌人(来自 onKill 条件)。
    */
   _doExplosion(x, y, damage, radius) {
     damage = damage || 25;
@@ -3927,7 +3991,7 @@ class SkillManager {
   }
 
   /**
-   * Poison Spread: apply poison to enemies near a killed enemy.
+   * 毒扩散: 对击杀敌人附近的敌人应用中毒。
    */
   _doPoisonSpread(x, y, damage, radius, duration) {
     damage = damage || 15;
@@ -3937,23 +4001,26 @@ class SkillManager {
   }
 
   /**
-   * Rune Chain: chain lightning from rune source to nearby enemies.
+   * 符文连锁: 从符文源向附近敌人连锁闪电。
    */
   _doRuneChain(x, y, damage, radius, chainCount) {
     damage = damage || 30;
     radius = radius || 180;
     chainCount = chainCount || 2;
-    var enemies = window.game.enemies;
-    var hit = [];
+    var game = window.game;
+    var visited = new Set();
     var currentX = x;
     var currentY = y;
+    var candidates = [];
 
     for (var c = 0; c < chainCount; c++) {
       var nearest = null;
       var nearestDist = radius * radius;
-      for (var i = 0; i < enemies.length; i++) {
-        var e = enemies[i];
-        if (!e.active || hit.indexOf(e) !== -1) continue;
+      // 半径网格查询候选(替代全量扫描;hit.indexOf O(n²) → visited Set)
+      game._getNearbyInRadius(currentX, currentY, radius, 'enemy', candidates);
+      for (var i = 0; i < candidates.length; i++) {
+        var e = candidates[i];
+        if (!e.active || visited.has(e)) continue;
         var dx = e.x - currentX;
         var dy = e.y - currentY;
         var d = dx * dx + dy * dy;
@@ -3964,8 +4031,8 @@ class SkillManager {
       }
       if (!nearest) break;
       nearest.takeDamage(damage);
-      hit.push(nearest);
-      // Lightning visual
+      visited.add(nearest);
+      // 闪电视觉
       if (window.ParticleSystem && window.ParticleSystem.lightning) {
         window.ParticleSystem.lightning(currentX, currentY, nearest.x, nearest.y);
       }
@@ -3975,7 +4042,7 @@ class SkillManager {
   }
 
   /**
-   * Rewind: heal the player by a percentage of max HP instead of dying.
+   * 回放: 死亡时按最大 HP 百分比治疗玩家而非死亡。
    */
   _doRewind(healPercent) {
     healPercent = healPercent || 0.3;
@@ -3983,9 +4050,9 @@ class SkillManager {
     if (!player || player.hp <= 0) return;
     var healAmount = Math.floor(player.maxHp * healPercent);
     player.hp = Math.min(player.hp + healAmount, player.maxHp);
-    // HP changed — re-evaluate conditional (e.g. lowHp) stat modifiers
+    // HP 变化 — 重新评估条件(如 lowHp)属性修正
     player._recalculateStats();
-    // Brief invincibility to prevent immediate re-death
+    // 短暂无敌防止立即再次死亡
     player.invincibleTimer = Math.max(player.invincibleTimer || 0, 1500);
     if (window.ui) {
       window.ui.showToast('⏳ 时间倒流! 恢复 ' + healAmount + ' HP', 2000, '#44ddff');
@@ -3996,24 +4063,24 @@ class SkillManager {
   }
 
   /**
-   * Star Burst: large AOE damage around the player and reset charge.
+   * 星辰爆发: 玩家周围大范围伤害并重置充能。
    */
   _doStarBurst(x, y, damage, radius, chargeReset) {
     damage = damage || 80;
     radius = radius || 300;
     this._doShockwave(x, y, damage, radius);
-    // Reset star charge
+    // 重置星辰充能
     if (chargeReset && this.player && this.player.stats) {
       this.player.stats.starCharge = 0;
     }
-    // Visual burst
+    // 视觉爆发
     if (window.ParticleSystem && window.ParticleSystem.burst) {
       window.ParticleSystem.burst(x, y, '#ffff88', 30);
     }
   }
 
   /**
-   * Freeze: freeze enemies within a radius.
+   * 冰冻: 冰冻半径内敌人。
    */
   _doFreeze(chance, duration) {
     chance = chance || 0.08;
@@ -4029,7 +4096,7 @@ class SkillManager {
   }
 
   /**
-   * Chain Damage: damage nearby enemies around the crit target.
+   * 连锁伤害: 伤害暴击目标附近的敌人。
    */
   _doChainDamage(x, y, damage, radius) {
     damage = damage || 0.5; // multiplier on original damage
@@ -4050,7 +4117,7 @@ class SkillManager {
   }
 
   /**
-   * Chain lightning from attack hit position (th_arc etc.).
+   * 从攻击命中位置连锁闪电(th_arc 等)。
    */
   _doChainLightningFromHit(x, y, damage, chainCount, chainRange) {
     var game = window.game;
@@ -4060,8 +4127,11 @@ class SkillManager {
     damage = damage || 25;
 
     var origin = null, bestD = 60 * 60;
-    for (var i = 0; i < game.enemies.length; i++) {
-      var e = game.enemies[i];
+    var candidates = [];
+    // 半径网格查询候选(原语义: 命中点 60px 内最近敌人)
+    game._getNearbyInRadius(x, y, 60, 'enemy', candidates);
+    for (var i = 0; i < candidates.length; i++) {
+      var e = candidates[i];
       if (!e.active) continue;
       var dx = e.x - x, dy = e.y - y;
       var d = dx * dx + dy * dy;
@@ -4075,12 +4145,12 @@ class SkillManager {
       return;
     }
 
-    // Fallback: radial zap
+    // 兜底: 径向电击
     this._doChainDamage(x, y, damage / 20, chainRange);
   }
 
   /**
-   * Execute: instantly kill enemies below a HP threshold.
+   * 斩杀: 立即击杀低于 HP 阈值的敌人。
    */
   _doExecute(threshold, damage) {
     threshold = threshold || 0.2;
@@ -4096,7 +4166,7 @@ class SkillManager {
   }
 
   /**
-   * Counter Strike: damage enemies around the player when hit.
+   * 反击打击: 被击中时伤害玩家周围的敌人。
    */
   _doCounterStrike(x, y, damage, radius) {
     damage = damage || 30;
@@ -4105,12 +4175,12 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  FUSION SKILL EFFECTS
+  //  融合技能效果
   // ====================================================================
 
   /**
-   * Plague Blizzard: Slow + DoT area effect. Combines blizzard slow with poison damage.
-   * Green-blue expanding zone that slows and poisons enemies inside.
+   * 瘟疫暴风雪: 减速 + 持续伤害区域效果。结合暴风雪减速与中毒伤害。
+   * 绿蓝色扩展区域,减速并毒害区内敌人。
    */
   _doPlagueBlizzard(x, y, damage, duration, radius, poisonDamage, poisonDuration, slowAmount) {
     damage = damage || 8;
@@ -4155,12 +4225,12 @@ class SkillManager {
             var dx = e.x - this.x;
             var dy = e.y - this.y;
             if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
-              // Apply damage via takeDamage for proper death handling
+              // 通过 takeDamage 施加伤害以获得正确死亡处理
               e.takeDamage(damage);
-              // Apply poison using standard enemy properties
+              // 使用标准敌人属性施加中毒
               e.poisonTimer = Math.max(e.poisonTimer || 0, poisonDuration);
               e.poisonDamage = Math.max(e.poisonDamage || 0, poisonDamage);
-              // Apply slow using standard mechanism
+              // 使用标准机制施加减速
               e.slowTimer = Math.max(e.slowTimer || 0, tickInterval + 100);
               e.slowAmount = Math.max(e.slowAmount || 0, slowAmount);
             }
@@ -4171,7 +4241,7 @@ class SkillManager {
       draw: function(ctx) {
         var alpha = 0.4 * (1 - this._elapsed / this.duration);
         ctx.save();
-        // Green-blue gradient circle
+        // 绿蓝色渐变圆
         var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
         grad.addColorStop(0, 'rgba(100, 220, 180, ' + (alpha * 0.5) + ')');
         grad.addColorStop(0.5, 'rgba(80, 180, 220, ' + (alpha * 0.3) + ')');
@@ -4180,7 +4250,7 @@ class SkillManager {
         ctx.beginPath();
         ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
         ctx.fill();
-        // Border ring
+        // 边框环
         ctx.strokeStyle = 'rgba(100, 255, 200, ' + (alpha * 0.8) + ')';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -4194,8 +4264,8 @@ class SkillManager {
   }
 
   /**
-   * Storm Fire: Chain lightning that also applies burn. Combines chain lightning + burn.
-   * Strikes enemies and chains to nearby targets, applying burn DoT to each.
+   * 风暴之火: 连锁闪电并附带灼烧。结合连锁闪电 + 灼烧。
+   * 击中敌人并连锁附近目标,对每个目标施加灼烧持续伤害。
    */
   _doStormFire(x, y, damage, chainCount, chainRange, burnDamage, burnDuration) {
     damage = damage || 15;
@@ -4205,20 +4275,23 @@ class SkillManager {
     burnDuration = burnDuration || 3000;
 
     var game = window.game;
-    var enemies = game.enemies;
     var player = this.player;
     var originX = player.x;
     var originY = player.y;
+    var candidates = [];
+    // 全 arena 半径(对角线)覆盖所有敌人,保持"最近敌人"语义(替代全量扫描)
+    var scanRadius = Math.hypot(game.width, game.height);
 
-    // Find nearest enemy to start chain
+    // 查找最近敌人开始连锁
     var nearest = null;
     var nearestDist = Infinity;
-    for (var i = 0; i < enemies.length; i++) {
-      var e = enemies[i];
+    game._getNearbyInRadius(originX, originY, scanRadius, 'enemy', candidates);
+    for (var i = 0; i < candidates.length; i++) {
+      var e = candidates[i];
       if (!e.active) continue;
       var dx = e.x - originX;
       var dy = e.y - originY;
-      var dist = Math.sqrt(dx * dx + dy * dy);
+      var dist = dx * dx + dy * dy;
       if (dist < nearestDist) {
         nearestDist = dist;
         nearest = e;
@@ -4227,7 +4300,7 @@ class SkillManager {
 
     if (!nearest) return;
 
-    // Chain lightning with burn
+    // 带灼烧的连锁闪电
     var alreadyHit = {};
     var current = nearest;
     var chainDmg = damage;
@@ -4238,21 +4311,23 @@ class SkillManager {
       if (alreadyHit[cid]) break;
       alreadyHit[cid] = true;
 
-      // Damage and burn (use takeDamage for proper death handling)
+      // 伤害与灼烧(使用 takeDamage 以获得正确死亡处理)
       current.takeDamage(chainDmg);
       current.burnTimer = Math.max(current.burnTimer || 0, burnDuration);
       current.burnDamage = Math.max(current.burnDamage || 0, burnDamage);
 
-      // Spawn lightning visual
+      // 生成闪电视觉
       this._spawnStormFireVisual(originX, originY, current.x, current.y);
 
-      // Find next chain target
+      // 查找下一个连锁目标
       originX = current.x;
       originY = current.y;
       var next = null;
       var nextDist = Infinity;
-      for (var j = 0; j < enemies.length; j++) {
-        var ej = enemies[j];
+      // 半径网格查询候选(替代全量扫描;保留原 range/最近判断)
+      game._getNearbyInRadius(originX, originY, chainRange, 'enemy', candidates);
+      for (var j = 0; j < candidates.length; j++) {
+        var ej = candidates[j];
         if (!ej.active) continue;
         var ejid = ej._uid || (ej._uid = Math.random());
         if (alreadyHit[ejid]) continue;
@@ -4270,7 +4345,7 @@ class SkillManager {
   }
 
   /**
-   * Spawn storm fire visual (red-yellow lightning bolt between two points).
+   * 生成风暴之火视觉(两点之间的红黄闪电)。
    */
   _spawnStormFireVisual(x1, y1, x2, y2) {
     var game = window.game;
@@ -4319,8 +4394,8 @@ class SkillManager {
   }
 
   /**
-   * Vampiric Shield: Shield that heals on hit. Combines shield + lifesteal.
-   * Grants a shield and adds lifesteal + reflect for a duration.
+   * 吸血鬼护盾: 命中时治疗的护盾。结合护盾 + 吸血。
+   * 授予护盾并在一段时间内添加吸血 + 反射。
    */
   _doVampiricShield(shieldAmount, duration, lifestealOnHit, reflectDamage) {
     shieldAmount = shieldAmount || 60;
@@ -4330,18 +4405,18 @@ class SkillManager {
 
     var player = this.player;
 
-    // Grant shield
+    // 授予护盾
     player.maxShield = (player.maxShield || 0) + shieldAmount;
     player.shield = Math.min(
       (player.shield || 0) + shieldAmount,
       player.maxShield
     );
 
-    // Apply temporary lifesteal and reflect
+    // 应用临时吸血与反射
     this._applyTempStatMod({ stat: 'lifesteal', op: 'add', value: lifestealOnHit }, duration);
     this._applyTempStatMod({ stat: 'shieldReflect', op: 'add', value: reflectDamage }, duration);
 
-    // Visual: purple-red shield aura
+    // 视觉: 紫红色护盾光环
     var game = window.game;
     game.addEntity({
       x: player.x, y: player.y,
@@ -4358,7 +4433,7 @@ class SkillManager {
           game.removeEntity(this);
           return;
         }
-        // Follow player
+        // 跟随玩家
         if (game.player && game.player.active) {
           this.x = game.player.x;
           this.y = game.player.y;
@@ -4369,7 +4444,7 @@ class SkillManager {
         var alpha = 0.3 + 0.2 * Math.sin(this.life * 6);
         var r = 25 + 5 * Math.sin(this.life * 4);
         ctx.save();
-        // Purple-red glow
+        // 紫红色发光
         var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, r);
         grad.addColorStop(0, 'rgba(200, 50, 100, ' + (alpha * 0.4) + ')');
         grad.addColorStop(0.7, 'rgba(150, 30, 80, ' + (alpha * 0.2) + ')');
@@ -4384,15 +4459,15 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  NEW ACTIVE SKILL HANDLERS (45+)
+  //  新主动技能处理器 (45+)
   // ====================================================================
 
   // ----------------------------------------------------------------
-  //  METEOR / FIRE
+  //  流星 / 火
   // ----------------------------------------------------------------
 
   /**
-   * Meteor Shower: rain meteors from the sky over a duration.
+   * 流星雨: 在一段时间内从天空降下流星。
    */
   _doMeteorShower(x, y, damage, count, duration, radius, fallRadius) {
     damage = damage || 80;
@@ -4407,7 +4482,7 @@ class SkillManager {
         setTimeout(function() {
           var mx = x - fallRadius / 2 + Math.random() * fallRadius;
           var my = y - fallRadius / 2 + Math.random() * fallRadius;
-          // Warning indicator
+          // 警告指示
           game.addEntity({
             x: mx, y: my - 30, active: true, category: 'particle', drawLayer: 2,
             lifetime: 0.3, _age: 0,
@@ -4418,7 +4493,7 @@ class SkillManager {
               ctx.beginPath(); ctx.arc(this.x, this.y, 20 + a * 20, 0, Math.PI * 2); ctx.fill();
             }
           });
-          // Impact
+          // 撞击
           if (window.ParticleSystem) window.ParticleSystem.explosion(mx, my, 'small');
           game.addShake(3);
           var enemies = game.enemies;
@@ -4428,7 +4503,7 @@ class SkillManager {
             var dx = e.x - mx, dy = e.y - my;
             if (Math.sqrt(dx * dx + dy * dy) < radius) {
               e.takeDamage(damage);
-              // Apply burn
+              // 应用灼烧
               e.burnTimer = Math.max(e.burnTimer || 0, 2000);
               e.burnDamage = Math.max(e.burnDamage || 0, 5);
             }
@@ -4439,7 +4514,7 @@ class SkillManager {
   }
 
   /**
-   * Fire Pillar: pillars of flame erupt from the ground.
+   * 火焰柱: 火焰柱从地面喷发。
    */
   _doFirePillar(x, y, damage, duration, radius, count) {
     damage = damage || 50;
@@ -4453,7 +4528,7 @@ class SkillManager {
         setTimeout(function() {
           var px = x - 60 + Math.random() * 120;
           var py = y - 40 + Math.random() * 80;
-          // Visual pillar
+          // 视觉火焰柱
           game.addEntity({
             x: px, y: py, active: true, category: 'particle', drawLayer: 3,
             lifetime: 0.6, _age: 0, maxRadius: radius,
@@ -4490,7 +4565,7 @@ class SkillManager {
   }
 
   /**
-   * Pyroclasm: expanding ring of fire that damages enemies.
+   * 火山碎屑: 扩展火焰环伤害敌人。
    */
   _doPyroclasm(x, y, damage, radius, expanding, duration) {
     damage = damage || 70;
@@ -4498,10 +4573,10 @@ class SkillManager {
     expanding = expanding !== false;
     duration = duration || 2000;
     if (expanding) {
-      // Use fireNova pattern but with pyroclasm visuals
+      // 使用 fireNova 模式,但带火山碎屑视觉
       this._doShockwave(x, y, damage, radius);
     }
-    // Visual: additional fire particles
+    // 视觉: 额外火焰粒子
     if (window.ParticleSystem) {
       window.ParticleSystem.spawn(x, y, {
         count: 16, speed: 200, life: 600,
@@ -4514,7 +4589,7 @@ class SkillManager {
   }
 
   /**
-   * Inferno: persistent fire damage zone.
+   * 炼狱: 持续火焰伤害区域。
    */
   _doInferno(x, y, damage, duration, radius, burnDamage, burnDuration) {
     damage = damage || 25;
@@ -4522,7 +4597,7 @@ class SkillManager {
     radius = radius || 280;
     burnDamage = burnDamage || 10;
     burnDuration = burnDuration || 3000;
-    // Reuse blizzard-like DOT zone pattern
+    // 复用类似暴风雪的持续伤害区域模式
     var game = window.game;
     var tickInterval = 300;
     var entity = {
@@ -4556,7 +4631,7 @@ class SkillManager {
         grad.addColorStop(1, 'rgba(200,40,10,' + (a * 0.1) + ')');
         ctx.fillStyle = grad;
         ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
-        // Ring
+        // 环
         ctx.strokeStyle = 'rgba(255,150,50,' + (a * 0.6) + ')';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -4569,7 +4644,7 @@ class SkillManager {
   }
 
   /**
-   * Flame Wave: cone of flame projectiles.
+   * 火焰波: 火焰投射物锥。
    */
   _doFlameWave(x, y, damage, radius, angle) {
     damage = damage || 45;
@@ -4590,11 +4665,11 @@ class SkillManager {
   }
 
   // ----------------------------------------------------------------
-  //  ICE / FROST
+  //  冰 / 霜
   // ----------------------------------------------------------------
 
   /**
-   * Frost Nova: expanding ice ring that freezes enemies.
+   * 霜冻 Nova: 扩展冰环冰冻敌人。
    */
   _doFrostNova(x, y, damage, radius, freezeDuration) {
     damage = damage || 55;
@@ -4638,7 +4713,7 @@ class SkillManager {
   }
 
   /**
-   * Ice Wall: create a temporary wall that blocks enemies and bullets.
+   * 冰墙: 创建阻挡敌人与子弹的临时墙。
    */
   _doIceWall(x, y, duration, wallWidth, hp, blocksBullets) {
     duration = duration || 4000;
@@ -4655,7 +4730,7 @@ class SkillManager {
       duration: duration / 1000, _elapsed: 0,
       update: function(dt) {
         this._elapsed += dt;
-        // Follow player with offset
+        // 跟随玩家 with offset
         this.x = player.x + 60; this.y = player.y;
         if (this._elapsed >= this.duration || this.hp <= 0) { game.removeEntity(this); return; }
       },
@@ -4676,7 +4751,7 @@ class SkillManager {
   }
 
   /**
-   * Hailstorm: rain ice shards over an area.
+   * 冰雹: 在区域上空降下冰晶。
    */
   _doHailstorm(x, y, damage, count, duration, radius, slowAmount) {
     damage = damage || 35;
@@ -4691,7 +4766,7 @@ class SkillManager {
         setTimeout(function() {
           var hx = x - radius / 2 + Math.random() * radius;
           var hy = y - radius / 2 + Math.random() * radius - 50;
-          // Ice shard projectile
+          // 冰晶投射物
           if (window.BulletPatterns && window.Bullet) {
             var b = new window.Bullet({
               x: hx, y: hy, vx: 0, vy: 200 + Math.random() * 100,
@@ -4707,7 +4782,7 @@ class SkillManager {
   }
 
   /**
-   * Frost Armor: temporary defense buff that freezes attackers.
+   * 霜甲: 冰冻攻击者的临时防御增益。
    */
   _doFrostArmor(duration, freezeAttackers, freezeDuration, defense) {
     duration = duration || 6000;
@@ -4715,12 +4790,12 @@ class SkillManager {
     freezeDuration = freezeDuration || 1500;
     defense = defense || 0.2;
     var player = this.player;
-    // Apply defensive buff
+    // 应用防御增益
     this._applyTempStatMod({ stat: 'defense', op: 'add', value: defense }, duration);
-    // Track freeze-on-hit
+    // 跟踪命中冰冻
     player._frostArmorTimer = Math.max(player._frostArmorTimer || 0, duration);
     player._frostArmorFreezeDuration = freezeDuration;
-    // Visual: blue aura
+    // 视觉: 蓝色光环
     var game = window.game;
     game.addEntity({
       x: player.x, y: player.y, active: true, category: 'particle', drawLayer: 4,
@@ -4744,11 +4819,11 @@ class SkillManager {
   }
 
   // ----------------------------------------------------------------
-  //  LIGHTNING / THUNDER
+  //  闪电 / 雷电
   // ----------------------------------------------------------------
 
   /**
-   * Thunderbolt: powerful single-target lightning strike.
+   * 雷霆: 强大的单体闪电打击。
    */
   _doThunderbolt(x, y, damage, radius, stunDuration) {
     damage = damage || 120;
@@ -4756,7 +4831,7 @@ class SkillManager {
     stunDuration = stunDuration || 1000;
     var game = window.game;
     var enemies = game.enemies;
-    // Find nearest enemy
+    // 查找最近敌人
     var nearest = null, nearestDist = Infinity;
     var player = this.player;
     for (var i = 0; i < enemies.length; i++) {
@@ -4767,14 +4842,14 @@ class SkillManager {
       if (d < nearestDist) { nearestDist = d; nearest = e; }
     }
     if (!nearest) return;
-    // Strike
+    // 打击
     nearest.takeDamage(damage);
     if (window.ParticleSystem) {
       window.ParticleSystem.lightning(player.x, player.y, nearest.x, nearest.y, '#ffff88');
       window.ParticleSystem.screenFlash('#ffff88', 100);
     }
     game.addShake(5);
-    // AOE damage around target
+    // 目标周围范围伤害
     var px = nearest.x, py = nearest.y;
     for (var j = 0; j < enemies.length; j++) {
       var e2 = enemies[j];
@@ -4790,7 +4865,7 @@ class SkillManager {
   }
 
   /**
-   * Lightning Dash: dash forward leaving a trail of lightning damage.
+   * 闪电冲刺: 向前冲刺并留下闪电伤害拖尾。
    */
   _doLightningDash(damage, trailDamage, distance, trailDuration) {
     damage = damage || 60;
@@ -4805,19 +4880,19 @@ class SkillManager {
     var dist = Math.sqrt(dx * dx + dy * dy) || 1;
     var normX = dx / dist, normY = dy / dist;
     var endX = startX + normX * distance, endY = startY + normY * distance;
-    // Teleport player
+    // 传送玩家
     player.x = endX; player.y = endY;
-    // Lightning trail
+    // 闪电拖尾
     if (window.ParticleSystem) {
       window.ParticleSystem.lightning(startX, startY, endX, endY, '#88ffff');
     }
-    // Damage enemies along the path
+    // 伤害路径上的敌人
     var enemies = game.enemies;
     for (var i = 0; i < enemies.length; i++) {
       var e = enemies[i];
       if (!e.active) continue;
       var ex = e.x, ey = e.y;
-      // Check distance to line segment
+      // 检查到线段的距离
       var t = Math.max(0, Math.min(1, ((ex - startX) * normX + (ey - startY) * normY) / distance));
       var cx = startX + normX * t * distance, cy = startY + normY * t * distance;
       var ddx = ex - cx, ddy = ey - cy;
@@ -4829,7 +4904,7 @@ class SkillManager {
   }
 
   /**
-   * Static Field: persistent electric damage zone.
+   * 静电场: 持续电击伤害区域。
    */
   _doStaticField(x, y, damage, duration, radius, tickRate) {
     damage = damage || 10;
@@ -4853,11 +4928,11 @@ class SkillManager {
             var dx = e.x - this.x, dy = e.y - this.y;
             if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
               e.takeDamage(damage);
-              // Apply shock
+              // 应用电击
               e._shockedTimer = Math.max(e._shockedTimer || 0, 500);
             }
           }
-          // Visual spark
+          // 视觉火花
           if (window.ParticleSystem) {
             var enemies2 = game.enemies;
             for (var k = 0; k < enemies2.length; k++) {
@@ -4886,7 +4961,7 @@ class SkillManager {
   }
 
   /**
-   * Thunderclap: thunder AOE burst around player.
+   * 雷暴: 玩家周围雷电范围爆发。
    */
   _doThunderclap(x, y, damage, radius, stunDuration) {
     damage = damage || 65;
@@ -4895,7 +4970,7 @@ class SkillManager {
     var game = window.game;
     var player = this.player;
     this._doShockwave(player.x, player.y, damage, radius);
-    // Lightning visuals outward
+    // 向外的闪电视觉
     if (window.ParticleSystem) {
       var enemies = game.enemies;
       for (var i = 0; i < enemies.length && i < 6; i++) {
@@ -4909,11 +4984,11 @@ class SkillManager {
   }
 
   // ----------------------------------------------------------------
-  //  POISON / TOXIC
+  //  毒 / 剧毒
   // ----------------------------------------------------------------
 
   /**
-   * Poison Cloud: persistent poison damage zone.
+   * 毒云: 持续中毒伤害区域。
    */
   _doPoisonCloud(x, y, damage, duration, radius, poisonDamage, poisonDuration) {
     damage = damage || 12;
@@ -4964,7 +5039,7 @@ class SkillManager {
   }
 
   /**
-   * Toxic Nova: poison nova that damages and poisons enemies.
+   * 剧毒 Nova: 伤害并毒害敌人的毒 nova。
    */
   _doToxicNova(x, y, damage, radius, poisonDamage, poisonDuration) {
     damage = damage || 40;
@@ -4973,7 +5048,7 @@ class SkillManager {
     poisonDuration = poisonDuration || 4000;
     var game = window.game;
     this._doShockwave(x, y, damage, radius);
-    // Apply poison to all enemies in radius
+    // 对半径内所有敌人应用中毒
     var enemies = game.enemies;
     for (var i = 0; i < enemies.length; i++) {
       var e = enemies[i];
@@ -4994,7 +5069,7 @@ class SkillManager {
   }
 
   /**
-   * Acid Rain: acid zone that damages and shreds defense.
+   * 酸雨: 伤害并削减防御的酸液区域。
    */
   _doAcidRain(x, y, damage, duration, radius, defenseShred) {
     damage = damage || 18;
@@ -5019,7 +5094,7 @@ class SkillManager {
             var dx = e.x - this.x, dy = e.y - this.y;
             if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
               e.takeDamage(damage);
-              // Defense shred via vulnerability
+              // 通过易伤削减防御
               if (defenseShred) {
                 e._vulnerableTimer = Math.max(e._vulnerableTimer || 0, 1000);
                 e._vulnerableMult = Math.max(e._vulnerableMult || 0, defenseShred);
@@ -5037,7 +5112,7 @@ class SkillManager {
         grad.addColorStop(1, 'rgba(40,100,30,' + (a * 0.05) + ')');
         ctx.fillStyle = grad;
         ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
-        // Rain lines
+        // 雨线
         ctx.strokeStyle = 'rgba(80,200,60,' + (a * 0.3) + ')';
         ctx.lineWidth = 1;
         for (var i = 0; i < 10; i++) {
@@ -5054,7 +5129,7 @@ class SkillManager {
   }
 
   /**
-   * Venom Strike: single-target high poison damage strike.
+   * 毒液打击: 单体高中毒伤害打击。
    */
   _doVenomStrike(damage, poisonDamage, poisonDuration, singleTarget) {
     damage = damage || 80;
@@ -5063,7 +5138,7 @@ class SkillManager {
     var game = window.game;
     var player = this.player;
     var enemies = game.enemies;
-    // Find nearest enemy
+    // 查找最近敌人
     var nearest = null, nearestDist = Infinity;
     for (var i = 0; i < enemies.length; i++) {
       var e = enemies[i];
@@ -5076,7 +5151,7 @@ class SkillManager {
     nearest.takeDamage(damage);
     nearest.poisonTimer = Math.max(nearest.poisonTimer || 0, poisonDuration);
     nearest.poisonDamage = Math.max(nearest.poisonDamage || 0, poisonDamage);
-    // Visual
+    // 视觉
     if (window.ParticleSystem) {
       window.ParticleSystem.spawn(nearest.x, nearest.y, {
         count: 12, speed: 100, life: 400,
@@ -5087,11 +5162,11 @@ class SkillManager {
   }
 
   // ----------------------------------------------------------------
-  //  SUMMON / MINIONS
+  //  召唤 / 魔仆
   // ----------------------------------------------------------------
 
   /**
-   * Summon Turret: deploy a temporary auto-firing turret.
+   * 召唤炮塔: 部署临时自动开火炮塔。
    */
   _doSummonTurret(x, y, damage, duration, fireRate, count) {
     damage = damage || 10;
@@ -5111,9 +5186,9 @@ class SkillManager {
           update: function(dt) {
             this._elapsed += dt;
             if (this._elapsed >= this._lifetime) { game.removeEntity(this); return; }
-            // Follow player
+            // 跟随玩家
             this.x = player.x + offsetX; this.y = player.y - 30;
-            // Auto-fire
+            // 自动开火
             this._fireTimer += dt * 1000;
             if (this._fireTimer >= this._fireRate) {
               this._fireTimer -= this._fireRate;
@@ -5145,7 +5220,7 @@ class SkillManager {
   }
 
   /**
-   * Summon Wolves: deploy temporary wolf minions that chase enemies.
+   * 召唤狼群: 部署追逐敌人的临时狼魔仆。
    */
   _doSummonWolves(x, y, damage, duration, count, speed) {
     damage = damage || 25;
@@ -5164,7 +5239,7 @@ class SkillManager {
           update: function(dt) {
             this._elapsed += dt;
             if (this._elapsed >= this._lifetime) { game.removeEntity(this); return; }
-            // Find nearest enemy
+            // 查找最近敌人
             var enemies = game.enemies;
             var nearest = null, nd = Infinity;
             for (var j = 0; j < enemies.length; j++) {
@@ -5180,14 +5255,14 @@ class SkillManager {
                 this.x += (dx / dist) * this._speed * dt;
                 this.y += (dy / dist) * this._speed * dt;
               }
-              // Attack
+              // 攻击
               this._attackTimer += dt * 1000;
               if (this._attackTimer >= this._attackRate && dist < 40) {
                 this._attackTimer -= this._attackRate;
                 nearest.takeDamage(this._damage);
               }
             } else {
-              // Follow player
+              // 跟随玩家
               var dx = player.x - this.x, dy = player.y - this.y;
               var dist = Math.sqrt(dx * dx + dy * dy);
               if (dist > 30) {
@@ -5201,7 +5276,7 @@ class SkillManager {
             ctx.save(); ctx.globalAlpha = a;
             ctx.fillStyle = '#88aaff';
             ctx.beginPath();
-            // Wolf shape (triangle + ears)
+            // 狼形(三角形 + 耳朵)
             ctx.moveTo(this.x + 10, this.y);
             ctx.lineTo(this.x - 6, this.y - 6);
             ctx.lineTo(this.x - 6, this.y + 6);
@@ -5220,7 +5295,7 @@ class SkillManager {
   }
 
   /**
-   * Landmine: deploy proximity mines that explode when enemies approach.
+   * 地雷: 部署敌人接近时爆炸的近距地雷。
    */
   _doLandmine(x, y, damage, radius, count, duration) {
     damage = damage || 100;
@@ -5249,14 +5324,14 @@ class SkillManager {
               }
               return;
             }
-            // Check for nearby enemies
+            // 检查附近敌人
             var enemies = game.enemies;
             for (var j = 0; j < enemies.length; j++) {
               var e = enemies[j];
               if (!e.active) continue;
               var dx = e.x - this.x, dy = e.y - this.y;
               if (Math.sqrt(dx * dx + dy * dy) < 30) {
-                // Explode!
+                // 爆炸!
                 this._exploded = true;
                 this._removed = false;
                 if (window.ParticleSystem) window.ParticleSystem.explosion(this.x, this.y, 'normal');
@@ -5276,7 +5351,7 @@ class SkillManager {
           draw: function(ctx) {
             var a = Math.max(0.3, 1 - this._elapsed / this._lifetime);
             ctx.save(); ctx.globalAlpha = a;
-            // Mine visual
+            // 地雷视觉
             ctx.fillStyle = '#ff4444';
             ctx.beginPath(); ctx.arc(this.x, this.y, 6, 0, Math.PI * 2); ctx.fill();
             ctx.fillStyle = '#ffff00';
@@ -5290,7 +5365,7 @@ class SkillManager {
   }
 
   /**
-   * Arcane Missiles: homing projectiles that seek enemies.
+   * 奥术飞弹: 追踪敌人的制导投射物。
    */
   _doArcaneMissiles(x, y, damage, count, homing, homingStrength) {
     damage = damage || 30;
@@ -5313,11 +5388,11 @@ class SkillManager {
   }
 
   // ----------------------------------------------------------------
-  //  DEFENSE / BARRIER
+  //  防御 / 屏障
   // ----------------------------------------------------------------
 
   /**
-   * Barrier: temporary shield that absorbs damage.
+   * 屏障: 吸收伤害的临时护盾。
    */
   _doBarrier(shieldAmount, duration, radius) {
     shieldAmount = shieldAmount || 60;
@@ -5326,7 +5401,7 @@ class SkillManager {
     var player = this.player;
     player.maxShield = (player.maxShield || 0) + shieldAmount;
     player.shield = Math.min((player.shield || 0) + shieldAmount, player.maxShield);
-    // Visual: barrier ring
+    // 视觉: barrier ring
     var game = window.game;
     game.addEntity({
       x: player.x, y: player.y, active: true, category: 'particle', drawLayer: 5,
@@ -5348,7 +5423,7 @@ class SkillManager {
   }
 
   /**
-   * Phalanx: rotating shield orbs that damage enemies and block bullets.
+   * 方阵: 伤害敌人并阻挡子弹的旋转护盾球。
    */
   _doPhalanx(shieldOrbs, duration, orbDamage, blockBullets) {
     shieldOrbs = shieldOrbs || 4;
@@ -5371,7 +5446,7 @@ class SkillManager {
               this.x = game.player.x + Math.cos(this._angle) * this._orbitRadius;
               this.y = game.player.y + Math.sin(this._angle) * this._orbitRadius;
             }
-            // Damage enemies on contact
+            // 接触时伤害敌人
             var enemies = game.enemies;
             for (var j = 0; j < enemies.length; j++) {
               var e = enemies[j];
@@ -5398,7 +5473,7 @@ class SkillManager {
   }
 
   /**
-   * Runic Shield: powerful shield that reflects and heals.
+   * 符文护盾: 反射并治疗的强力护盾。
    */
   _doRunicShield(shieldAmount, duration, reflectDamage, healOnBlock) {
     shieldAmount = shieldAmount || 100;
@@ -5408,11 +5483,11 @@ class SkillManager {
     var player = this.player;
     player.maxShield = (player.maxShield || 0) + shieldAmount;
     player.shield = Math.min((player.shield || 0) + shieldAmount, player.maxShield);
-    // Apply reflect + heal-on-block
+    // 应用反射 + 格挡治疗
     this._applyTempStatMod({ stat: 'shieldReflect', op: 'add', value: reflectDamage }, duration);
-    // Track heal-on-block
+    // 跟踪格挡治疗
     player._runicHealOnBlock = Math.max(player._runicHealOnBlock || 0, healOnBlock);
-    // Visual: glowing runic aura
+    // 视觉: glowing runic aura
     var game = window.game;
     game.addEntity({
       x: player.x, y: player.y, active: true, category: 'particle', drawLayer: 5,
@@ -5440,7 +5515,7 @@ class SkillManager {
   }
 
   /**
-   * Reverse Bullets: reverse enemy bullets in a radius.
+   * 反弹子弹: 反弹半径内敌人子弹。
    */
   _doReverseBullets(duration, radius, reflectedDamage) {
     duration = duration || 3000;
@@ -5448,11 +5523,11 @@ class SkillManager {
     reflectedDamage = reflectedDamage || 1.5;
     var game = window.game;
     var player = this.player;
-    // Apply bullet reflection buff
+    // 应用子弹反射增益
     player._reverseBulletsTimer = Math.max(player._reverseBulletsTimer || 0, duration);
     player._reverseBulletsRadius = radius;
     player._reverseBulletsMult = reflectedDamage;
-    // Visual: glowing field
+    // 视觉: glowing field
     game.addEntity({
       x: player.x, y: player.y, active: true, category: 'particle', drawLayer: 5,
       _age: 0, _lifetime: duration / 1000,
@@ -5481,11 +5556,11 @@ class SkillManager {
   }
 
   // ----------------------------------------------------------------
-  //  MOBILITY / TELEPORT
+  //  机动 / 传送
   // ----------------------------------------------------------------
 
   /**
-   * Teleport: instantly move to cursor position with AOE damage.
+   * 传送: 立即移动到光标位置并造成范围伤害。
    */
   _doTeleport(range, damage, radius) {
     range = range || 350;
@@ -5494,7 +5569,7 @@ class SkillManager {
     var player = this.player;
     var game = window.game;
     var startX = player.x, startY = player.y;
-    // Teleport toward cursor
+    // 朝光标传送
     var dx = game.mouseX - player.x, dy = game.mouseY - player.y;
     var dist = Math.sqrt(dx * dx + dy * dy);
     if (dist > 0) {
@@ -5502,17 +5577,17 @@ class SkillManager {
       player.x += dx * t;
       player.y += dy * t;
     }
-    // Damage at origin and destination
+    // 起点与终点伤害
     if (window.ParticleSystem) window.ParticleSystem.explosion(startX, startY, 'small');
     if (window.ParticleSystem) window.ParticleSystem.explosion(player.x, player.y, 'small');
-    // Damage enemies at both locations
+    // 伤害两处敌人
     this._doShockwave(startX, startY, damage, radius);
     this._doShockwave(player.x, player.y, damage, radius);
     game.addShake(3);
   }
 
   /**
-   * Warp Strike: teleport to nearest enemy and strike.
+   * 跃迁打击: 传送到最近敌人并打击。
    */
   _doWarpStrike(damage, stunDuration, teleportToEnemy) {
     damage = damage || 150;
@@ -5529,16 +5604,16 @@ class SkillManager {
       if (d < nd) { nd = d; nearest = e; }
     }
     if (!nearest) return;
-    // Teleport to enemy
+    // 传送到敌人
     var startX = player.x, startY = player.y;
     player.x = nearest.x + 20;
     player.y = nearest.y;
-    // Damage and stun
+    // 伤害与眩晕
     nearest.takeDamage(damage);
     if (stunDuration) {
       nearest._paralyzeTimer = Math.max(nearest._paralyzeTimer || 0, stunDuration);
     }
-    // Visual
+    // 视觉
     if (window.ParticleSystem) {
       window.ParticleSystem.lightning(startX, startY, player.x, player.y, '#aa88ff');
       window.ParticleSystem.explosion(nearest.x, nearest.y, 'small');
@@ -5548,7 +5623,7 @@ class SkillManager {
   }
 
   /**
-   * Smoke Bomb: deploy smoke screen that slows enemies and grants stealth.
+   * 烟雾弹: 部署减速敌人并赋予隐身的烟雾屏。
    */
   _doSmokeBomb(duration, radius, stealth, enemySlow) {
     duration = duration || 3000;
@@ -5556,9 +5631,9 @@ class SkillManager {
     enemySlow = enemySlow || 0.3;
     var game = window.game;
     var player = this.player;
-    // Grant stealth (enemies can't target)
+    // 赋予隐身(敌人无法瞄准)
     player._stealthTimer = Math.max(player._stealthTimer || 0, duration);
-    // Slow enemies in radius
+    // 减速半径内敌人
     var tickInterval = 300;
     var entity = {
       x: player.x, y: player.y, radius: radius, active: true, category: 'particle', drawLayer: 6,
@@ -5598,7 +5673,7 @@ class SkillManager {
   }
 
   /**
-   * Phantom Strike: rapid dash-slash combo hitting multiple enemies.
+   * 幻影打击: 快速冲刺斩击连击,命中多个敌人。
    */
   _doPhantomStrike(damage, count, dashDistance, slashRadius) {
     damage = damage || 50;
@@ -5613,7 +5688,7 @@ class SkillManager {
     for (var i = 0; i < count; i++) {
       (function(idx) {
         setTimeout(function() {
-          // Find nearest enemy not yet hit
+          // 查找最近敌人 not yet hit
           var target = null, nd = Infinity;
           for (var j = 0; j < enemies.length; j++) {
             var e = enemies[j];
@@ -5623,12 +5698,12 @@ class SkillManager {
             if (d < nd) { nd = d; target = e; }
           }
           if (!target) return;
-          // Dash toward target
+          // 朝目标冲刺
           var dx = target.x - currentX, dy = target.y - currentY;
           var dist = Math.sqrt(dx * dx + dy * dy);
           var t = Math.min(dist, dashDistance) / dist;
           currentX += dx * t; currentY += dy * t;
-          // Slash damage in radius
+          // 半径内斩击伤害
           hitEnemies[target._id] = true;
           for (var k = 0; k < enemies.length; k++) {
             var ek = enemies[k];
@@ -5639,7 +5714,7 @@ class SkillManager {
               hitEnemies[ek._id] = true;
             }
           }
-          // Visual
+          // 视觉
           if (window.ParticleSystem) {
             window.ParticleSystem.spawn(currentX, currentY, {
               count: 6, speed: 80, life: 300,
@@ -5652,11 +5727,11 @@ class SkillManager {
   }
 
   // ----------------------------------------------------------------
-  //  AOE / EXPLOSION
+  //  范围 / 爆炸
   // ----------------------------------------------------------------
 
   /**
-   * Chain Explosion: explosions chain from enemy to enemy.
+   * 连锁爆炸: 爆炸在敌人之间连锁。
    */
   _doChainExplosion(x, y, damage, radius, chainCount, chainRange) {
     damage = damage || 100;
@@ -5664,12 +5739,15 @@ class SkillManager {
     chainCount = chainCount || 8;
     chainRange = chainRange || 180;
     var game = window.game;
-    var enemies = game.enemies;
     var hit = {};
-    // Find nearest enemy from x,y to start
+    var candidates = [];
+    // 全 arena 半径(对角线)覆盖所有敌人,保持"最近敌人"语义(替代全量扫描)
+    var scanRadius = Math.hypot(game.width, game.height);
+    // 查找最近敌人 from x,y to start
     var current = null, nd = Infinity;
-    for (var i = 0; i < enemies.length; i++) {
-      var e = enemies[i];
+    game._getNearbyInRadius(x, y, scanRadius, 'enemy', candidates);
+    for (var i = 0; i < candidates.length; i++) {
+      var e = candidates[i];
       if (!e.active) continue;
       var dx = e.x - x, dy = e.y - y;
       var d = dx * dx + dy * dy;
@@ -5682,14 +5760,16 @@ class SkillManager {
       var cid = current._uid || (current._uid = Math.random());
       if (hit[cid]) break;
       hit[cid] = true;
-      // Explosion!
+      // 爆炸!
       current.takeDamage(chainDmg);
       if (window.ParticleSystem) window.ParticleSystem.explosion(current.x, current.y, 'small');
       game.addShake(3);
-      // Find next target
+      // 查找下一个目标
       var next = null, nextDist = Infinity;
-      for (var j = 0; j < enemies.length; j++) {
-        var e2 = enemies[j];
+      // 半径网格查询候选(替代全量扫描;保留原 range/最近判断)
+      game._getNearbyInRadius(current.x, current.y, chainRange, 'enemy', candidates);
+      for (var j = 0; j < candidates.length; j++) {
+        var e2 = candidates[j];
         if (!e2.active) continue;
         var e2id = e2._uid || (e2._uid = Math.random());
         if (hit[e2id]) continue;
@@ -5703,7 +5783,7 @@ class SkillManager {
   }
 
   /**
-   * Doom: delayed massive area explosion.
+   * 毁灭: 延时大规模区域爆炸。
    */
   _doDoom(x, y, damage, radius, delay, screenShake) {
     damage = damage || 500;
@@ -5711,14 +5791,14 @@ class SkillManager {
     delay = delay || 3000;
     screenShake = screenShake !== false;
     var game = window.game;
-    // Warning zone
+    // 警告区域
     var warning = {
       x: x, y: y, radius: radius, active: true, category: 'particle', drawLayer: 2,
       _age: 0, _lifetime: delay / 1000,
       update: function(dt) {
         this._age += dt;
         if (this._age >= this._lifetime) {
-          // EXPLOSION!
+          // 爆炸!
           game.removeEntity(this);
           var enemies = game.enemies;
           for (var i = 0; i < enemies.length; i++) {
@@ -5758,7 +5838,7 @@ class SkillManager {
   }
 
   /**
-   * Earthquake: persistent tremor zone that damages and stuns.
+   * 地震: 伤害并眩晕敌人的持续震动区域。
    */
   _doEarthquake(x, y, damage, duration, radius, tickRate, stunChance) {
     damage = damage || 35;
@@ -5796,7 +5876,7 @@ class SkillManager {
         ctx.save();
         ctx.strokeStyle = 'rgba(180,140,80,' + a + ')';
         ctx.lineWidth = 2;
-        // Shaking ring
+        // 震动环
         var offset = (this._elapsed * 0.1) % 20 - 10;
         ctx.beginPath();
         ctx.arc(this.x + offset * Math.sin(this._elapsed * 0.05), this.y + offset * Math.cos(this._elapsed * 0.05),
@@ -5809,7 +5889,7 @@ class SkillManager {
   }
 
   /**
-   * Plasma Ball: slow-moving orb of plasma that pierces enemies.
+   * 等离子球: 穿透敌人的慢速等离子球。
    */
   _doPlasmaBall(x, y, damage, speed, radius, duration, pierce) {
     damage = damage || 60;
@@ -5834,11 +5914,11 @@ class SkillManager {
   }
 
   // ----------------------------------------------------------------
-  //  SPECIAL / UNIQUE
+  //  特殊 / 独特
   // ----------------------------------------------------------------
 
   /**
-   * Laser Sweep: sweeping beam of laser damage.
+   * 激光扫射: 横扫的激光伤害光束。
    */
   _doLaserSweep(x, y, damage, duration, sweepAngle, beamLength, tickRate) {
     damage = damage || 15;
@@ -5859,10 +5939,10 @@ class SkillManager {
         this._elapsed += dt;
         if (this._elapsed >= this._lifetime) { game.removeEntity(this); return; }
         this.x = player.x; this.y = player.y;
-        // Sweep angle
+        // 扫描角度
         var t = this._elapsed / this._lifetime;
         this._currentAngle = startAngle + (endAngle - startAngle) * Math.sin(t * Math.PI);
-        // Damage along beam
+        // 沿光束伤害
         var baseAngle = -Math.PI / 2;
         var beamAngle = baseAngle + this._currentAngle;
         var endX = this.x + Math.cos(beamAngle) * beamLength;
@@ -5874,7 +5954,7 @@ class SkillManager {
           for (var i = 0; i < enemies.length; i++) {
             var e = enemies[i];
             if (!e.active) continue;
-            // Distance to line segment
+            // 到线段的距离
             var dx = e.x - this.x, dy = e.y - this.y;
             var proj = (dx * Math.cos(beamAngle) + dy * Math.sin(beamAngle));
             proj = Math.max(0, Math.min(beamLength, proj));
@@ -5912,7 +5992,7 @@ class SkillManager {
   }
 
   /**
-   * Death Mark: mark enemies to take extra damage.
+   * 死亡标记: 标记敌人受到额外伤害。
    */
   _doDeathMark(damageMultiplier, duration, targetCount) {
     damageMultiplier = damageMultiplier || 2.0;
@@ -5921,13 +6001,13 @@ class SkillManager {
     var game = window.game;
     var player = this.player;
     var enemies = game.enemies;
-    // Mark nearest enemies
+    // 标记最近敌人
     var marks = [];
     var allEnemies = [];
     for (var i = 0; i < enemies.length; i++) {
       if (enemies[i].active) allEnemies.push(enemies[i]);
     }
-    // Sort by distance to player
+    // 按距玩家距离排序
     allEnemies.sort(function(a, b) {
       var da = (a.x - player.x) * (a.x - player.x) + (a.y - player.y) * (a.y - player.y);
       var db = (b.x - player.x) * (b.x - player.x) + (b.y - player.y) * (b.y - player.y);
@@ -5947,7 +6027,7 @@ class SkillManager {
   }
 
   /**
-   * Blade Storm: spinning blades around player.
+   * 飞刃风暴: 玩家周围旋转飞刃。
    */
   _doBladeStorm(x, y, damage, duration, radius, tickRate, pierce) {
     damage = damage || 15;
@@ -5982,7 +6062,7 @@ class SkillManager {
       draw: function(ctx) {
         var a = Math.max(0.2, 1 - this._elapsed / duration);
         ctx.save(); ctx.globalAlpha = a;
-        // Draw spinning blades
+        // 绘制旋转飞刃
         var bladeCount = 4;
         for (var i = 0; i < bladeCount; i++) {
           var ba = this._angle + (i / bladeCount) * Math.PI * 2;
@@ -5997,7 +6077,7 @@ class SkillManager {
           ctx.fill();
           ctx.restore();
         }
-        // Outer circle
+        // 外圆
         ctx.strokeStyle = 'rgba(170,204,255,' + (a * 0.5) + ')';
         ctx.lineWidth = 1.5;
         ctx.beginPath();
@@ -6010,7 +6090,7 @@ class SkillManager {
   }
 
   /**
-   * Sunburst: holy burst of light that damages and heals.
+   * 太阳爆发: 伤害并治疗的神圣光爆发。
    */
   _doSunburst(x, y, damage, radius, blindDuration, healAmount) {
     damage = damage || 120;
@@ -6019,11 +6099,11 @@ class SkillManager {
     healAmount = healAmount || 40;
     var game = window.game;
     var player = this.player;
-    // Heal player
+    // 治疗玩家
     if (healAmount > 0) player.heal(healAmount);
-    // Holy nova damage
+    // 圣光 nova 伤害
     this._doShockwave(x, y, damage, radius);
-    // Blind enemies (reduce accuracy)
+    // 致盲敌人(降低命中率)
     var enemies = game.enemies;
     for (var i = 0; i < enemies.length; i++) {
       var e = enemies[i];
@@ -6034,7 +6114,7 @@ class SkillManager {
         e._blindAmount = 0.5;
       }
     }
-    // Visual
+    // 视觉
     if (window.ParticleSystem) {
       window.ParticleSystem.spawn(x, y, {
         count: 30, speed: 200, life: 600,
@@ -6047,7 +6127,7 @@ class SkillManager {
   }
 
   /**
-   * Avalanche: crush enemies with a wave of ice and force.
+   * 雪崩: 用冰与力之波碾压敌人。
    */
   _doAvalanche(x, y, damage, duration, radius, pushForce, slowAmount) {
     damage = damage || 70;
@@ -6073,12 +6153,12 @@ class SkillManager {
             var dist = Math.sqrt(dx * dx + dy * dy);
             if (dist < this.radius) {
               e.takeDamage(damage);
-              // Push enemies away from center
+              // 将敌人推离中心
               if (pushForce && dist > 1) {
                 e.x += (dx / dist) * pushForce;
                 e.y += (dy / dist) * pushForce;
               }
-              // Slow
+              // 减速
               e.slowTimer = Math.max(e.slowTimer || 0, 1500);
               e.slowAmount = Math.max(e.slowAmount || 0, slowAmount);
             }
@@ -6106,7 +6186,7 @@ class SkillManager {
   }
 
   /**
-   * Soul Drain: draining zone that damages and heals.
+   * 灵魂吸取: 伤害并治疗的吸取区域。
    */
   _doSoulDrain(x, y, damage, lifesteal, duration, radius) {
     damage = damage || 30;
@@ -6135,7 +6215,7 @@ class SkillManager {
               totalDmg += damage;
             }
           }
-          // Heal player based on damage dealt
+          // 治疗玩家 based on damage dealt
           if (totalDmg > 0 && lifesteal > 0) {
             player.heal(Math.floor(totalDmg * lifesteal));
           }
@@ -6150,7 +6230,7 @@ class SkillManager {
         grad.addColorStop(1, 'rgba(80,30,120,' + (a * 0.1) + ')');
         ctx.fillStyle = grad;
         ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
-        // Soul particles streaming to player
+        // 流向玩家的灵魂粒子
         ctx.strokeStyle = 'rgba(200,100,255,' + (a * 0.4) + ')';
         ctx.lineWidth = 1;
         for (var i = 0; i < 4; i++) {
@@ -6167,7 +6247,7 @@ class SkillManager {
   }
 
   /**
-   * Void Sphere: slow-moving orb that pulls enemies toward its center.
+   * 虚空球: 将敌人吸向中心的慢速球体。
    */
   _doVoidSphere(x, y, damage, speed, radius, duration, pullForce) {
     damage = damage || 25;
@@ -6193,7 +6273,7 @@ class SkillManager {
   }
 
   /**
-   * Enrage: self-buff that increases attack and speed but increases damage taken.
+   * 激怒: 增加攻击与速度但增加所受伤害的自增益。
    */
   _doEnrage(attackBoost, speedBoost, duration, takeMoreDamage) {
     attackBoost = attackBoost || 1.4;
@@ -6203,7 +6283,7 @@ class SkillManager {
     var player = this.player;
     this._applyTempStatMod({ stat: 'attack', op: 'multiply', value: attackBoost }, duration);
     this._applyTempStatMod({ stat: 'attackSpeed', op: 'multiply', value: speedBoost - 1 }, duration);
-    // Track vulnerability
+    // 跟踪易伤
     player._enrageVulnerability = Math.max(
       (player._enrageVulnerability || 0) + takeMoreDamage,
       takeMoreDamage
@@ -6211,7 +6291,7 @@ class SkillManager {
     setTimeout(function() {
       if (player) player._enrageVulnerability = 0;
     }, duration);
-    // Visual: rage aura
+    // 视觉: rage aura
     var game = window.game;
     game.addEntity({
       x: player.x, y: player.y, active: true, category: 'particle', drawLayer: 4,
@@ -6239,7 +6319,7 @@ class SkillManager {
   }
 
   /**
-   * Healing Ward: stationary ward that heals the player.
+   * 治疗法阵: 治疗玩家的静止法阵。
    */
   _doHealingWard(x, y, healPerSec, duration, radius) {
     healPerSec = healPerSec || 4;
@@ -6258,7 +6338,7 @@ class SkillManager {
         this._tickTimer += dt * 1000;
         if (this._tickTimer >= this._tickInterval) {
           this._tickTimer -= this._tickInterval;
-          // Heal player if within radius
+          // 治疗玩家 if within radius
           var dx = player.x - this.x, dy = player.y - this.y;
           if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
             var healAmt = healPerSec * (this._tickInterval / 1000);
@@ -6272,14 +6352,14 @@ class SkillManager {
       draw: function(ctx) {
         var a = 0.3 * (1 - this._elapsed / duration);
         ctx.save();
-        // Golden healing circle
+        // 金色治疗圈
         var grad = ctx.createRadialGradient(this.x, this.y, 0, this.x, this.y, this.radius);
         grad.addColorStop(0, 'rgba(100,255,100,' + (a * 0.3) + ')');
         grad.addColorStop(0.5, 'rgba(80,200,80,' + (a * 0.15) + ')');
         grad.addColorStop(1, 'rgba(50,150,50,0)');
         ctx.fillStyle = grad;
         ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2); ctx.fill();
-        // Cross symbol
+        // 十字符号
         ctx.strokeStyle = 'rgba(100,255,100,' + (a * 0.7) + ')';
         ctx.lineWidth = 2;
         ctx.beginPath();
@@ -6293,7 +6373,7 @@ class SkillManager {
   }
 
   /**
-   * Lightning Rod: repeatedly strikes a random enemy with lightning.
+   * 避雷针: 反复用闪电击中随机敌人。
    */
   _doLightningRod(x, y, damage, duration, radius, strikeInterval, targetRandomEnemy) {
     damage = damage || 50;
@@ -6322,12 +6402,12 @@ class SkillManager {
           var target = targetRandomEnemy
             ? validTargets[Math.floor(Math.random() * validTargets.length)]
             : validTargets[0];
-          // Strike
+          // 打击
           target.takeDamage(damage);
           if (window.ParticleSystem) {
             window.ParticleSystem.lightning(this.x, this.y, target.x, target.y, '#ffff44');
           }
-          // AOE around target
+          // 目标周围范围伤害
           for (var j = 0; j < enemies.length; j++) {
             var e = enemies[j];
             if (!e.active || e === target) continue;
@@ -6355,7 +6435,7 @@ class SkillManager {
   }
 
   /**
-   * Frozen Comet: powerful ice comet that impacts with splash.
+   * 冰封彗星: 带溅射撞击的强力冰彗星。
    */
   _doFrozenComet(x, y, damage, radius, freezeDuration, impactDamage, splashRadius) {
     damage = damage || 130;
@@ -6365,7 +6445,7 @@ class SkillManager {
     splashRadius = splashRadius || 80;
     var game = window.game;
     var player = this.player;
-    // Find nearest enemy as target
+    // 查找最近敌人 as target
     var enemies = game.enemies;
     var target = null, nd = Infinity;
     for (var i = 0; i < enemies.length; i++) {
@@ -6376,16 +6456,16 @@ class SkillManager {
       if (d < nd) { nd = d; target = e; }
     }
     if (!target) return;
-    // Impact visual
+    // 撞击视觉
     if (window.ParticleSystem) {
       window.ParticleSystem.nova(target.x, target.y, '#88ddff');
       window.ParticleSystem.screenFlash('#88ddff', 200);
     }
     game.addShake(6);
-    // Primary target damage + freeze
+    // 主目标伤害 + 冰冻
     target.takeDamage(damage);
     target.frozenTimer = Math.max(target.frozenTimer || 0, freezeDuration);
-    // Splash damage
+    // 溅射伤害
     if (impactDamage > 0) {
       for (var i = 0; i < enemies.length; i++) {
         var e = enemies[i];
@@ -6400,7 +6480,7 @@ class SkillManager {
   }
 
   /**
-   * Whirlwind: spinning blades of wind around player.
+   * 旋风: 玩家周围旋转风刃。
    */
   _doWhirlwind(x, y, damage, duration, radius, tickRate) {
     damage = damage || 20;
@@ -6426,7 +6506,7 @@ class SkillManager {
             var dx = e.x - this.x, dy = e.y - this.y;
             if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
               e.takeDamage(damage);
-              // Push
+              // 推
               if (Math.sqrt(dx * dx + dy * dy) > 5) {
                 var dist = Math.sqrt(dx * dx + dy * dy);
                 e.x += (dx / dist) * 20;
@@ -6439,7 +6519,7 @@ class SkillManager {
       draw: function(ctx) {
         var a = 0.4 * (1 - this._elapsed / duration);
         ctx.save(); ctx.globalAlpha = a;
-        // Spinning wind lines
+        // 旋转风线
         for (var i = 0; i < 6; i++) {
           var ba = this._elapsed * 0.005 + (i / 6) * Math.PI * 2;
           var bx = this.x + Math.cos(ba) * this.radius;
@@ -6458,11 +6538,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  MASS EXTENSION EFFECTS (nova / heal)
+  //  批量扩展效果(nova / heal)
   // ====================================================================
 
   /**
-   * Nova: expanding ring of pure energy damaging enemies.
+   * Nova: 伤害敌人的扩展纯能量环。
    */
   _doNova(x, y, damage, radius) {
     damage = damage || 45;
@@ -6518,7 +6598,7 @@ class SkillManager {
   }
 
   /**
-   * Heal: instantly restore a flat amount of HP.
+   * 治疗: 立即恢复固定量 HP。
    */
   _doHeal(amount) {
     amount = amount || 35;
@@ -6535,11 +6615,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  HOLY / ORDER / TRUTH EFFECTS
+  //  圣光 / 秩序 / 真理效果
   // ====================================================================
 
   /**
-   * Holy Nova: damaging nova that also heals the player.
+   * 圣光 Nova: 伤害敌人并治疗玩家的 nova。
    */
   _doHolyNova(x, y, damage, radius, healAmount) {
     damage = damage || 60;
@@ -6547,7 +6627,7 @@ class SkillManager {
     healAmount = healAmount || 30;
     this._doNova(x, y, damage, radius);
     if (healAmount > 0 && this.player) this.player.heal(healAmount);
-    // Blind enemies inside the burst
+    // 致盲爆发内的敌人
     var enemies = window.game.enemies;
     for (var i = 0; i < enemies.length; i++) {
       var e = enemies[i];
@@ -6561,7 +6641,7 @@ class SkillManager {
   }
 
   /**
-   * Smite: holy bolt that strikes the nearest enemy; bonus vs bosses.
+   * 惩戒: 击中最近敌人的圣光弹;对 Boss 有加成。
    */
   _doSmite(damage, bossMultiplier) {
     damage = damage || 50;
@@ -6579,7 +6659,7 @@ class SkillManager {
   }
 
   /**
-   * Judgment: massive holy nova; bosses take bonus damage and enemies are stunned.
+   * 审判: 大规模圣光 nova;Boss 受到加成伤害且敌人被眩晕。
    */
   _doJudgment(x, y, damage, radius, bossDamage, stunDuration) {
     damage = damage || 300;
@@ -6603,7 +6683,7 @@ class SkillManager {
   }
 
   /**
-   * True Judgment: holy nova that ignores enemy armor (marks vulnerable).
+   * 真实审判: 无视敌人护甲的圣光 nova(标记易伤)。
    */
   _doTrueJudgment(x, y, damage, radius, trueDamage) {
     damage = damage || 120;
@@ -6623,7 +6703,7 @@ class SkillManager {
   }
 
   /**
-   * True Pierce: single-target true damage bolt.
+   * 真实穿刺: 单体真实伤害弹。
    */
   _doTruePierce(damage) {
     damage = damage || 25;
@@ -6631,7 +6711,7 @@ class SkillManager {
     var nearest = this._findNearestEnemy(player.x, player.y);
     if (!nearest) return;
     nearest.takeDamage(damage);
-    // Ignore defense: mark vulnerable for a short window
+    // 无视防御: 短暂标记易伤
     nearest._vulnerableTimer = Math.max(nearest._vulnerableTimer || 0, 800);
     nearest._vulnerableMult = Math.max(nearest._vulnerableMult || 0, 2.0);
     if (window.ParticleSystem) {
@@ -6643,7 +6723,7 @@ class SkillManager {
   }
 
   /**
-   * Order Sanction: shockwave that damages and slows enemies.
+   * 秩序制裁: 伤害并减速敌人的冲击波。
    */
   _doOrderSanction(x, y, damage, radius, enemySlow, duration) {
     damage = damage || 80;
@@ -6664,7 +6744,7 @@ class SkillManager {
   }
 
   /**
-   * Order Strike: small shockwave with slow, from onKill.
+   * 秩序打击: 来自 onKill 的带减速小型冲击波。
    */
   _doOrderStrike(x, y, damage, radius, slowAmount) {
     damage = damage || 30;
@@ -6684,7 +6764,7 @@ class SkillManager {
   }
 
   /**
-   * Consecration: holy ground that damages enemies and heals the player.
+   * 祝圣: 伤害敌人并治疗玩家的圣洁之地。
    */
   _doConsecration(x, y, damage, duration, radius, healPerSec) {
     damage = damage || 12;
@@ -6737,7 +6817,7 @@ class SkillManager {
   }
 
   /**
-   * Trueshot: single high-crit shot piercing through enemies.
+   * 精准射击: 穿透敌人的单发高暴击射击。
    */
   _doTrueshot(damage, singleTarget, guaranteedCrit) {
     damage = damage || 200;
@@ -6759,7 +6839,7 @@ class SkillManager {
   }
 
   /**
-   * Assassinate: teleport behind the nearest enemy and execute low-HP targets.
+   * 刺杀: 传送到最近敌人身后并斩杀低 HP 目标。
    */
   _doAssassinate(damage, teleportRange, executeThreshold) {
     damage = damage || 500;
@@ -6787,7 +6867,7 @@ class SkillManager {
   }
 
   /**
-   * Iaijutsu: a single devastating sword slash in the forward line.
+   * 居合: 前方直线的一记毁灭性剑斩。
    */
   _doIaijutsu(x, y, damage, radius, lineWidth) {
     damage = damage || 180;
@@ -6822,11 +6902,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  SHADOW / NIGHTMARE / FEAR EFFECTS
+  //  暗影 / 梦魇 / 恐惧效果
   // ====================================================================
 
   /**
-   * Void Strike: void nova that amplifies shadow damage (marks enemies).
+   * 虚空打击: 放大暗影伤害的虚空 nova(标记敌人)。
    */
   _doVoidStrike(x, y, damage, radius, shadowBonus) {
     damage = damage || 80;
@@ -6847,7 +6927,7 @@ class SkillManager {
   }
 
   /**
-   * Shadow Strike: teleport to the nearest enemy and strike from behind.
+   * 暗影打击: 传送到最近敌人身后并从背后打击。
    */
   _doShadowStrike(damage, teleportRange, backstabMultiplier) {
     damage = damage || 70;
@@ -6871,7 +6951,7 @@ class SkillManager {
   }
 
   /**
-   * Shadow Step: blink toward the cursor, damaging around departure and arrival.
+   * 影步: 向光标闪现,伤害出发地与到达地周围。
    */
   _doShadowStep(x, y, damage, radius, teleportRange) {
     damage = damage || 60;
@@ -6897,7 +6977,7 @@ class SkillManager {
   }
 
   /**
-   * Nightfall: dark field slowing enemies and boosting player attack.
+   * 夜幕: 减速敌人并提升玩家攻击的暗黑力场。
    */
   _doNightfall(duration, enemySlow, playerAttackBoost, radius) {
     duration = duration || 5000;
@@ -6949,7 +7029,7 @@ class SkillManager {
   }
 
   /**
-   * Nightmare: confuse the attacker, dealing damage and fearing nearby enemies.
+   * 梦魇: 迷惑攻击者,伤害并恐惧附近敌人。
    */
   _doNightmare(x, y, damage, confuseDuration, fearChance) {
     damage = damage || 15;
@@ -6972,7 +7052,7 @@ class SkillManager {
   }
 
   /**
-   * Abyss Gaze: persistent fear zone that damages and blinds enemies.
+   * 深渊凝视: 伤害并致盲敌人的持续恐惧区域。
    */
   _doAbyssGaze(x, y, damage, duration, radius, fearDuration) {
     damage = damage || 40;
@@ -7022,7 +7102,7 @@ class SkillManager {
   }
 
   /**
-   * Haunt: lingering ghost zone dealing damage with a fear chance per tick.
+   * 萦绕: 每次计时有恐惧几率并造成伤害的持续幽灵区域。
    */
   _doHaunt(x, y, damage, duration, radius, fearChance) {
     damage = damage || 10;
@@ -7072,11 +7152,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  GRAVITY / VOID / BLACK HOLE EFFECTS
+  //  重力 / 虚空 / 黑洞效果
   // ====================================================================
 
   /**
-   * Black Hole: gravitational well that pulls enemies in and explodes at the end.
+   * 黑洞: 吸入敌人并最终爆炸的引力井。
    */
   _doBlackHole(x, y, damage, duration, radius, pullForce, finalExplosion) {
     damage = damage || 20;
@@ -7151,7 +7231,7 @@ class SkillManager {
   }
 
   /**
-   * Singularity: smaller gravitational pull zone.
+   * 奇点: 较小的引力吸引区域。
    */
   _doSingularity(x, y, damage, duration, radius, pullForce) {
     damage = damage || 8;
@@ -7204,7 +7284,7 @@ class SkillManager {
   }
 
   /**
-   * Abyss Gate: pull zone that also executes low-HP enemies.
+   * 深渊之门: 吸引并斩杀低 HP 敌人的区域。
    */
   _doAbyssGate(x, y, damage, duration, radius, executeThreshold, pullForce) {
     damage = damage || 40;
@@ -7263,7 +7343,7 @@ class SkillManager {
   }
 
   /**
-   * Void Rift: crackling void zone with an execute chance per tick.
+   * 虚空裂隙: 每次计时有斩杀几率的噼啪虚空区域。
    */
   _doVoidRift(x, y, damage, duration, radius, executeChance) {
     damage = damage || 15;
@@ -7313,7 +7393,7 @@ class SkillManager {
   }
 
   /**
-   * Gravity Crush: pull enemies together and crush low-HP ones.
+   * 重力碾压: 将敌人吸聚一起并碾压低 HP 者。
    */
   _doGravityCrush(x, y, damage, radius, threshold) {
     damage = damage || 30;
@@ -7342,7 +7422,7 @@ class SkillManager {
   }
 
   /**
-   * Orbit Capture: spawn orbiting gravity orbs that damage enemies on contact.
+   * 轨道捕获: 生成接触时伤害敌人的环绕引力球。
    */
   _doOrbitCapture(damage, orbitRadius, orbitSpeed, maxOrbits) {
     damage = damage || 12;
@@ -7392,11 +7472,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  TIME EFFECTS
+  //  时间效果
   // ====================================================================
 
   /**
-   * Time Freeze: freeze every enemy in a large radius + brief time slow.
+   * 时间冻结: 冰冻大半径内所有敌人 + 短暂时间减速。
    */
   _doTimeFreeze(duration, radius) {
     duration = duration || 2500;
@@ -7412,9 +7492,9 @@ class SkillManager {
         e.frozenTimer = Math.max(e.frozenTimer || 0, duration);
       }
     }
-    // Brief global time slow for cinematic feel.
-    // Save the pre-freeze scale and restore THAT value, not a hardcoded 1.0,
-    // so other time-scale effects (hitstop, other slows) are not overwritten.
+    // 短暂全局时间减速用于电影感。
+    // 保存冻结前的缩放并恢复该值,而非硬编码 1.0,
+    // 以免覆盖其他时间缩放效果(打击停顿、其他减速)。
     var _preTimeFreezeScale = game.timeScale;
     game.timeScale = Math.min(game.timeScale, 0.5);
     setTimeout(function() {
@@ -7427,7 +7507,7 @@ class SkillManager {
   }
 
   /**
-   * Chronosphere: slow enemies, boost player speed, and reset one cooldown.
+   * 时间球: 减速敌人、提升玩家速度并重置一个冷却。
    */
   _doChronosphere(timeSlow, duration, speedBoost, cooldownReset) {
     timeSlow = timeSlow || 0.3;
@@ -7451,7 +7531,7 @@ class SkillManager {
   }
 
   /**
-   * Paradox: chance to reset all active cooldowns (double-cast potential).
+   * 悖论: 重置所有主动冷却的几率(双重施放潜力)。
    */
   _doParadox(doubleCastChance) {
     doubleCastChance = doubleCastChance || 0.3;
@@ -7468,11 +7548,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  WIND / TORNADO EFFECTS
+  //  风 / 龙卷风效果
   // ====================================================================
 
   /**
-   * Tornado: traveling vortex that pulls and damages enemies.
+   * 龙卷风: 吸引并伤害敌人的行进漩涡。
    */
   _doTornado(x, y, damage, duration, radius, travelSpeed, pullForce) {
     damage = damage || 15;
@@ -7537,7 +7617,7 @@ class SkillManager {
   }
 
   /**
-   * Tempest: massive storm zone that pulls (vacuum) or pushes enemies.
+   * 暴风雨: 吸引(真空)或推离敌人的大规模风暴区域。
    */
   _doTempest(x, y, damage, duration, radius, pushForce, vacuum) {
     damage = damage || 25;
@@ -7597,7 +7677,7 @@ class SkillManager {
   }
 
   /**
-   * Cyclone: player-centered wind shield that damages, pushes, and reflects bullets.
+   * 气旋: 以玩家为中心,伤害、推离并反射子弹的风盾。
    */
   _doCyclone(x, y, damage, duration, radius, pushForce, bulletReflect) {
     damage = damage || 10;
@@ -7662,7 +7742,7 @@ class SkillManager {
   }
 
   /**
-   * Gust: a sudden burst of wind pushing enemies back and damaging them.
+   * 阵风: 推回并伤害敌人的突然风力爆发。
    */
   _doGust(x, y, damage, pushForce, radius) {
     damage = damage || 20;
@@ -7685,7 +7765,7 @@ class SkillManager {
   }
 
   /**
-   * Eagle Storm: storm of wind around the player damaging and pushing enemies.
+   * 鹰风暴: 玩家周围伤害并推离敌人的风力风暴。
    */
   _doEagleStorm(x, y, damage, duration, radius, pushForce) {
     damage = damage || 30;
@@ -7743,7 +7823,7 @@ class SkillManager {
   }
 
   /**
-   * Sirocco: hot desert wind zone that damages and pushes enemies.
+   * 热风: 伤害并推离敌人的炎热沙漠风区域。
    */
   _doSirocco(x, y, damage, duration, radius, pushForce) {
     damage = damage || 40;
@@ -7793,7 +7873,7 @@ class SkillManager {
   }
 
   /**
-   * Dust Devil: swirling dust zone that damages and slows enemies.
+   * 尘卷风: 伤害并减速敌人的旋转沙尘区域。
    */
   _doDustDevil(x, y, damage, duration, radius, slowAmount) {
     damage = damage || 15;
@@ -7839,7 +7919,7 @@ class SkillManager {
   }
 
   /**
-   * Sandstorm: blinding sand zone with a chance to blind enemies each tick.
+   * 沙尘暴: 每次计时有几率致盲敌人的致盲沙区。
    */
   _doSandstorm(x, y, damage, duration, radius, blindChance) {
     damage = damage || 20;
@@ -7887,7 +7967,7 @@ class SkillManager {
   }
 
   /**
-   * Steam Cloud: scalding steam cloud that damages and slows.
+   * 蒸汽云: 伤害并减速的灼热蒸汽云。
    */
   _doSteamCloud(x, y, damage, duration, radius, slowAmount) {
     damage = damage || 10;
@@ -7933,11 +8013,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  OCEAN / WATER EFFECTS
+  //  海洋 / 水效果
   // ====================================================================
 
   /**
-   * Tsunami: massive wave that damages, pushes, and slows everything.
+   * 海啸: 伤害、推离并减速一切的大规模巨浪。
    */
   _doTsunami(x, y, damage, radius, pushForce, slowAmount) {
     damage = damage || 60;
@@ -7963,7 +8043,7 @@ class SkillManager {
   }
 
   /**
-   * Deluge: rushing water burst that pushes and slows.
+   * 洪水: 推离并减速的奔涌水爆发。
    */
   _doDeluge(x, y, damage, radius, pushForce, slowAmount) {
     damage = damage || 40;
@@ -7989,7 +8069,7 @@ class SkillManager {
   }
 
   /**
-   * Whirlpool: water vortex that pulls enemies in and damages them.
+   * 漩涡: 吸入并伤害敌人的水漩涡。
    */
   _doWhirlpool(x, y, damage, duration, radius, pullForce) {
     damage = damage || 15;
@@ -8048,7 +8128,7 @@ class SkillManager {
   }
 
   /**
-   * Geyser: eruption of steam pushing enemies upward.
+   * 间歇泉: 将敌人向上推的蒸汽喷发。
    */
   _doGeyser(x, y, damage, radius, pushForce) {
     damage = damage || 50;
@@ -8078,11 +8158,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  NATURE / FOREST / VINE EFFECTS
+  //  自然 / 森林 / 藤蔓效果
   // ====================================================================
 
   /**
-   * Bloom: healing aura that also boosts regeneration.
+   * 绽放: 同时提升再生的治疗光环。
    */
   _doBloom(healAmount, duration, radius, regenBoost) {
     healAmount = healAmount || 50;
@@ -8131,7 +8211,7 @@ class SkillManager {
   }
 
   /**
-   * Thorn Strike: counter thorns that damage all nearby enemies.
+   * 荆棘打击: 伤害所有附近敌人的反击荆棘。
    */
   _doThornStrike(x, y, damage, radius) {
     damage = damage || 25;
@@ -8146,7 +8226,7 @@ class SkillManager {
   }
 
   /**
-   * Bramble: thorny burst that damages enemies and returns healing.
+   * 荆棘丛: 伤害敌人并返还治疗的尖刺爆发。
    */
   _doBramble(x, y, damage, radius, thornReturn) {
     damage = damage || 20;
@@ -8164,7 +8244,7 @@ class SkillManager {
   }
 
   /**
-   * Vine Root: entangling roots that root enemies in place.
+   * 藤蔓缠绕: 将敌人定身的缠绕根须。
    */
   _doVineRoot(x, y, duration, radius, slowAmount) {
     duration = duration || 3000;
@@ -8190,7 +8270,7 @@ class SkillManager {
   }
 
   /**
-   * Entangle: root zone that also deals damage per second.
+   * 纠缠: 每秒造成伤害的定身区域。
    */
   _doEntangle(x, y, duration, radius, slowAmount, damagePerSec) {
     duration = duration || 3000;
@@ -8244,7 +8324,7 @@ class SkillManager {
   }
 
   /**
-   * Web Trap: sticky web that heavily slows enemies inside.
+   * 蛛网陷阱: 重度减速网内敌人的粘性蛛网。
    */
   _doWebTrap(x, y, radius, duration, slowAmount) {
     radius = radius || 180;
@@ -8293,7 +8373,7 @@ class SkillManager {
   }
 
   /**
-   * Cocoon: wrap the attacker in silk, rooting them.
+   * 蚕茧: 用丝包裹攻击者,使其定身。
    */
   _doCocoon(duration, slowAmount) {
     duration = duration || 2000;
@@ -8313,7 +8393,7 @@ class SkillManager {
   }
 
   /**
-   * Venom Bite: single-target poison bite.
+   * 毒牙撕咬: 单体中毒撕咬。
    */
   _doVenomBite(damage, poisonDamage, poisonDuration) {
     damage = damage || 20;
@@ -8334,7 +8414,7 @@ class SkillManager {
   }
 
   /**
-   * Poison Blade: coated dagger strike with poison.
+   * 毒刃: 带毒的涂毒匕首打击。
    */
   _doPoisonBlade(damage, poisonDamage, poisonDuration) {
     damage = damage || 10;
@@ -8355,7 +8435,7 @@ class SkillManager {
   }
 
   /**
-   * Permfrost: deep frost that freezes and deals bonus frost damage.
+   * 深霜: 冰冻并造成额外霜冻伤害的深度霜冻。
    */
   _doPermfrost(freezeDuration, frostDamage) {
     freezeDuration = freezeDuration || 1500;
@@ -8369,7 +8449,7 @@ class SkillManager {
   }
 
   /**
-   * Glacier Break: ice nova that freezes enemies.
+   * 冰川碎裂: 冰冻敌人的冰 nova。
    */
   _doGlacierBreak(x, y, damage, radius, freezeDuration) {
     damage = damage || 80;
@@ -8389,11 +8469,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  EXPLOSIVE / VOLCANO / EARTH EFFECTS
+  //  爆炸 / 火山 / 大地效果
   // ====================================================================
 
   /**
-   * Big Bang: cataclysmic explosion with chain detonation bonus.
+   * 大爆炸: 带连锁引爆加成的毁灭性爆炸。
    */
   _doBigBang(x, y, damage, radius, chainExplosionBonus) {
     damage = damage || 120;
@@ -8423,7 +8503,7 @@ class SkillManager {
   }
 
   /**
-   * Volcano: erupting zone dealing damage in bursts.
+   * 火山: 以爆发形式造成伤害的喷发区域。
    */
   _doVolcano(x, y, damage, radius, duration, tickRate) {
     damage = damage || 60;
@@ -8479,7 +8559,7 @@ class SkillManager {
   }
 
   /**
-   * Magma Splash: on-kill magma eruption with burn.
+   * 岩浆溅射: 带灼烧的击杀岩浆喷发。
    */
   _doMagmaSplash(x, y, damage, radius, burnDuration) {
     damage = damage || 25;
@@ -8505,7 +8585,7 @@ class SkillManager {
   }
 
   /**
-   * Landslide: crushing rocks that damage, stun, and knock back.
+   * 山崩: 伤害、眩晕并击退的压碎岩石。
    */
   _doLandslide(x, y, damage, radius, stunDuration, knockback) {
     damage = damage || 80;
@@ -8535,7 +8615,7 @@ class SkillManager {
   }
 
   /**
-   * Megaton Slam: massive earth-cracking slam.
+   * 百万吨重击: 裂地的巨大猛击。
    */
   _doMegatonSlam(x, y, damage, radius, stunDuration) {
     damage = damage || 150;
@@ -8559,7 +8639,7 @@ class SkillManager {
   }
 
   /**
-   * Maul: bear swipe damaging and stunning enemies.
+   * 猛击: 伤害并眩晕敌人的熊掌挥击。
    */
   _doMaul(x, y, damage, radius, stunDuration) {
     damage = damage || 100;
@@ -8585,7 +8665,7 @@ class SkillManager {
   }
 
   /**
-   * Impale: skewer the nearest enemy, stunning them.
+   * 穿刺: 刺穿最近敌人,使其眩晕。
    */
   _doImpale(damage, stunDuration) {
     damage = damage || 40;
@@ -8605,7 +8685,7 @@ class SkillManager {
   }
 
   /**
-   * Cleave Explosion: brutal cleave that explodes nearby enemies.
+   * 顺劈爆炸: 引爆附近敌人的野蛮顺劈。
    */
   _doCleaveExplosion(x, y, damage, radius) {
     damage = damage || 40;
@@ -8615,11 +8695,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  LIGHT / CRYSTAL / BEAM EFFECTS
+  //  光 / 水晶 / 光束效果
   // ====================================================================
 
   /**
-   * Flash: blinding burst of light damaging and blinding enemies.
+   * 闪光: 伤害并致盲敌人的致盲光爆发。
    */
   _doFlash(x, y, damage, radius, blindDuration) {
     damage = damage || 30;
@@ -8640,7 +8720,7 @@ class SkillManager {
   }
 
   /**
-   * Solar Beam: persistent beam of scorching light.
+   * 太阳光束: 持续灼热光束。
    */
   _doSolarBeam(x, y, damage, duration, beamWidth, tickRate) {
     damage = damage || 15;
@@ -8691,7 +8771,7 @@ class SkillManager {
   }
 
   /**
-   * Prism Beam: crystal beam that splits into several bolts.
+   * 棱镜光束: 分裂为多束的水晶光束。
    */
   _doPrismBeam(x, y, damage, duration, splitCount) {
     damage = damage || 40;
@@ -8713,7 +8793,7 @@ class SkillManager {
   }
 
   /**
-   * Railgun: hyper-velocity piercing shot.
+   * 电磁炮: 超高速穿透射击。
    */
   _doRailgun(damage, pierceCount, range) {
     damage = damage || 120;
@@ -8736,7 +8816,7 @@ class SkillManager {
   }
 
   /**
-   * Shard Spray: crystal shards launched in a spread.
+   * 碎片喷射: 扇形发射的水晶碎片。
    */
   _doShardSpray(x, y, damage, count, spreadAngle) {
     damage = damage || 15;
@@ -8757,7 +8837,7 @@ class SkillManager {
   }
 
   /**
-   * Splinter: glass shards bursting in a wide spread.
+   * 玻璃碎片: 宽范围爆裂的玻璃碎片。
    */
   _doSplinter(x, y, damage, count, spreadAngle) {
     damage = damage || 20;
@@ -8778,7 +8858,7 @@ class SkillManager {
   }
 
   /**
-   * Mirror Blade: spinning mirror shards around the player.
+   * 镜刃: 玩家周围旋转的镜面碎片。
    */
   _doMirrorBlade(x, y, damage, duration, radius, tickRate) {
     damage = damage || 35;
@@ -8791,11 +8871,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  ARCHERY / ARROW / STAR EFFECTS
+  //  弓术 / 箭 / 星辰效果
   // ====================================================================
 
   /**
-   * Arrow Rain: arrows fall from above onto an area.
+   * 箭雨: 箭矢从上方落入区域。
    */
   _doArrowRain(x, y, damage, count, radius) {
     damage = damage || 15;
@@ -8822,7 +8902,7 @@ class SkillManager {
   }
 
   /**
-   * Arrow Volley: quick arrow spread from the player.
+   * 箭齐射: 从玩家的快速箭矢扇形。
    */
   _doArrowVolley(x, y, damage, count, spreadAngle) {
     damage = damage || 20;
@@ -8843,7 +8923,7 @@ class SkillManager {
   }
 
   /**
-   * Bow Barrage: sustained arrow volley over a duration.
+   * 弓弹幕: 一段时间内持续的箭矢齐射。
    */
   _doBowBarrage(damage, count, duration, spreadAngle) {
     damage = damage || 25;
@@ -8871,7 +8951,7 @@ class SkillManager {
   }
 
   /**
-   * Star Shower: stars rain down dealing damage.
+   * 流星雨: 降下造成伤害的星辰。
    */
   _doStarShower(x, y, damage, count, duration, radius) {
     damage = damage || 40;
@@ -8901,7 +8981,7 @@ class SkillManager {
   }
 
   /**
-   * Fox Fire: homing fire orbs that seek enemies.
+   * 狐火: 追踪敌人的制导火焰球。
    */
   _doFoxFire(damage, count, homing) {
     damage = damage || 20;
@@ -8922,7 +9002,7 @@ class SkillManager {
   }
 
   /**
-   * Will-O-Wisp: ghostly homing wisps released over time.
+   * 鬼火: 随时间释放的幽灵制导鬼火。
    */
   _doWillOWisp(damage, count, duration, homing) {
     damage = damage || 15;
@@ -8947,7 +9027,7 @@ class SkillManager {
   }
 
   /**
-   * Wolf Hunt: summon wolves that target low-HP enemies.
+   * 狼猎: 召唤瞄准低 HP 敌人的狼。
    */
   _doWolfHunt(damage, count, duration, targetLowHp) {
     damage = damage || 40;
@@ -8971,11 +9051,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  SONIC / THUNDER EFFECTS
+  //  音波 / 雷电效果
   // ====================================================================
 
   /**
-   * Sonic Boom: massive sound blast that damages, pushes, and stuns.
+   * 音爆: 伤害、推离并眩晕的巨大声波冲击。
    */
   _doSonicBoom(x, y, damage, duration, radius, pushForce, stunDuration) {
     damage = damage || 60;
@@ -9001,7 +9081,7 @@ class SkillManager {
   }
 
   /**
-   * Sonic Echo: echo waves that hit nearby enemies repeatedly.
+   * 音波回响: 反复命中附近敌人的回声波。
    */
   _doSonicEcho(x, y, damage, radius, echoCount) {
     damage = damage || 20;
@@ -9020,7 +9100,7 @@ class SkillManager {
   }
 
   /**
-   * Sonic Resonance: persistent resonance zone stunning enemies.
+   * 音波共振: 眩晕敌人的持续共振区域。
    */
   _doSonicResonance(x, y, damage, duration, radius, stunDuration) {
     damage = damage || 35;
@@ -9064,7 +9144,7 @@ class SkillManager {
   }
 
   /**
-   * Thor Wrath: storm of lightning strikes hitting random enemies over time.
+   * 雷神之怒: 随时间击中随机敌人的闪电风暴。
    */
   _doThorWrath(x, y, damage, duration, chainCount, radius, interval) {
     damage = damage || 80;
@@ -9114,7 +9194,7 @@ class SkillManager {
   }
 
   /**
-   * Thunder Storm: multiple lightning strikes over an area.
+   * 雷暴: 区域上的多次闪电打击。
    */
   _doThunderStorm(x, y, damage, count, duration, radius) {
     damage = damage || 50;
@@ -9150,25 +9230,25 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  SUMMON / MINION EFFECTS
+  //  召唤 / 魔仆效果
   // ====================================================================
 
   /**
-   * Summon Skeleton: raise undead skeletons that fight for you.
+   * 召唤骷髅: 唤起为你战斗的不死骷髅。
    */
   _doSummonSkeleton(count, duration, damage) {
     count = count || 2;
     duration = duration || 8000;
     damage = damage || 15;
     this._doSummonWolves(this.player.x, this.player.y, damage, duration, count, 160);
-    // Skeleton tint: mark spawn location
+    // 骷髅色调: 标记生成位置
     if (window.ParticleSystem) {
       window.ParticleSystem.nova(this.player.x, this.player.y, '#ccccff');
     }
   }
 
   /**
-   * Summon Serpent: summon a poison-aura serpent minion.
+   * 召唤毒蛇: 召唤带毒光环的蛇魔仆。
    */
   _doSummonSerpent(damage, duration, radius, poisonAura) {
     damage = damage || 25;
@@ -9204,7 +9284,7 @@ class SkillManager {
             this._attackTimer -= this._attackRate;
             nearest.takeDamage(this._damage);
           }
-          // Poison aura
+          // 毒光环
           if (poisonAura) {
             nearest.poisonTimer = Math.max(nearest.poisonTimer || 0, 2000);
             nearest.poisonDamage = Math.max(nearest.poisonDamage || 0, 6);
@@ -9230,7 +9310,7 @@ class SkillManager {
   }
 
   /**
-   * Deploy Robot: drop combat robots that auto-fire.
+   * 部署机器人: 投放自动开火的战斗机器人。
    */
   _doDeployRobot(count, duration, damage) {
     count = count || 2;
@@ -9246,7 +9326,7 @@ class SkillManager {
   }
 
   /**
-   * Mind Control: take control of a nearby enemy, making it fight for you.
+   * 心灵控制: 控制附近敌人,使其为你战斗。
    */
   _doMindControl(duration, radius, convertDamage) {
     duration = duration || 4000;
@@ -9264,7 +9344,7 @@ class SkillManager {
       if (d < nd && d < radius * radius) { nd = d; target = e; }
     }
     if (!target) return;
-    // Charm minion: temp friendly entity that damages other enemies
+    // 魅惑魔仆: 伤害其他敌人的临时友方实体
     var minion = {
       x: target.x, y: target.y, active: true, category: 'particle', drawLayer: 4,
       _elapsed: 0, _lifetime: duration / 1000, _damage: Math.floor(convertDamage * 20),
@@ -9318,7 +9398,7 @@ class SkillManager {
   }
 
   /**
-   * Puppet Master: chance to charm enemies in radius to fight for you.
+   * 傀儡大师: 几率魅惑半径内敌人为你战斗。
    */
   _doPuppetMaster(duration, convertChance, radius) {
     duration = duration || 4000;
@@ -9335,7 +9415,7 @@ class SkillManager {
       if (Math.sqrt(dx * dx + dy * dy) > radius) continue;
       if (Math.random() >= convertChance) continue;
       converted++;
-      // Charm: pause enemy and spawn a charmed minion that attacks others
+      // 魅惑: 暂停敌人并生成攻击其他敌人的魅惑魔仆
       e._paralyzeTimer = Math.max(e._paralyzeTimer || 0, duration);
       e.frozenTimer = Math.max(e.frozenTimer || 0, duration);
       var minion = {
@@ -9387,11 +9467,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  DECOY / ILLUSION EFFECTS
+  //  诱饵 / 幻象效果
   // ====================================================================
 
   /**
-   * Create Decoy: spawn temporary decoys that distract and fire.
+   * 创建诱饵: 生成吸引火力并开火的临时诱饵。
    */
   _doCreateDecoy(count, duration) {
     count = count || 1;
@@ -9400,7 +9480,7 @@ class SkillManager {
   }
 
   /**
-   * Hall of Mirrors: reflect damage and spawn mirror decoys.
+   * 镜厅: 反射伤害并生成镜像诱饵。
    */
   _doHallOfMirrors(decoyCount, duration, decoyDamage) {
     decoyCount = decoyCount || 3;
@@ -9413,7 +9493,7 @@ class SkillManager {
   }
 
   /**
-   * Kaleidoscope: spawn many decoys that also reflect bullets.
+   * 万花筒: 生成多个也反射子弹的诱饵。
    */
   _doKaleidoscope(decoyCount, duration, reflectDamage, decoyDamage) {
     decoyCount = decoyCount || 5;
@@ -9431,7 +9511,7 @@ class SkillManager {
   }
 
   /**
-   * Illusion Field: confuse enemies inside and spawn decoys.
+   * 幻象力场: 迷惑场内敌人并生成诱饵。
    */
   _doIllusionField(duration, radius, confuseEnemies, decoyCount) {
     duration = duration || 5000;
@@ -9455,11 +9535,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  AX / SPEAR / WHIP EFFECTS
+  //  斧 / 枪 / 鞭效果
   // ====================================================================
 
   /**
-   * Ax Whirlwind: spin axes around the player damaging enemies.
+   * 斧旋风: 玩家周围旋转斧头伤害敌人。
    */
   _doAxWhirlwind(x, y, damage, duration, radius) {
     damage = damage || 30;
@@ -9475,7 +9555,7 @@ class SkillManager {
   }
 
   /**
-   * Spear Whirlwind: spin spears around the player damaging enemies.
+   * 枪旋风: 玩家周围旋转长枪伤害敌人。
    */
   _doSpearWhirlwind(x, y, damage, duration, radius) {
     damage = damage || 30;
@@ -9491,7 +9571,7 @@ class SkillManager {
   }
 
   /**
-   * Whip Cascade: rapid multi-hit whip strikes.
+   * 鞭连击: 快速多段鞭击。
    */
   _doWhipCascade(x, y, damage, hits, radius) {
     damage = damage || 25;
@@ -9509,7 +9589,7 @@ class SkillManager {
   }
 
   /**
-   * Whip Snare: entangle the attacker with a whip.
+   * 鞭缠: 用鞭子缠住攻击者。
    */
   _doWhipSnare(duration, slowAmount) {
     duration = duration || 2000;
@@ -9529,11 +9609,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  DRAGON / PHOENIX EFFECTS
+  //  龙 / 凤凰效果
   // ====================================================================
 
   /**
-   * Dragon Ascend: draconic flame aura damaging and burning enemies.
+   * 龙升: 伤害并灼烧敌人的龙焰光环。
    */
   _doDragonAscend(x, y, damage, duration, radius, burnDamage) {
     damage = damage || 50;
@@ -9585,7 +9665,7 @@ class SkillManager {
   }
 
   /**
-   * Rebirth: revive with a heal and damage enemies around.
+   * 涅槃重生: 带治疗复活并伤害周围敌人。
    */
   _doRebirth(healPercent, radius, damage) {
     healPercent = healPercent || 0.5;
@@ -9606,7 +9686,7 @@ class SkillManager {
   }
 
   /**
-   * Stalk: enter stealth and boost next attack.
+   * 潜行: 进入隐身并强化下一次攻击。
    */
   _doStalk(duration, stealth, nextAttackBonus) {
     duration = duration || 4000;
@@ -9630,11 +9710,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  MAGNET / FIELD / EMP EFFECTS
+  //  磁力 / 力场 / EMP 效果
   // ====================================================================
 
   /**
-   * EMP: destroy enemy bullets and shock all enemies.
+   * 电磁脉冲: 摧毁敌人子弹并电击所有敌人。
    */
   _doEmp(radius, destroyBullets, damage) {
     radius = radius || 300;
@@ -9672,15 +9752,15 @@ class SkillManager {
   }
 
   /**
-   * Attract: pull all items/XP toward the player.
+   * 吸引: 将所有物品/经验吸向玩家。
    */
   _doAttract(pullRadius, pullForce) {
     pullRadius = pullRadius || 250;
     pullForce = pullForce || 200;
     var player = this.player;
-    // Temporarily boost pickup range for a strong magnet effect
+    // 暂时提升拾取范围以产生强力磁铁效果
     this._applyTempStatMod({ stat: 'pickupRange', op: 'add', value: pullRadius }, 3000);
-    // Directly pull existing items toward the player for an immediate effect
+    // 直接将现有物品吸向玩家以产生即时效果
     var game = window.game;
     if (game.items) {
       for (var i = 0; i < game.items.length; i++) {
@@ -9704,7 +9784,7 @@ class SkillManager {
   }
 
   /**
-   * Magnetic Field: deflect bullets and pull items around the player.
+   * 磁场: 偏转子弹并吸引玩家周围的物品。
    */
   _doMagneticField(duration, radius, bulletDeflect, itemPull) {
     duration = duration || 6000;
@@ -9743,7 +9823,7 @@ class SkillManager {
   }
 
   /**
-   * Repulsion Field: push enemies back and reflect bullets.
+   * 排斥场: 推回敌人并反射子弹。
    */
   _doRepulsionField(x, y, damage, radius, pushForce, bulletReflect) {
     damage = damage || 100;
@@ -9771,7 +9851,7 @@ class SkillManager {
   }
 
   /**
-   * Gold Magnet: attract items and grant bonus score over time.
+   * 金币磁铁: 吸引物品并随时间给予额外分数。
    */
   _doGoldMagnet(radius, duration, goldPerSecond) {
     radius = radius || 400;
@@ -9779,7 +9859,7 @@ class SkillManager {
     goldPerSecond = goldPerSecond || 5;
     var player = this.player;
     this._applyTempStatMod({ stat: 'pickupRange', op: 'add', value: radius }, duration);
-    // Grant score continuously
+    // 持续给予分数
     var game = window.game;
     var entity = {
       x: player.x, y: player.y, active: true, category: 'particle', drawLayer: 4,
@@ -9810,7 +9890,7 @@ class SkillManager {
   }
 
   /**
-   * Midas: temporarily multiply score gains.
+   * 点金术: 暂时使分数获得翻倍。
    */
   _doMidas(goldMultiplier, duration) {
     goldMultiplier = goldMultiplier || 2.0;
@@ -9827,11 +9907,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  HEALING ZONES / BUFF AURAS
+  //  治疗区域 / 增益光环
   // ====================================================================
 
   /**
-   * Nano Field: heal the player and boost cooldown recovery.
+   * 纳米力场: 治疗玩家并提升冷却恢复。
    */
   _doNanoField(healPerSec, duration, radius, cooldownBoost) {
     healPerSec = healPerSec || 8;
@@ -9876,7 +9956,7 @@ class SkillManager {
   }
 
   /**
-   * Tranquility: calm field that heals and slows enemies.
+   * 宁静: 治疗并减速敌人的平静力场。
    */
   _doTranquility(healPerSec, duration, radius, enemySlow) {
     healPerSec = healPerSec || 10;
@@ -9927,7 +10007,7 @@ class SkillManager {
   }
 
   /**
-   * Territory: mark a zone that damages enemies and buffs allies.
+   * 领地: 标记伤害敌人并强化友军的区域。
    */
   _doTerritory(x, y, damage, duration, radius, allyBuff) {
     damage = damage || 20;
@@ -9977,7 +10057,7 @@ class SkillManager {
   }
 
   /**
-   * Destiny Manifest: manifest destiny, boosting all stats nearby.
+   * 天命显现: 显现天命,强化附近所有属性。
    */
   _doDestinyManifest(duration, allStatsBonus, radius) {
     duration = duration || 5000;
@@ -10012,7 +10092,7 @@ class SkillManager {
   }
 
   /**
-   * Arcane Storm: storm of arcane energy damaging enemies over time.
+   * 奥术风暴: 随时间伤害敌人的奥术能量风暴。
    */
   _doArcaneStorm(x, y, damage, duration, radius, tickRate) {
     damage = damage || 35;
@@ -10059,11 +10139,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  KARMA / FATE EFFECTS
+  //  业力 / 命运效果
   // ====================================================================
 
   /**
-   * Karma Balance: strike a target and heal for damage dealt.
+   * 业力平衡: 打击目标并按造成伤害治疗。
    */
   _doKarmaBalance(damage, healAmount) {
     damage = damage || 30;
@@ -10080,14 +10160,14 @@ class SkillManager {
   }
 
   /**
-   * Karma Cycle: cycle damage across enemies, consuming stacks for bonus.
+   * 业力循环: 在敌人间循环伤害,消耗层数获得加成。
    */
   _doKarmaCycle(x, y, damage, radius, stackConsume, bonusPerStack) {
     damage = damage || 60;
     radius = radius || 250;
     bonusPerStack = bonusPerStack || 0.1;
     this._doShockwave(x, y, damage, radius);
-    // Consume karma stacks on the player for bonus damage
+    // 消耗玩家身上的业力层数以获得额外伤害
     var player = this.player;
     var stacks = (player._karmaStacks || 0);
     if (stackConsume && stacks > 0) {
@@ -10109,7 +10189,7 @@ class SkillManager {
   }
 
   /**
-   * Fate Mark: mark enemies to take bonus damage.
+   * 命运标记: 标记敌人受到额外伤害。
    */
   _doFateMark(duration, bonusDamage) {
     duration = duration || 5000;
@@ -10128,7 +10208,7 @@ class SkillManager {
   }
 
   /**
-   * Fate Redemption: heal and damage marked enemies.
+   * 命运救赎: 治疗并伤害被标记的敌人。
    */
   _doFateRedemption(healPercent, markedEnemyDamage) {
     healPercent = healPercent || 0.4;
@@ -10149,11 +10229,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  BLOOD / CHAOS / PSYCHIC / RUNE EFFECTS
+  //  血 / 混沌 / 心灵 / 符文效果
   // ====================================================================
 
   /**
-   * Blood Ritual: sacrifice HP to boost damage and scorch enemies.
+   * 血祭: 牺牲 HP 以提升伤害并灼烧敌人。
    */
   _doBloodRitual(hpCost, damageBoost, duration, radius) {
     hpCost = hpCost || 20;
@@ -10176,7 +10256,7 @@ class SkillManager {
   }
 
   /**
-   * Blood Nova: sacrifice a portion of HP to unleash a devastating nova.
+   * 血 nova: 牺牲部分 HP 释放毁灭性 nova。
    */
   _doBloodNova(x, y, hpCostRatio, damagePerHp, radius) {
     hpCostRatio = hpCostRatio || 0.3;
@@ -10196,7 +10276,7 @@ class SkillManager {
   }
 
   /**
-   * Wild Magic: chaotic nova that applies a random status to enemies.
+   * 野性魔法: 对敌人施加随机状态的混沌 nova。
    */
   _doWildMagic(x, y, damage, radius, chaosMultiplierBoost) {
     damage = damage || 60;
@@ -10240,7 +10320,7 @@ class SkillManager {
   }
 
   /**
-   * Chaos Orb: orb of chaos with a random secondary effect.
+   * 混沌之球: 带随机次要效果的混沌球。
    */
   _doChaosOrb(x, y, damage, radius, randomEffect) {
     damage = damage || 35;
@@ -10269,7 +10349,7 @@ class SkillManager {
   }
 
   /**
-   * Betray: damage and confuse the attacker, causing friendly fire.
+   * 背叛: 伤害并迷惑攻击者,造成友军误伤。
    */
   _doBetray(damage, confuseEnemy, duration) {
     damage = damage || 35;
@@ -10292,7 +10372,7 @@ class SkillManager {
   }
 
   /**
-   * Psychic Burst: psychic nova that marks all enemies vulnerable.
+   * 心灵爆发: 标记所有敌人易伤的心灵 nova。
    */
   _doPsychicBurst(x, y, damage, radius, markAll) {
     damage = damage || 55;
@@ -10318,7 +10398,7 @@ class SkillManager {
   }
 
   /**
-   * Predict Shot: mark the nearest enemy, dealing bonus damage later.
+   * 预判射击: 标记最近敌人,稍后造成额外伤害。
    */
   _doPredictShot(bonusDamage, predictRange) {
     bonusDamage = bonusDamage || 30;
@@ -10335,7 +10415,7 @@ class SkillManager {
   }
 
   /**
-   * Rune Explosion: explode rune energy around the player.
+   * 符文爆炸: 在玩家周围引爆符文能量。
    */
   _doRuneExplosion(x, y, damage, radius, runeEffectBoost) {
     damage = damage || 50;
@@ -10362,13 +10442,13 @@ class SkillManager {
     window.game.addShake(4);
   }
   // ====================================================================
-  //  TEMPORARY STAT BUFFS
+  //  临时属性增益
   // ====================================================================
 
   /**
-   * Apply a temporary stat modifier, track it for later removal.
+   * 应用临时属性修正,跟踪以便稍后移除。
    * @param {object} mod - { stat, op, value }
-   * @param {number} duration - Duration in ms
+   * @param {number} duration - 以毫秒为单位的时长
    */
   _applyTempStatMod(mod, duration) {
     var player = this.player;
@@ -10381,14 +10461,14 @@ class SkillManager {
       _tempId: tempId
     };
 
-    // Track this modifier
+    // 跟踪此修正
     this._tempBuffs.push({
       stat: mod.stat,
       _tempId: tempId,
       modRef: taggedMod
     });
 
-    // Apply immediately
+    // 立即应用
     if (!player._modifiers[mod.stat]) {
       player._modifiers[mod.stat] = [];
     }
@@ -10397,21 +10477,21 @@ class SkillManager {
   }
 
   /**
-   * Register a timer for temporary buffs applied by a skill.
-   * @param {object} skill - Skill config
-   * @param {Array} effects - Applied effects
+   * 为技能应用的临时增益注册计时器。
+   * @param {object} skill - 技能配置
+   * @param {Array} effects - 已应用效果
    */
   _registerTempTimer(skill, effects) {
     if (skill.duration && skill.duration > 0) {
-      // Collect temp stat mods applied during _fireConditional
+      // 收集 _fireConditional 期间应用的临时属性修正
       var appliedMods = [];
       for (var i = 0; i < effects.length; i++) {
         var fx = effects[i];
         if (fx.stat !== undefined && fx.duration === undefined) {
-          // These were applied as permanent (no duration on individual effects)
-          // Need to remove them manually.
-          // For conditional skills with duration, the stat effects should be temporary
-          // We tag the most recently added modifiers as temp
+          // 这些以永久方式应用(单个效果无时长)
+          // 需要手动移除。
+          // 对带时长的条件技能,属性效果应为临时
+          // 我们将最近添加的修正标记为临时
           var addedMods = this.player._modifiers[fx.stat] || [];
           if (addedMods.length > 0) {
             var lastMod = addedMods[addedMods.length - 1];
@@ -10440,8 +10520,8 @@ class SkillManager {
   }
 
   /**
-   * Remove temporary buffs when their timer expires.
-   * @param {object} timer - Timer record from _activeTimers
+   * 计时器到期时移除临时增益。
+   * @param {object} timer - 来自 _activeTimers 的计时器记录
    */
   _removeTempBuffs(timer) {
     var player = this.player;
@@ -10459,7 +10539,7 @@ class SkillManager {
           }
         }
       }
-      // Clean up _tempBuffs
+      // 清理 _tempBuffs
       for (var k = this._tempBuffs.length - 1; k >= 0; k--) {
         if (this._tempBuffs[k]._tempId === mod._tempId) {
           this._tempBuffs.splice(k, 1);
@@ -10473,11 +10553,11 @@ class SkillManager {
   }
 
   // ====================================================================
-  //  UTILITY
+  //  实用工具
   // ====================================================================
 
   /**
-   * Find a skill config by ID.
+   * 按 ID 查找技能配置。
    * @param {string} skillId
    * @returns {object|null}
    */
@@ -10489,10 +10569,10 @@ class SkillManager {
   }
 
   /**
-   * Spawn a player bullet entity.
-   * @param {number} x - Origin X
-   * @param {number} y - Origin Y
-   * @param {number} angle - Direction in radians
+   * 生成玩家子弹实体。
+   * @param {number} x - 原点 X
+   * @param {number} y - 原点 Y
+   * @param {number} angle - 以弧度为单位的朝向
    */
   _spawnPlayerBullet(x, y, angle) {
     var player = this.player;
@@ -10502,7 +10582,7 @@ class SkillManager {
     var color = '#ffff00';
     var trailColor = '#ffaa00';
 
-    // Use player stats if available
+    // 若可用则使用玩家属性
     if (player.stats) {
       speed = window.resolvePlayerBulletSpeed
         ? window.resolvePlayerBulletSpeed(550, player.stats)
@@ -10531,9 +10611,9 @@ class SkillManager {
   }
 
   /**
-   * Collect random active enemies.
-   * @param {number} count - Max enemies to collect
-   * @returns {Array} Array of enemy objects
+   * 收集随机活跃敌人。
+   * @param {number} count - 最多收集的敌人数量
+   * @returns {Array} 敌人对象数组
    */
   _getRandomEnemies(count) {
     var enemies = window.game.enemies;
@@ -10552,10 +10632,10 @@ class SkillManager {
   }
 
   /**
-   * Find the nearest active enemy to a position.
-   * @param {number} x - Origin X
-   * @param {number} y - Origin Y
-   * @returns {object|null} Nearest enemy or null
+   * 查找离某位置最近的活跃敌人。
+   * @param {number} x - 原点 X
+   * @param {number} y - 原点 Y
+   * @returns {object|null} 最近敌人或 null
    */
   _findNearestEnemy(x, y) {
     var enemies = window.game.enemies;
@@ -10577,10 +10657,10 @@ class SkillManager {
 }
 
 // ====================================================================
-//  GLOBAL BULLET SPAWNER HELPERS (for async bullet spawning)
+//  全局子弹生成器辅助(用于异步子弹生成)
 // ====================================================================
 
-// Used by _doBulletStorm's setTimeout closures
+// 由 _doBulletStorm 的 setTimeout 闭包使用
 window._smBulletStorm = {
   spawnBullet: function(x, y, angle) {
     var player = window.game.player;
@@ -10612,7 +10692,7 @@ window._smBulletStorm = {
   }
 };
 
-// Used by _doClone's fire callback
+// 由 _doClone 的开火回调使用
 window._smCloneSpawnBullet = function(x, y, angle) {
   var player = window.game.player;
   if (!player || !player.active) return;
@@ -10643,7 +10723,7 @@ window._smCloneSpawnBullet = function(x, y, angle) {
 };
 
 // ====================================================================
-//  TALENT MANAGER (per-run talent tree)
+//  天赋管理器(每局天赋树)
 // ====================================================================
 
 class TalentManager {
@@ -10662,14 +10742,14 @@ class TalentManager {
   }
 
   /**
-   * Bind selected faction — customizes faction_attack / faction_ultimate branch colors.
+   * 绑定所选流派 — 自定义 faction_attack / faction_ultimate 分支颜色。
    */
   setFaction(factionId) {
     this._factionId = factionId;
     var f = GAME_CONFIG.FACTIONS && GAME_CONFIG.FACTIONS[factionId];
     if (!f) return;
 
-    // Load handcrafted per-faction talent branches
+    // 加载手工编写的每流派天赋分支
     if (window.FactionTalents) {
       var fb = window.FactionTalents.getBranches(factionId);
       if (fb) {
@@ -10706,7 +10786,7 @@ class TalentManager {
   }
 
   /**
-   * Reset for a new run.
+   * 为新一局重置。
    */
   reset() {
     this.remaining = this.pointsPerRun;
@@ -10714,28 +10794,28 @@ class TalentManager {
     for (var i = 0; i < this.branches.length; i++) {
       this.selected[this.branches[i]] = {};
     }
-    // Reset boss kill counter
+    // 重置 Boss 击杀计数
     this._bossKillsThisRun = 0;
   }
 
   /**
-   * Set player reference (called after player is created).
+   * 设置玩家引用(玩家创建后调用)。
    */
   setPlayer(player) {
     this._player = player;
   }
 
   /**
-   * Called when a boss is killed. Grants +1 talent point.
+   * Boss 被击杀时调用。授予 +1 天赋点。
    */
   onBossKill() {
     this.remaining += this.bonusPerBoss;
   }
 
   /**
-   * Check if a talent can be selected.
-   * Rules: must have points; same talent/layer can be picked repeatedly;
-   * layer N requires at least 1 point spent in layer N-1.
+   * 检查天赋是否可选择。
+   * 规则: 必须有天赋点;同一天赋/层可重复选择;
+   * N 层需要至少在 N-1 层花费 1 点。
    */
   canSelect(branchId, layerIndex, talentId) {
     if (this.remaining <= 0) return false;
@@ -10750,7 +10830,7 @@ class TalentManager {
   }
 
   /**
-   * Select a talent (stackable). Returns true if successful.
+   * 选择天赋(可堆叠)。成功则返回 true。
    */
   select(branchId, layerIndex, talentId) {
     if (!this.canSelect(branchId, layerIndex, talentId)) return false;
@@ -10769,7 +10849,7 @@ class TalentManager {
   }
 
   /**
-   * Reset all talent selections (refund points).
+   * 重置所有天赋选择(返还天赋点)。
    */
   resetSelections() {
     this.remaining = this.pointsPerRun + (this._bossKillsThisRun || 0) * this.bonusPerBoss;
@@ -10777,14 +10857,14 @@ class TalentManager {
     for (var i = 0; i < this.branches.length; i++) {
       this.selected[this.branches[i]] = {};
     }
-    // Note: player stat modifiers from talents are NOT removed
-    // (they accumulate in _modifiers). A full reset would need modifier tracking.
-    // For simplicity, we just reset the selection state.
+    // 注意: 来自天赋的玩家属性修正不会被移除
+    // (它们累积在 _modifiers 中)。完全重置需要修正跟踪。
+    // 为简单起见,我们仅重置选择状态。
   }
 
   /**
-   * Apply all selected talent effects to player.
-   * Called once when talents are confirmed (before game starts).
+   * 将所有已选天赋效果应用到玩家。
+   * 天赋确认时调用一次(游戏开始前)。
    */
   applyAllTalents(player) {
     this._player = player;
@@ -10807,13 +10887,13 @@ class TalentManager {
   }
 
   /**
-   * Apply a single talent's effects to the player.
+   * 将单个天赋的效果应用到玩家。
    */
   _applyTalentEffects(branchId, layerIndex, talentId) {
     var player = this._player;
     if (!player) return;
 
-    // Find the talent config
+    // 查找天赋配置
     var branchCfg = this.cfg[branchId];
     if (!branchCfg || !branchCfg.layers) return;
 
@@ -10826,13 +10906,13 @@ class TalentManager {
     }
     if (!talent) return;
 
-    // Collect modifiers from effect
+    // 从效果中收集修正
     var mods = [];
     var effect = talent.effect;
     if (!effect) return;
 
     if (effect.multi) {
-      // Multi-effect: array of { stat, op, value }
+      // 多重效果: { stat, op, value } 数组
       for (var m = 0; m < effect.multi.length; m++) {
         mods.push({
           stat: effect.multi[m].stat,
@@ -10856,7 +10936,7 @@ class TalentManager {
   }
 
   /**
-   * Get all selected talent IDs (for UI display).
+   * 获取所有已选天赋 ID(供 UI 显示)。
    */
   getSelectedIds() {
     var ids = [];
@@ -10873,8 +10953,8 @@ class TalentManager {
   }
 
   /**
-   * Get the selected talent ID for a specific branch and layer.
-   * Returns talent ID string, or null if none selected.
+   * 获取指定分支与层的已选天赋 ID。
+   * 返回天赋 ID 字符串;未选择则为 null。
    */
   getSelectedInLayer(branchId, layerIndex) {
     var branch = this.selected[branchId];
@@ -10899,34 +10979,34 @@ class TalentManager {
 }
 
 // ====================================================================
-//  ELEMENTAL REACTION SYSTEM
+//  元素反应系统
 // ====================================================================
 
 /**
- * Element Reaction System
- * Tracks active elements on enemies and triggers reactions when two combine.
+ * 元素反应系统
+ * 跟踪敌人身上的活跃元素,并在两个元素结合时触发反应。
  *
- * Elements: fire (burn), ice (freeze/slow), poison (DoT), lightning (chain)
- * Reactions:
- *   fire + ice       = steam      → blind (enemy accuracy reduced)
- *   fire + poison    = explosion  → AoE burst damage
- *   ice + lightning   = shatter    → enemy takes +50% damage
- *   poison + lightning = paralyze  → enemy frozen in place
+ * 元素: 火(灼烧), 冰(冰冻/减速), 毒(持续伤害), 闪电(连锁)
+ * 反应:
+ *   火 + 冰       = 蒸汽      → 致盲(敌人命中率降低)
+ *   火 + 毒    = 爆炸  → 范围爆发伤害
+ *   冰 + 闪电   = 碎裂    → 敌人受到 +50% 伤害
+ *   毒 + 闪电 = 麻痹  → 敌人原地冻结
  *
- * Integration: called from handleBulletHitEnemy in main.js.
- * Visual effects: ParticleSystem.reactionEffect()
+ * 集成: 由 main.js 中的 handleBulletHitEnemy 调用。
+ * 视觉效果: ParticleSystem.reactionEffect()
  *
- * Global: window.ElementalReactionSystem
+ * 全局对象: window.ElementalReactionSystem
  */
 var ElementalReactionSystem = {
 
-  // --- Element type constants ---
+  // --- 元素类型常量 ---
   FIRE:      'fire',
   ICE:       'ice',
   POISON:    'poison',
   LIGHTNING: 'lightning',
 
-  // --- Faction → primary element mapping ---
+  // --- 流派 → 主元素映射 ---
   FACTION_ELEMENTS: {
     elemental: 'fire',
     ice:       'ice',
@@ -10934,7 +11014,7 @@ var ElementalReactionSystem = {
     thunder:   'lightning'
   },
 
-  // --- Reaction definitions (key is sorted pair) ---
+  // --- 反应定义(键为排序后的配对) ---
   REACTIONS: {
     'fire+ice':        { name: 'melt',     effect: 'melt',     duration: 0,    damageMult: 2.0,  color: '#ffaaaa' },
     'fire+poison':     { name: 'explosion', effect: 'aoe',       duration: 0,    damageMult: 3.0,  radius: 120, color: '#ff6600' },
@@ -10942,21 +11022,21 @@ var ElementalReactionSystem = {
     'poison+lightning': { name: 'paralyze', effect: 'stun',      duration: 2000, damageMult: 0.8,  color: '#aaff00' }
   },
 
-  // --- Per-enemy reaction cooldown (WeakMap) ---
+  // --- 逐敌人反应冷却 (WeakMap) ---
   _reactionCooldowns: (typeof WeakMap !== 'undefined') ? new WeakMap() : null,
   _cooldownTimers: {},  // fallback for environments without WeakMap
   COOLDOWN_MS: 600,
 
   // ---------------------------------------------------------------
-  //  HELPERS
+  //  辅助
   // ---------------------------------------------------------------
 
-  /** Build sorted reaction key from two elements. */
+  /** 从两个元素构建排序后的反应键。 */
   _key: function(a, b) {
     return a < b ? a + '+' + b : b + '+' + a;
   },
 
-  /** Get/set cooldown for an enemy (supports WeakMap or uid fallback). */
+  /** 获取/设置敌人的冷却(支持 WeakMap 或 uid 兜底)。 */
   _getCooldown: function(enemy) {
     if (this._reactionCooldowns) return this._reactionCooldowns.get(enemy) || 0;
     var uid = enemy._elemUid || (enemy._elemUid = Math.random());
@@ -10969,12 +11049,12 @@ var ElementalReactionSystem = {
   },
 
   // ---------------------------------------------------------------
-  //  ELEMENT QUERY
+  //  元素查询
   // ---------------------------------------------------------------
 
   /**
-   * Return array of active element type strings on the enemy.
-   * Reads existing status-effect timers.
+   * 返回敌人身上的活跃元素类型字符串数组。
+   * 读取现有状态效果计时器。
    */
   getActiveElements: function(enemy) {
     var list = [];
@@ -10986,7 +11066,7 @@ var ElementalReactionSystem = {
   },
 
   /**
-   * Does the enemy currently have the given element active?
+   * 敌人当前是否具有给定的活跃元素?
    */
   hasElement: function(enemy, element) {
     switch (element) {
@@ -10999,27 +11079,27 @@ var ElementalReactionSystem = {
   },
 
   // ---------------------------------------------------------------
-  //  REACTION TRIGGER
+  //  反应触发
   // ---------------------------------------------------------------
 
   /**
-   * Call after applying an element status effect to an enemy.
-   * Checks whether another element is already present → triggers reaction.
+   * 向敌人施加元素状态效果后调用。
+   * 检查是否已有另一元素存在 → 触发反应。
    *
-   * @param {object} enemy      - Enemy entity
-   * @param {string} newElement - Element just applied (fire/ice/poison/lightning)
-   * @param {number} baseDamage - Bullet damage (used for reaction damage scaling)
-   * @param {object} player     - Player entity (for faction bonus)
-   * @returns {object|null}     - Reaction data if triggered, null otherwise
+   * @param {object} enemy      - 敌人实体
+   * @param {string} newElement - 刚施加的元素(火/冰/毒/闪电)
+   * @param {number} baseDamage - 子弹伤害(用于反应伤害缩放)
+   * @param {object} player     - 玩家实体(用于流派加成)
+   * @returns {object|null}     - 若触发则返回反应数据,否则 null
    */
   checkAndTrigger: function(enemy, newElement, baseDamage, player) {
     if (!enemy || !enemy.active) return null;
 
-    // Cooldown guard
+    // 冷却保护
     var now = Date.now ? Date.now() : +new Date();
     if (now - this._getCooldown(enemy) < this.COOLDOWN_MS) return null;
 
-    // Find a complementary element already on the enemy
+    // 查找敌人身上已有的互补元素
     var active = this.getActiveElements(enemy);
     for (var i = 0; i < active.length; i++) {
       var existing = active[i];
@@ -11029,22 +11109,22 @@ var ElementalReactionSystem = {
       var reaction = this.REACTIONS[key];
       if (!reaction) continue;
 
-      // --- Reaction found ---
+      // --- 发现反应 ---
       this._setCooldown(enemy, now);
 
-      // Calculate reaction damage
+      // 计算反应伤害
       var dmg = baseDamage * reaction.damageMult;
 
-      // Faction element bonus
+      // 流派元素加成
       if (player && player.factionId) {
         var bonus = this.getFactionBonus(player.factionId, newElement);
         if (bonus > 0) dmg = Math.floor(dmg * (1 + bonus));
       }
 
-      // Apply reaction effect
+      // 应用反应效果
       this._applyReaction(enemy, reaction, dmg);
 
-      // Consume both elements
+      // 消耗两种元素
       this._clearElement(enemy, newElement);
       this._clearElement(enemy, existing);
 
@@ -11054,7 +11134,7 @@ var ElementalReactionSystem = {
   },
 
   // ---------------------------------------------------------------
-  //  REACTION EFFECTS
+  //  反应效果
   // ---------------------------------------------------------------
 
   _applyReaction: function(enemy, reaction, damage) {
@@ -11062,28 +11142,28 @@ var ElementalReactionSystem = {
 
     switch (reaction.effect) {
       case 'blind':
-        // Steam: enemy accuracy reduced
+        // 蒸汽: 敌人命中率降低
         enemy._blindTimer = reaction.duration;
         enemy._blindAmount = 0.7; // 70% miss chance
         enemy.takeDamage(damage);
         break;
 
       case 'melt':
-        // C4: Melt (fire+ice): double damage, clear both effects
+        // C4: 融化(火+冰): 双倍伤害,清除两种效果
         enemy.takeDamage(damage);
         break;
 
       case 'aoe':
-        // Explosion: AoE burst around enemy
+        // 爆炸: 敌人周围范围爆发
         enemy.takeDamage(damage);
         this._aoeExplosion(enemy.x, enemy.y, reaction.radius || 120, Math.floor(damage * 0.5));
         if (game) game.addShake(8);
         break;
 
       case 'shatter':
-        // Shatter: instant damage + enhanced shock on nearby enemies
+        // 碎裂: 即时伤害 + 附近敌人的强化电击
         enemy.takeDamage(damage);
-        // C4: Enhanced Shock - chain to more targets with +50% range
+        // C4: 强化电击 - 连锁更多目标,范围 +50%
         if (reaction.enhanceShock) {
           var enhancedRange = 180;
           var enhancedCount = 6;
@@ -11108,20 +11188,20 @@ var ElementalReactionSystem = {
         break;
 
       case 'vulnerable':
-        // Shatter: enemy takes increased damage
+        // 碎裂: 敌人受到更高伤害
         enemy._vulnerableTimer = reaction.duration;
         enemy._vulnerableMult = 1.5;
         enemy.takeDamage(damage);
         break;
 
       case 'stun':
-        // Paralyze: enemy completely stopped
+        // 麻痹: 敌人完全停止
         enemy._paralyzeTimer = reaction.duration;
         enemy.takeDamage(damage);
         break;
     }
 
-    // Visual effects
+    // 视觉 effects
     if (window.ParticleSystem) {
       window.ParticleSystem.reactionEffect(enemy.x, enemy.y, reaction.name);
       window.ParticleSystem.damageNumber(
@@ -11133,7 +11213,7 @@ var ElementalReactionSystem = {
     }
   },
 
-  /** AoE damage to nearby enemies. */
+  /** 对附近敌人的范围伤害。 */
   _aoeExplosion: function(x, y, radius, damage) {
     var game = window.game;
     if (!game) return;
@@ -11149,7 +11229,7 @@ var ElementalReactionSystem = {
     }
   },
 
-  /** Remove a specific element from an enemy (clear its timer). */
+  /** 从敌人移除指定元素(清除其计时器)。 */
   _clearElement: function(enemy, element) {
     switch (element) {
       case this.FIRE:      enemy.burnTimer = 0; break;
@@ -11160,11 +11240,11 @@ var ElementalReactionSystem = {
   },
 
   // ---------------------------------------------------------------
-  //  FACTION ELEMENT BONUS
+  //  流派元素加成
   // ---------------------------------------------------------------
 
   /**
-   * Returns bonus multiplier (0.25 = +25%) if player faction matches element.
+   * 若玩家流派匹配元素,返回加成乘数(0.25 = +25%)。
    */
   getFactionBonus: function(factionId, element) {
     if (!factionId || !element) return 0;
@@ -11172,8 +11252,8 @@ var ElementalReactionSystem = {
   },
 
   /**
-   * Apply element damage bonus to a raw damage number.
-   * Call from handleBulletHitEnemy when dealing element-sourced damage.
+   * 将元素伤害加成应用于原始伤害数值。
+   * 处理元素来源伤害时从 handleBulletHitEnemy 调用。
    */
   applyBonus: function(damage, player, element) {
     if (!player || !player.factionId) return damage;
@@ -11182,30 +11262,30 @@ var ElementalReactionSystem = {
   },
 
   // ---------------------------------------------------------------
-  //  PER-FRAME UPDATE (call from enemy update loop)
+  //  每帧更新(由敌人更新循环调用)
   // ---------------------------------------------------------------
 
   /**
-   * Tick reaction-related timers on an enemy.
-   * Call from enemies.js update() or from main.js game loop.
+   * 在敌人身上推进反应相关计时器。
+   * 从 enemies.js update() 或 main.js 游戏循环调用。
    */
   updateTimers: function(enemy, dt) {
-    // Shocked timer
+    // 电击计时器
     if (enemy._shockedTimer > 0) {
       enemy._shockedTimer -= dt * 1000;
       if (enemy._shockedTimer <= 0) enemy._shockedTimer = 0;
     }
-    // Blind timer
+    // 致盲计时器
     if (enemy._blindTimer > 0) {
       enemy._blindTimer -= dt * 1000;
       if (enemy._blindTimer <= 0) enemy._blindTimer = 0;
     }
-    // Vulnerable timer
+    // 易伤计时器
     if (enemy._vulnerableTimer > 0) {
       enemy._vulnerableTimer -= dt * 1000;
       if (enemy._vulnerableTimer <= 0) enemy._vulnerableTimer = 0;
     }
-    // Paralyze timer
+    // 麻痹计时器
     if (enemy._paralyzeTimer > 0) {
       enemy._paralyzeTimer -= dt * 1000;
       if (enemy._paralyzeTimer <= 0) {
@@ -11217,7 +11297,7 @@ var ElementalReactionSystem = {
 };
 
 // ====================================================================
-//  AUTO-COMPLETE FACTION_SYSTEM — disabled (hand-crafted factions only)
+//  自动补全流派系统 — 已禁用(仅手工流派)
 // ====================================================================
 if (false) (function _completeMissingFactions() {
   var factions = GAME_CONFIG.FACTIONS || {};
@@ -11280,7 +11360,7 @@ if (false) (function _completeMissingFactions() {
 })();
 
 // ====================================================================
-//  EXPORT
+//  导出
 // ====================================================================
 window.SkillManager = SkillManager;
 window.TalentManager = TalentManager;

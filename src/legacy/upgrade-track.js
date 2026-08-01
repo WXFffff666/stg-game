@@ -1,6 +1,6 @@
 /**
- * Unified upgrade track for weapons, skills, and faction passives.
- * Repeat selections increment level; milestones at 3/5/8 unlock bonuses.
+ * 武器、技能与流派被动的统一升级轨道。
+ * 重复选择会提升等级;达到 3/5/8 里程碑时解锁加成。
  */
 var UPGRADE_MILESTONES = [3, 5, 8];
 

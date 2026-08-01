@@ -1,21 +1,21 @@
 /**
- * Shared homing target manager — one global search per interval, all homing bullets reuse result.
- * Uses collision grid when available for O(1) nearby queries.
+ * 共享追踪目标管理器——每个时间间隔全局搜索一次,所有追踪弹复用搜索结果。
+ * 可用时使用碰撞网格进行 O(1) 邻近查询。
  */
 class HomingTargetManager {
   constructor() {
     this._timer = 0;
-    this._interval = 10; // frames between searches
+    this._interval = 10; // 搜索间隔帧数
     this._target = null;
     this._searchX = 0;
     this._searchY = 0;
   }
 
   /**
-   * Call once per frame from game loop (before bullet updates).
-   * @param {number} dt - delta seconds
-   * @param {number} px - player x
-   * @param {number} py - player y
+   * 每帧从游戏循环调用一次(在子弹更新之前)。
+   * @param {number} dt - 增量秒数
+   * @param {number} px - 玩家 x
+   * @param {number} py - 玩家 y
    */
   tick(dt, px, py) {
     this._timer++;
@@ -32,7 +32,7 @@ class HomingTargetManager {
   }
 
   /**
-   * Find nearest enemy to a point (for per-bullet offset searches).
+   * 查找离某点最近的敌人(用于单发子弹的偏移搜索)。
    */
   findNearestTo(x, y, maxRange) {
     var g = window.game;

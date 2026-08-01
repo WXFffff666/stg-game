@@ -1,21 +1,21 @@
 /**
- * STG Game - Bullet Entity & Pattern Generators
+ * STG 游戏 - 子弹实体与弹道模式生成器
  * 
- * Provides:
- *   window.Bullet          - Bullet entity class (poolable)
- *   window.BulletPatterns  - 10 bullet pattern generator functions
+ * 提供:
+ *   window.Bullet          - 子弹实体类(可对象池化)
+ *   window.BulletPatterns  - 弹道模式生成器函数
  * 
- * Bullet lifecycle:
- *   1. Created via pool (game.getFromPool) with setup() re-init
- *   2. Added to game via game.addEntity()
- *   3. Updated each frame: movement, homing, wave, boomerang, trails
- *   4. Drawn each frame per drawLayer (2=enemy, 4=player)
- *   5. Deactivated on: bounds exit, lifetime expiry, hit
- *   6. Returned to pool on deactivation (max 600 pooled)
+ * 子弹生命周期:
+ *   1. 通过对象池(game.getFromPool)创建,setup() 重新初始化
+ *   2. 通过 game.addEntity() 加入游戏
+ *   3. 每帧更新: 移动、追踪、波形、回旋镖、拖尾
+ *   4. 每帧按 drawLayer 绘制(2=敌人, 4=玩家)
+ *   5. 失效条件: 越界、寿命到期、命中
+ *   6. 失效后归还对象池(最多缓存 600 个)
  */
 
 // ============================================================
-//  BULLET CLASS
+//  子弹类
 // ============================================================
 
 class Bullet {
@@ -24,8 +24,8 @@ class Bullet {
   }
 
   /**
-   * Reset/reinitialize bullet for pool reuse.
-   * Called both from constructor and from pool factory.
+   * 重置/重新初始化子弹以供对象池复用。
+   * 构造函数与对象池工厂都会调用。
    */
   setup(props) {
     this.x              = props.x              || 0;
@@ -48,40 +48,40 @@ class Bullet {
       ? props.drawLayer
       : (this.category === 'playerBullet' ? 4 : 2);
 
-    // Boomerang support
+    // 回旋镖支持
     this.originX         = typeof props.originX === 'number' ? props.originX : this.x;
     this.originY         = typeof props.originY === 'number' ? props.originY : this.y;
     this.range           = props.range           || -1;
     this.reversed        = false;
     this._traveledDist   = 0;
 
-    // Wave support
+    // 波形支持
     this.amplitude       = props.amplitude || 0;
     this.frequency       = props.frequency || 0;
     this._waveTime       = 0;
 
-    // Explosive support
+    // 爆炸支持
     this.explosionRadius = props.explosionRadius || 0;
     this._exploded       = false;
 
-    // Gravity well support
+    // 重力井支持
     this.wellRadius      = props.wellRadius      || 0;
     this.pullForce       = props.pullForce        || 0;
 
-    // Void rift / execute support
+    // 虚空裂隙 / 斩杀支持
     this.executeThreshold = props.executeThreshold || 0;
 
-    // Trail timing
+    // 拖尾计时
     this._trailTimer     = 0;
     this._trailInterval  = 0.09;
 
-    // Age
+    // 年龄
     this._age = 0;
 
-    // IDs for hit tracking (prevent multi-hit on same frame)
+    // 用于命中追踪的 ID(防止同帧多次命中)
     this._hitTargets = null;
 
-    // Weapon / element effect props (must reset on pool reuse)
+    // 武器/元素效果属性(对象池复用时必须重置)
     this.slowAmount       = props.slowAmount       || 0;
     this.slowDuration     = props.slowDuration     || 0;
     this.freezeChance     = props.freezeChance     || 0;
@@ -99,27 +99,27 @@ class Bullet {
   }
 
   // ============================================================
-  //  UPDATE
+  //  更新
   // ============================================================
   update(dt) {
     if (!this.active) return;
 
     this._age += dt;
 
-    // --- Lifetime expiry ---
+    // --- 寿命到期 ---
     if (this.lifetime > 0 && this._age >= this.lifetime) {
       this._onExpire();
       this._deactivate();
       return;
     }
 
-    // --- Per-frame hit tracking (reuse Set, no per-frame allocation) ---
+    // --- 逐帧命中追踪(复用 Set,不逐帧分配) ---
     if (this.pierceCount > 0) {
       if (!this._hitTargets) this._hitTargets = new Set();
       else this._hitTargets.clear();
     }
 
-    // --- Homing: shared global target + grid fallback (no per-bullet enemy scan) ---
+    // --- 追踪: 共享全局目标 + 网格兜底(无逐子弹敌人扫描) ---
     if (this.homingStrength > 0) {
       if (!this.homingTarget || !this.homingTarget.active) {
         var htm = window.homingTargets;
@@ -138,15 +138,15 @@ class Bullet {
       }
     }
 
-    // Store previous position for distance tracking
+    // 为距离追踪存储先前位置
     const prevX = this.x;
     const prevY = this.y;
 
-    // --- Wave movement ---
+    // --- 波形移动 ---
     if (this.amplitude > 0 && this.frequency > 0) {
       this._waveTime += dt;
 
-      // Use stored base angle; if none, derive from current vx/vy
+      // 使用存储的基础角度;若无,则从当前 vx/vy 推导
       const baseAngle = this._waveBaseAngle !== undefined
         ? this._waveBaseAngle
         : Math.atan2(this.vy, this.vx);
@@ -154,26 +154,26 @@ class Bullet {
         this._waveBaseAngle = baseAngle;
       }
 
-      // Advect along base direction at constant speed
+      // 沿基础方向以恒定速度推进
       const baseDist = this.speed * this._waveTime;
-      // Perpendicular offset
+      // 垂直偏移
       const perpAngle = baseAngle + Math.PI / 2;
       const offset = Math.sin(this._waveTime * this.frequency) * this.amplitude;
 
       this.x = this.originX + Math.cos(baseAngle) * baseDist + Math.cos(perpAngle) * offset;
       this.y = this.originY + Math.sin(baseAngle) * baseDist + Math.sin(perpAngle) * offset;
     } else {
-      // Standard velocity movement
+      // 标准速度移动
       this.x += this.vx * dt;
       this.y += this.vy * dt;
     }
 
-    // --- Traveled distance (for boomerang / general tracking) ---
+    // --- 已移动距离(用于回旋镖/一般追踪) ---
     const dxMoved = this.x - prevX;
     const dyMoved = this.y - prevY;
     this._traveledDist += Math.sqrt(dxMoved * dxMoved + dyMoved * dyMoved);
 
-    // --- Gravity well: pull enemies toward this bullet (空间网格窄相查询) ---
+    // --- 重力井: 将敌人吸向此子弹(空间网格窄相查询) ---
     if (this.wellRadius && this.pullForce) {
       var nearby = this._getNearbyEnemies(this.x, this.y, this.wellRadius);
       for (var i = 0; i < nearby.length; i++) {
@@ -190,13 +190,13 @@ class Bullet {
       }
     }
 
-    // --- Boomerang forward -> reverse ---
+    // --- 回旋镖前进 -> 折返 ---
     if (this.range > 0 && !this.reversed && this._traveledDist >= this.range) {
       this.reversed = true;
       this.vx = -this.vx;
       this.vy = -this.vy;
 
-      // If wave, flip the wave base angle and reset origin/time
+      // 若为波形,翻转波形基础角度并重置原点/时间
       if (this._waveBaseAngle !== undefined) {
         this._waveBaseAngle += Math.PI;
         this._waveTime = 0;
@@ -205,13 +205,13 @@ class Bullet {
       }
     }
 
-    // --- Boomerang return -> deactivate ---
+    // --- 回旋镖返回 -> 失效 ---
     if (this.range > 0 && this.reversed && this._traveledDist >= this.range * 2) {
       this._deactivate();
       return;
     }
 
-    // --- Trail particles ---
+    // --- 拖尾粒子 ---
     this._trailTimer += dt;
     var trailInterval = this._trailInterval;
     if (this.homingStrength > 0) {
@@ -220,14 +220,14 @@ class Bullet {
       else if (gq === 'low') trailInterval = 0.14;
       else if (gq === 'high') trailInterval = 0.07;
     }
-    // Entity budget: packed screen (>600 entities) -> halve trail frequency
+    // 实体预算: 屏幕拥挤(>600 实体)时拖尾频率减半
     if (window.game && window.game.entities.length > 600) trailInterval *= 2;
     if (this._trailTimer >= trailInterval) {
       this._trailTimer -= trailInterval;
       this._emitTrail();
     }
 
-    // --- Out of bounds ---
+    // --- 越界 ---
     if (
       this.x < -50 || this.x > window.game.width + 50 ||
       this.y < -50 || this.y > window.game.height + 50
@@ -237,14 +237,14 @@ class Bullet {
   }
 
   // ============================================================
-  //  DRAW — unique visuals per weapon type
+  //  绘制 — 每种武器类型独有的视觉
   // ============================================================
   draw(ctx) {
     if (!this.active) return;
 
     ctx.save();
 
-    // Player bullets use additive blending for glow (skip on low quality)
+    // 玩家子弹使用叠加混合以发光(低质量时跳过)
     if (this.category === 'playerBullet') {
       var g = window.game;
       if (!g || g.effectsQuality !== 'low') {
@@ -252,129 +252,129 @@ class Bullet {
       }
     }
 
-    // --- Shuriken: spinning star ---
+    // --- 手里剑: 旋转星形 ---
     if (this.rotationSpeed) {
       this._drawShuriken(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Flame: flickering fireball ---
+    // --- 火焰: 闪烁火球 ---
     if (this.pierceCount >= 1 && this.size >= 7 && this.lifetime <= 0.6) {
       this._drawFlame(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Ice shard: crystal shape ---
+    // --- 冰晶: 晶体形状 ---
     if (this.slowAmount) {
       this._drawIceShard(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Lightning bolt: electric arc ---
+    // --- 闪电: 电弧 ---
     if (this.chainCount && this.chainRange) {
       this._drawLightningBolt(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Photon beam: wide glowing beam ---
+    // --- 光子束: 宽阔发光光束 ---
     if (this.hitRadius >= 7 && this.pierceCount >= 10) {
       this._drawPhotonBeam(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Void rift: dark swirling vortex ---
+    // --- 虚空裂隙: 暗色旋转漩涡 ---
     if (this.executeThreshold) {
       this._drawVoidRift(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Gravity well: gravitational rings ---
+    // --- 重力井: 引力环 ---
     if (this.wellRadius && this.pullForce) {
       this._drawGravityWell(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Explosive: pulsing bomb ---
+    // --- 爆炸弹: 脉动炸弹 ---
     if (this.explosionRadius > 0 && !this.homingStrength) {
       this._drawExplosive(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Homing missile: tracking with smoke ---
+    // --- 追踪导弹: 带烟迹的追踪 ---
     if (this.homingStrength > 0 && this.explosionRadius > 0) {
       this._drawMissile(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Homing bullet: glowing tracker ---
+    // --- 追踪子弹: 发光追踪器 ---
     if (this.homingStrength > 0) {
       this._drawHoming(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Boomerang: spinning return ---
+    // --- 回旋镖: 旋转折返 ---
     if (this.range > 0) {
       this._drawBoomerang(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Laser: thin fast beam ---
+    // --- 激光: 细而快的光束 ---
     if (this.speed >= 1000 && this.size <= 2.5) {
       this._drawLaser(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Needle: tiny piercing dart ---
+    // --- 针弹: 微小穿刺飞镖 ---
     if (this.pierceCount > 0 && this.size <= 2) {
       this._drawNeedle(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Pierce / plasma: piercing bolt ---
+    // --- 穿透/等离子: 穿刺螺栓 ---
     if (this.pierceCount > 0) {
       this._drawPierce(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Wave: sinusoidal glow ---
+    // --- 波形: 正弦发光 ---
     if (this.amplitude > 0 && this.frequency > 0) {
       this._drawWave(ctx);
       ctx.restore();
       return;
     }
 
-    // --- Default: standard circle bullet ---
+    // --- 默认: 标准圆形子弹 ---
     this._drawDefault(ctx);
 
     ctx.restore();
   }
 
   // ============================================================
-  //  DRAW HELPERS — unique weapon visuals
+  //  绘制辅助 — 独特武器视觉
   // ============================================================
 
   _drawDefault(ctx) {
-    // Outer glow
+    // 外发光
     ctx.beginPath();
     ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
     ctx.fillStyle = this.color;
     ctx.fill();
 
-    // Inner bright core
+    // 内部明亮核心
     ctx.beginPath();
     ctx.arc(this.x, this.y, this.size * 0.5, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
@@ -399,7 +399,7 @@ class Bullet {
     ctx.closePath();
     ctx.fillStyle = this.color;
     ctx.fill();
-    // Center glow
+    // 中心发光
     ctx.beginPath();
     ctx.arc(0, 0, inner * 0.6, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
@@ -409,17 +409,17 @@ class Bullet {
   _drawFlame(ctx) {
     var flicker = 0.8 + Math.random() * 0.4;
     var r = this.size * flicker;
-    // Outer flame (orange/red)
+    // 外层火焰(橙/红)
     ctx.beginPath();
     ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
     ctx.fillStyle = this.color;
     ctx.fill();
-    // Mid flame (yellow)
+    // 中层火焰(黄)
     ctx.beginPath();
     ctx.arc(this.x, this.y, r * 0.65, 0, Math.PI * 2);
     ctx.fillStyle = '#ffcc00';
     ctx.fill();
-    // Core (white)
+    // 核心(白)
     ctx.beginPath();
     ctx.arc(this.x, this.y, r * 0.3, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
@@ -431,7 +431,7 @@ class Bullet {
     ctx.translate(this.x, this.y);
     var angle = Math.atan2(this.vy, this.vx);
     ctx.rotate(angle);
-    // Diamond/crystal shape
+    // 菱形/晶体形状
     ctx.beginPath();
     ctx.moveTo(r * 1.5, 0);
     ctx.lineTo(0, r * 0.6);
@@ -440,7 +440,7 @@ class Bullet {
     ctx.closePath();
     ctx.fillStyle = this.color;
     ctx.fill();
-    // Inner shine
+    // 内部光泽
     ctx.beginPath();
     ctx.moveTo(r * 0.8, 0);
     ctx.lineTo(0, r * 0.25);
@@ -453,22 +453,22 @@ class Bullet {
 
   _drawLightningBolt(ctx) {
     var r = this.size;
-    // Electric glow
+    // 电光
     ctx.beginPath();
     ctx.arc(this.x, this.y, r * 2.5, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255, 255, 100, 0.2)';
     ctx.fill();
-    // Core bolt
+    // 核心闪电
     ctx.beginPath();
     ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
     ctx.fillStyle = this.color;
     ctx.fill();
-    // Bright center
+    // 明亮中心
     ctx.beginPath();
     ctx.arc(this.x, this.y, r * 0.4, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
-    // Random spark offsets
+    // 随机火花偏移
     for (var i = 0; i < 3; i++) {
       var sx = this.x + (Math.random() - 0.5) * r * 4;
       var sy = this.y + (Math.random() - 0.5) * r * 4;
@@ -484,11 +484,11 @@ class Bullet {
     ctx.translate(this.x, this.y);
     var angle = Math.atan2(this.vy, this.vx);
     ctx.rotate(angle);
-    // Wide beam rectangle
+    // 宽阔光束矩形
     ctx.fillStyle = this.color;
     ctx.globalAlpha = 0.6;
     ctx.fillRect(-w, -w * 0.5, w * 2, w);
-    // Bright core line
+    // 明亮核心线
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-w, -w * 0.15, w * 2, w * 0.3);
@@ -497,17 +497,17 @@ class Bullet {
   _drawVoidRift(ctx) {
     var r = this.size;
     var pulse = 0.85 + Math.sin((this._age || 0) * 12) * 0.15;
-    // Dark outer ring
+    // 暗色外环
     ctx.beginPath();
     ctx.arc(this.x, this.y, r * pulse * 1.6, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(68, 0, 136, 0.4)';
     ctx.fill();
-    // Purple core
+    // 紫色核心
     ctx.beginPath();
     ctx.arc(this.x, this.y, r * pulse, 0, Math.PI * 2);
     ctx.fillStyle = this.color;
     ctx.fill();
-    // Bright center dot
+    // 明亮中心点
     ctx.beginPath();
     ctx.arc(this.x, this.y, r * 0.3, 0, Math.PI * 2);
     ctx.fillStyle = '#cc88ff';
@@ -517,7 +517,7 @@ class Bullet {
   _drawGravityWell(ctx) {
     var r = this.size;
     var t = (this._age || 0) * 3;
-    // Concentric gravitational rings
+    // 同心引力环
     for (var i = 0; i < 3; i++) {
       var ringR = r * (1.5 + i * 0.8) + Math.sin(t + i) * 2;
       ctx.beginPath();
@@ -528,7 +528,7 @@ class Bullet {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    // Core
+    // 核心
     ctx.beginPath();
     ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
     ctx.fillStyle = this.color;
@@ -542,17 +542,17 @@ class Bullet {
   _drawExplosive(ctx) {
     var r = this.size;
     var pulse = 1 + Math.sin((this._age || 0) * 10) * 0.15;
-    // Outer warning glow
+    // 外部警告发光
     ctx.beginPath();
     ctx.arc(this.x, this.y, r * pulse * 1.4, 0, Math.PI * 2);
     ctx.fillStyle = 'rgba(255, 68, 68, 0.3)';
     ctx.fill();
-    // Main body
+    // 主体
     ctx.beginPath();
     ctx.arc(this.x, this.y, r * pulse, 0, Math.PI * 2);
     ctx.fillStyle = this.color;
     ctx.fill();
-    // Fuse spark
+    // 引线火花
     ctx.beginPath();
     ctx.arc(this.x, this.y - r * 0.8, 2, 0, Math.PI * 2);
     ctx.fillStyle = '#ffff00';
@@ -564,12 +564,12 @@ class Bullet {
     ctx.translate(this.x, this.y);
     var angle = Math.atan2(this.vy, this.vx);
     ctx.rotate(angle);
-    // Missile body (elongated)
+    // 导弹主体(拉长)
     ctx.fillStyle = this.color;
     ctx.beginPath();
     ctx.ellipse(0, 0, r * 1.3, r * 0.5, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Nose cone
+    // 弹头锥
     ctx.fillStyle = '#ffcc00';
     ctx.beginPath();
     ctx.moveTo(r * 1.3, 0);
@@ -577,7 +577,7 @@ class Bullet {
     ctx.lineTo(r * 0.8, r * 0.3);
     ctx.closePath();
     ctx.fill();
-    // Exhaust
+    // 排气
     ctx.fillStyle = '#ff4400';
     ctx.beginPath();
     ctx.arc(-r * 1.2, 0, r * 0.35, 0, Math.PI * 2);
@@ -586,19 +586,19 @@ class Bullet {
 
   _drawHoming(ctx) {
     var r = this.size;
-    // Tracking glow
+    // 追踪发光
     ctx.beginPath();
     ctx.arc(this.x, this.y, r * 1.8, 0, Math.PI * 2);
     ctx.fillStyle = this.color;
     ctx.globalAlpha = 0.2;
     ctx.fill();
     ctx.globalAlpha = 1;
-    // Core
+    // 核心
     ctx.beginPath();
     ctx.arc(this.x, this.y, r, 0, Math.PI * 2);
     ctx.fillStyle = this.color;
     ctx.fill();
-    // Center
+    // 中心
     ctx.beginPath();
     ctx.arc(this.x, this.y, r * 0.4, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
@@ -609,7 +609,7 @@ class Bullet {
     var r = this.size;
     ctx.translate(this.x, this.y);
     ctx.rotate((this._age || 0) * 10);
-    // V-shaped boomerang
+    // V 形回旋镖
     ctx.strokeStyle = this.color;
     ctx.lineWidth = r * 0.5;
     ctx.lineCap = 'round';
@@ -618,7 +618,7 @@ class Bullet {
     ctx.lineTo(0, 0);
     ctx.lineTo(-r, r * 0.6);
     ctx.stroke();
-    // Center glow
+    // 中心发光
     ctx.beginPath();
     ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
@@ -626,22 +626,22 @@ class Bullet {
   }
 
   _drawLaser(ctx) {
-    // Thin elongated beam
+    // 细长光束
     ctx.translate(this.x, this.y);
     var angle = Math.atan2(this.vy, this.vx);
     ctx.rotate(angle);
-    // Glow
+    // 发光
     ctx.fillStyle = this.color;
     ctx.globalAlpha = 0.4;
     ctx.fillRect(-2, -this.size * 2, 4, this.size * 4);
-    // Core line
+    // 核心线
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#ffffff';
     ctx.fillRect(-1, -this.size * 3, 2, this.size * 6);
   }
 
   _drawNeedle(ctx) {
-    // Tiny fast dart
+    // 微小快速飞镖
     ctx.translate(this.x, this.y);
     var angle = Math.atan2(this.vy, this.vx);
     ctx.rotate(angle);
@@ -656,17 +656,17 @@ class Bullet {
 
   _drawPierce(ctx) {
     var r = this.size;
-    // Elongated piercing bolt
+    // 拉长穿刺螺栓
     ctx.translate(this.x, this.y);
     var angle = Math.atan2(this.vy, this.vx);
     ctx.rotate(angle);
-    // Outer glow
+    // 外发光
     ctx.fillStyle = this.color;
     ctx.globalAlpha = 0.5;
     ctx.beginPath();
     ctx.ellipse(0, 0, r * 1.5, r * 0.6, 0, 0, Math.PI * 2);
     ctx.fill();
-    // Core
+    // 核心
     ctx.globalAlpha = 1;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
@@ -677,13 +677,13 @@ class Bullet {
   _drawWave(ctx) {
     var r = this.size;
     var pulse = 1 + Math.sin((this._age || 0) * 8) * 0.2;
-    // Oscillating glow
+    // 振荡发光
     ctx.beginPath();
     ctx.arc(this.x, this.y, r * pulse * 1.5, 0, Math.PI * 2);
     ctx.fillStyle = this.color;
     ctx.globalAlpha = 0.3;
     ctx.fill();
-    // Core
+    // 核心
     ctx.globalAlpha = 1;
     ctx.beginPath();
     ctx.arc(this.x, this.y, r * pulse, 0, Math.PI * 2);
@@ -696,14 +696,14 @@ class Bullet {
   }
 
   // ============================================================
-  //  TRAIL PARTICLES
+  //  拖尾粒子
   // ============================================================
   _emitTrail() {
     var game = window.game;
-    // Particle budget: pause trails once pool is 80% full
+    // 粒子预算: 对象池 80% 满时暂停拖尾
     if (game.particles.length >= GAME_CONFIG.BALANCE.MAX_PARTICLES * 0.8) return;
 
-    // Use particle pool instead of creating new objects (prevents GC pressure)
+    // 使用粒子对象池而非新建对象(防止 GC 压力)
     var p = game.getFromPool(game.particlePool, function() { return new Particle(); });
     if (!p) return;
 
@@ -713,7 +713,7 @@ class Bullet {
     p.vy = (Math.random() - 0.5) * 30;
     p.size = this.size * 0.45;
     p.color = this.trailColor;
-    p.life = 250; // ms
+    p.life = 250; // 毫秒
     p.maxLife = 250;
     p.alpha = 1;
     p.gravity = 0;
@@ -731,22 +731,22 @@ class Bullet {
   }
 
   // ============================================================
-  //  HIT HANDLING
+  //  命中处理
   // ============================================================
 
   /**
-   * Called by collision system when this bullet hits a target.
-   * @param {Object} target - The entity that was hit
-   * @returns {boolean} true if bullet is destroyed, false if it continues
+   * 碰撞系统在此子弹命中目标时调用。
+   * @param {Object} target - 被命中的实体
+   * @returns {boolean} 子弹被销毁返回 true,继续飞行返回 false
    */
   onHit(target) {
-    // Void rift execute: instant kill enemies below HP threshold
+    // 虚空裂隙斩杀: 低于 HP 阈值的敌人秒杀
     if (this.executeThreshold && target.hp && target.maxHp &&
         target.hp / target.maxHp < this.executeThreshold) {
       target.takeDamage(9999);
     }
 
-    // Ice / frost: slow + chance to freeze
+    // 冰/霜: 减速 + 几率冰冻
     if (this.slowAmount && this.slowDuration && target) {
       target.slowAmount = Math.max(target.slowAmount || 0, this.slowAmount);
       target.slowTimer = Math.max(target.slowTimer || 0, this.slowDuration);
@@ -765,7 +765,7 @@ class Bullet {
       }
     }
 
-    // Burn DoT
+    // 灼烧持续伤害
     if (this.burnDamage && this.burnDuration && target) {
       target.burnDamage = this.burnDamage;
       target.burnTimer = this.burnDuration;
@@ -776,7 +776,7 @@ class Bullet {
       target.burnDuration = 2000;
     }
 
-    // Poison DoT
+    // 中毒持续伤害
     if (this.poisonDamage && target) {
       target.poisonDamage = Math.max(target.poisonDamage || 0, this.poisonDamage);
       var pDur = this.poisonDuration || 3000;
@@ -789,7 +789,7 @@ class Bullet {
       }
     }
 
-    // Status: blind / sleep from bullet or faction mods
+    // 状态: 致盲/睡眠,来自子弹或流派修正
     if (target && this.blindChance && Math.random() < this.blindChance) {
       target._blindTimer = Math.max(target._blindTimer || 0, 2000);
     }
@@ -798,21 +798,21 @@ class Bullet {
       target._sleeping = true;
     }
 
-    // Lightning bolt: chain to nearby enemies
+    // 闪电: 连锁附近敌人
     if (this.chainCount && this.chainRange && !this._chainHit) {
       this._chainHit = true;
       this._doChainLightning(target);
     }
 
-    // Pierce: track per-target to avoid multi-hits on same frame
+    // 穿透: 逐目标追踪,避免同帧多次命中
     if (this.pierceCount > 0) {
       if (this._hitTargets && this._hitTargets.has(target)) {
-        return false; // already hit this target
+        return false; // 已命中该目标
       }
       this._hitTargets.add(target);
       this.pierceCount--;
       if (this.pierceCount <= 0) {
-        // Explosive on pierce depleted? Apply explosion on last hit
+        // 穿透耗尽时爆炸? 在最后一次命中时施加爆炸
         if (this.explosionRadius > 0 && !this._exploded) {
           this._exploded = true;
           this._doExplosion();
@@ -820,10 +820,10 @@ class Bullet {
         this._deactivate();
         return true;
       }
-      return false; // continues piercing
+      return false; // 继续穿透
     }
 
-    // Explosive: explode on first hit
+    // 爆炸: 首次命中即爆炸
     if (this.explosionRadius > 0 && !this._exploded) {
       this._exploded = true;
       this._doExplosion();
@@ -834,20 +834,20 @@ class Bullet {
   }
 
   /**
-   * Chain lightning: hit nearby enemies after hitting primary target.
-   * @param {Object} primaryTarget - The first enemy hit
+   * 连锁闪电: 命中主要目标后连锁附近敌人。
+   * @param {Object} primaryTarget - 首个被命中的敌人
    */
   _doChainLightning(primaryTarget) {
     var game = window.game;
-    var enemies = game.enemies;
-    if (!enemies) return;
+    if (!game) return;
 
     var chainCount = this.chainCount || 4;
     var chainRange = this.chainRange || 150;
     var falloff = 0.25;
-    var hit = [primaryTarget];
+    var visited = new Set([primaryTarget]);
     var current = primaryTarget;
     var chainDmg = this.damage * (1 - falloff);
+    var candidates = [];
 
     for (var i = 0; i < chainCount; i++) {
       if (!current) break;
@@ -855,14 +855,11 @@ class Bullet {
       var nextDistSq = Infinity;
       var rangeSq = chainRange * chainRange;
 
-      for (var k = 0; k < enemies.length; k++) {
-        var e = enemies[k];
-        if (!e.active) continue;
-        var isHit = false;
-        for (var h = 0; h < hit.length; h++) {
-          if (hit[h] === e) { isHit = true; break; }
-        }
-        if (isHit) continue;
+      // 半径网格查询候选(替代全量扫描;保留原活跃/距离/已命中判断)
+      game._getNearbyInRadius(current.x, current.y, chainRange, 'enemy', candidates);
+      for (var k = 0; k < candidates.length; k++) {
+        var e = candidates[k];
+        if (!e.active || visited.has(e)) continue;
 
         var dx = e.x - current.x;
         var dy = e.y - current.y;
@@ -874,11 +871,11 @@ class Bullet {
       }
 
       if (next) {
-        hit.push(next);
+        visited.add(next);
         if (typeof next.takeDamage === 'function') {
           next.takeDamage(chainDmg);
         }
-        // Spawn chain visual
+        // 生成连锁视觉
         this._spawnChainVisual(current.x, current.y, next.x, next.y);
         chainDmg *= (1 - falloff);
       }
@@ -887,7 +884,7 @@ class Bullet {
   }
 
   /**
-   * Spawn lightning visual between two points.
+   * 在两点之间生成闪电视觉。
    */
   _spawnChainVisual(x1, y1, x2, y2) {
     var game = window.game;
@@ -925,7 +922,7 @@ class Bullet {
   }
 
   // ============================================================
-  //  EXPLOSION
+  //  爆炸
   // ============================================================
   _onExpire() {
     if (this.explosionRadius > 0 && !this._exploded) {
@@ -1001,13 +998,13 @@ class Bullet {
   }
 
   // ============================================================
-  //  DEACTIVATION & POOL RETURN
+  //  失效与归还对象池
   // ============================================================
   _deactivate() {
     if (!this.active) return;
     this.active = false;
 
-    // Clear references to prevent leaks
+    // 清除引用防止泄漏
     this.homingTarget = null;
     this._hitTargets = null;
 
@@ -1016,31 +1013,31 @@ class Bullet {
   }
 }
 
-// Expose
+// 暴露
 window.Bullet = Bullet;
 
 
 // ============================================================
-//  BULLET PATTERNS
+//  弹道模式
 // ============================================================
 
 var BulletPatterns = {
 
   // ----------------------------------------------------------
-  //  HELPERS
+  //  辅助
   // ----------------------------------------------------------
 
   /**
-   * Internal: create a bullet from pool with given props, add to game.
-   * Returns the bullet (already active and registered).
+   * 内部: 从对象池创建给定属性的子弹并加入游戏。
+   * 返回子弹(已激活并注册)。
    */
   _create: function(props) {
-    // Scoped per-fire context injected by WeaponManager._fireWeapon — set and
-    // cleared within a single synchronous fire call, so it never leaks across
-    // frames or between different weapons. Only applies to player bullets.
+    // WeaponManager._fireWeapon 注入的单次开火上下文 — 在单个同步
+    // 开火调用中设置并清除,因此绝不在帧间或不同武器间泄漏。
+    // 仅应用于玩家子弹。
     var ctx = this._bulletCtx;
     if (ctx && props.category === 'playerBullet') {
-      // Inject faction modifiers; skip if props already has these set explicitly
+      // 注入流派修正;若 props 已显式设置这些值则跳过
       var fm = ctx.factionMods;
       if (fm) {
         if (fm.chainCount !== undefined   && props.chainCount === undefined)   props.chainCount   = fm.chainCount;
@@ -1069,10 +1066,10 @@ var BulletPatterns = {
         if (fm.pierceCount !== undefined && props.pierceCount === undefined) props.pierceCount = fm.pierceCount;
         if (fm.factionCritBonus !== undefined && props.factionCritBonus === undefined) props.factionCritBonus = fm.factionCritBonus;
         if (fm.critRate !== undefined && props.factionCritBonus === undefined) props.factionCritBonus = fm.critRate;
-        // Attach faction ID for on-hit effects
+        // 为命中效果附加流派 ID
         props.factionId = ctx.factionId || null;
       }
-      // Inject per-weapon config status (slow/burn/poison/chain etc. from WEAPONS entry)
+      // 注入每武器的配置状态(来自 WEAPONS 条目的减速/灼烧/中毒/连锁等)
       var wc = ctx.weaponCfg;
       if (wc) {
         if (wc.slowAmount !== undefined && props.slowAmount === undefined) props.slowAmount = wc.slowAmount;
@@ -1105,7 +1102,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  1. normal — Single bullet at given angle
+  //  1. normal — 沿给定角度发射的单发子弹
   // ----------------------------------------------------------
   normal: function(x, y, angle, speed, damage, color, trailColor) {
     var bullet = this._create({
@@ -1125,7 +1122,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  2. spread — N bullets in an arc
+  //  2. spread — 弧形 N 发子弹
   // ----------------------------------------------------------
   spread: function(x, y, count, spreadAngleDeg, speed, damage, color, trailColor, baseAngle) {
     var bullets = [];
@@ -1157,7 +1154,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  2b. spreadAimed — N bullets in an arc toward a specific direction
+  //  2b. spreadAimed — 朝指定方向的弧形 N 发子弹
   // ----------------------------------------------------------
   spreadAimed: function(x, y, count, spreadAngle, speed, damage, baseAngle, color, trailColor, category) {
     var bullets = [];
@@ -1186,7 +1183,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  3. homing — Bullet that curves toward target
+  //  3. homing — 向目标弯曲飞行的追踪弹
   // ----------------------------------------------------------
   homing: function(x, y, speed, damage, color, trailColor, target, homingStrength) {
     var str = typeof homingStrength === 'number' ? homingStrength : 0.05;
@@ -1213,13 +1210,13 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  4. laser — Fast, thin bullet
+  //  4. laser — 快速细长的子弹
   // ----------------------------------------------------------
   laser: function(x, y, speed, damage, color, trailColor) {
     var bullet = this._create({
       x: x, y: y,
       vx: 0,
-      vy: -speed,                // upward by default
+      vy: -speed,                // 默认向上
       speed: speed,
       damage: damage,
       color: color,
@@ -1233,12 +1230,12 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  5. orbital — Bullet spawned from an orbital position
+  //  5. orbital — 从环绕位置生成的子弹
   // ----------------------------------------------------------
   orbital: function(x, y, angle, radius, speed, damage, color, trailColor) {
     var spawnX = x + Math.cos(angle) * radius;
     var spawnY = y + Math.sin(angle) * radius;
-    // Direction: radial outward from center (x,y) through spawn point
+    // 方向: 从中心 (x,y) 经生成点径向向外
     var dirAngle = Math.atan2(spawnY - y, spawnX - x);
 
     var bullet = this._create({
@@ -1258,7 +1255,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  6. arc — Instant line damage (returns hit target array)
+  //  6. arc — 即时线伤害(返回命中目标数组)
   // ----------------------------------------------------------
   arc: function(x, y, target, damage, color, trailColor) {
     var game = window.game;
@@ -1269,14 +1266,14 @@ var BulletPatterns = {
     var lineLen = Math.sqrt(lineDx * lineDx + lineDy * lineDy);
     if (lineLen === 0) return hits;
 
-    var lineThickness = 6; // half-width of the hit zone
+    var lineThickness = 6; // 命中区域半宽
 
-    // Check all enemies against the line segment
+    // 检查线段范围内的所有敌人
     for (var i = game.enemies.length - 1; i >= 0; i--) {
       var enemy = game.enemies[i];
       if (!enemy.active) continue;
 
-      // Closest point on segment to enemy center
+      // 线段上距敌人中心最近的点
       var ex = enemy.x - x;
       var ey = enemy.y - y;
       var t = Math.max(0, Math.min(1, (ex * lineDx + ey * lineDy) / (lineLen * lineLen)));
@@ -1296,7 +1293,7 @@ var BulletPatterns = {
       }
     }
 
-    // Visual: particles along the line
+    // 视觉: 沿线的粒子
     var steps = 14;
     for (var j = 0; j <= steps; j++) {
       if (game.particles.length >= GAME_CONFIG.BALANCE.MAX_PARTICLES) break;
@@ -1343,7 +1340,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  7. boomerang — Bullet reverses after traveling range
+  //  7. boomerang — 飞行 range 距离后折返的子弹
   // ----------------------------------------------------------
   boomerang: function(x, y, angle, speed, range, damage, color, trailColor) {
     var bullet = this._create({
@@ -1366,7 +1363,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  8. pierce — Bullet that passes through N enemies
+  //  8. pierce — 可穿过 N 个敌人的子弹
   // ----------------------------------------------------------
   pierce: function(x, y, angle, speed, damage, pierceCount, color, trailColor) {
     var bullet = this._create({
@@ -1387,7 +1384,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  9. explosive — Slow bullet, explodes on hit or death
+  //  9. explosive — 慢速子弹,命中或死亡时爆炸
   // ----------------------------------------------------------
   explosive: function(x, y, angle, speed, damage, radius, color, trailColor) {
     var bullet = this._create({
@@ -1408,7 +1405,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  10. wave — Sinusoidal bullet
+  //  10. wave — 正弦波形子弹
   // ----------------------------------------------------------
   wave: function(x, y, angle, speed, damage, amplitude, frequency, color, trailColor) {
     var bullet = this._create({
@@ -1429,14 +1426,14 @@ var BulletPatterns = {
       originY: y
     });
 
-    // Store wave base angle for the update logic
+    // 为更新逻辑存储波形基础角度
     bullet._waveBaseAngle = angle;
 
     return [bullet];
   },
 
   // ----------------------------------------------------------
-  //  11. circle — N bullets in a full 360° circle
+  //  11. circle — 完整 360° 圆周的 N 发子弹
   // ----------------------------------------------------------
   circle: function(x, y, count, speed, damage, color, opts) {
     var bullets = [];
@@ -1466,7 +1463,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  12. aimed — N bullets aimed at target position with spread
+  //  12. aimed — 瞄准目标位置并带扩散的 N 发子弹
   // ----------------------------------------------------------
   aimed: function(x, y, count, targetX, targetY, speed, damage, color, spreadAngle, opts) {
     var bullets = [];
@@ -1501,7 +1498,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  12b. down — straight downward shot(s) (STG default)
+  //  12b. down — 直线向下射击(STG 默认)
   // ----------------------------------------------------------
   down: function(x, y, count, speed, damage, color, spreadAngle, opts) {
     var targetY = y + 800;
@@ -1509,20 +1506,20 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  12c. downSpread — fan of bullets firing downward
+  //  12c. downSpread — 向下射击的扇形弹幕
   // ----------------------------------------------------------
   downSpread: function(x, y, count, speed, damage, color, spreadAngle, opts) {
     return this.aimed(x, y, count || 3, x, y + 800, speed, damage, color, spreadAngle || 30, opts);
   },
 
   // ----------------------------------------------------------
-  //  13. spiralOut — Bullets in expanding spiral pattern
+  //  13. spiralOut — 扩展螺旋模式的子弹
   // ----------------------------------------------------------
   spiralOut: function(x, y, count, speed, damage, color, spreadAngle, opts) {
     var bullets = [];
     if (count <= 0) return bullets;
 
-    // Each bullet fires at an increasing angle offset, creating a spiral
+    // 每发子弹以递增的角度偏移发射,形成螺旋
     var offsetDeg = typeof spreadAngle === 'number' ? spreadAngle : 30;
     var offsetRad = offsetDeg * (Math.PI / 180);
 
@@ -1549,7 +1546,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  14. gravityWell — Bullet that pulls enemies toward it
+  //  14. gravityWell — 将敌人吸向自身的子弹
   // ----------------------------------------------------------
   gravityWell: function(x, y, angle, speed, damage, wellRadius, pullForce, color, trailColor) {
     var bullet = this._create({
@@ -1571,7 +1568,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  15. voidRift — Bullet with execute threshold
+  //  15. voidRift — 带斩杀阈值的子弹
   // ----------------------------------------------------------
   voidRift: function(x, y, angle, speed, damage, executeThreshold, color, trailColor) {
     var bullet = this._create({
@@ -1593,7 +1590,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  16. missile — Homing missile with explosion
+  //  16. missile — 带爆炸的追踪导弹
   // ----------------------------------------------------------
   missile: function(x, y, angle, speed, damage, homingStrength, explosionRadius, color, trailColor) {
     // 复用全局寻敌管理器，避免每枚导弹 O(n) 扫描
@@ -1622,7 +1619,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  17. needle — Fast, small, piercing bullet
+  //  17. needle — 快速微小的穿刺子弹
   // ----------------------------------------------------------
   needle: function(x, y, angle, speed, damage, color, trailColor) {
     var bullet = this._create({
@@ -1643,7 +1640,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  18. flame — Short range area damage
+  //  18. flame — 短距离范围伤害
   // ----------------------------------------------------------
   flame: function(x, y, angle, speed, damage, flameLength, color, trailColor) {
     var bullets = [];
@@ -1669,7 +1666,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  19. shuriken — Spinning projectile
+  //  19. shuriken — 旋转投射物
   // ----------------------------------------------------------
   shuriken: function(x, y, angle, speed, damage, spinSpeed, pierceCount, color, trailColor) {
     var bullet = this._create({
@@ -1691,7 +1688,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  20. lightningBolt — Chain lightning
+  //  20. lightningBolt — 连锁闪电
   // ----------------------------------------------------------
   lightningBolt: function(x, y, angle, speed, damage, chainCount, chainRange, color, trailColor) {
     var bullet = this._create({
@@ -1714,7 +1711,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  21. iceShard — Slows enemies
+  //  21. iceShard — 减速敌人
   // ----------------------------------------------------------
   iceShard: function(x, y, angle, speed, damage, slowAmount, slowDuration, color, trailColor) {
     var bullet = this._create({
@@ -1737,7 +1734,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  22. rocketBarrage — Multiple rockets
+  //  22. rocketBarrage — 多发火箭
   // ----------------------------------------------------------
   rocketBarrage: function(x, y, angle, speed, damage, rocketCount, explosionRadius, spreadAngle, color, trailColor) {
     var bullets = [];
@@ -1764,7 +1761,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  23. photonBeam — Continuous beam
+  //  23. photonBeam — 连续光束
   // ----------------------------------------------------------
   photonBeam: function(x, y, angle, speed, damage, beamWidth, color, trailColor) {
     var bullet = this._create({
@@ -1785,11 +1782,11 @@ var BulletPatterns = {
   },
 
   // ============================================================
-  //  FUSION WEAPON PATTERNS
+  //  融合武器弹道
   // ============================================================
 
   // ----------------------------------------------------------
-  //  F1. plasmaGun — Fast piercing plasma bolts
+  //  F1. plasmaGun — 快速穿刺等离子弹
   // ----------------------------------------------------------
   plasmaGun: function(x, y, angle, speed, damage, pierceCount, color, trailColor) {
     var bullet = this._create({
@@ -1810,7 +1807,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F2. smartSpread — Homing fan bullets
+  //  F2. smartSpread — 追踪扇形弹
   // ----------------------------------------------------------
   smartSpread: function(x, y, count, spreadAngleDeg, speed, damage, color, trailColor, homingStrength, homingRange, baseAngle) {
     var bullets = [];
@@ -1843,7 +1840,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F3. phantomBlade — Piercing boomerang
+  //  F3. phantomBlade — 穿刺回旋镖
   // ----------------------------------------------------------
   phantomBlade: function(x, y, angle, speed, range, damage, pierceCount, color, trailColor) {
     var bullet = this._create({
@@ -1867,7 +1864,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F4. shockwaveWep — Wave + explosion
+  //  F4. shockwaveWep — 波形 + 爆炸
   // ----------------------------------------------------------
   shockwaveWep: function(x, y, angle, speed, damage, waveAmplitude, waveFrequency, explosionRadius, color, trailColor) {
     var bullet = this._create({
@@ -1890,11 +1887,11 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F5. plagueFlame — Penetrating burning flame
+  //  F5. plagueFlame — 穿透灼烧火焰
   // ----------------------------------------------------------
   plagueFlame: function(x, y, angle, speed, damage, flameLength, pierceCount, burnDamage, poisonDamage, poisonDuration, color, trailColor) {
     var bullets = [];
-    // Fire 3 flames in a tight spread for plague effect
+    // 以紧密扇形发射 3 道火焰,实现瘟疫效果
     for (var i = -1; i <= 1; i++) {
       var a = angle + i * 0.08;
       var bullet = this._create({
@@ -1922,7 +1919,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F6. thunderIce — Freezing chain lightning bolt
+  //  F6. thunderIce — 冰冻连锁闪电
   // ----------------------------------------------------------
   thunderIce: function(x, y, angle, speed, damage, chainCount, chainRange, slowAmount, slowDuration, color, trailColor) {
     var bullet = this._create({
@@ -1949,7 +1946,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F7. deathStorm — Homing spinning blade swarm
+  //  F7. deathStorm — 追踪旋转飞刃群
   // ----------------------------------------------------------
   deathStorm: function(x, y, angle, speed, damage, missileCount, homingStrength, homingRange, spinSpeed, pierceCount, color, trailColor) {
     var bullets = [];
@@ -1979,7 +1976,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F8. singularityBeam — Gravity well + void rift
+  //  F8. singularityBeam — 重力井 + 虚空裂隙
   // ----------------------------------------------------------
   singularityBeam: function(x, y, angle, speed, damage, wellRadius, pullForce, wellDamage, executeThreshold, color, trailColor) {
     var bullet = this._create({
@@ -2003,7 +2000,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F9. clusterBomb — Homing missiles that create gravity wells
+  //  F9. clusterBomb — 创造重力井的追踪导弹
   // ----------------------------------------------------------
   clusterBomb: function(x, y, angle, speed, damage, missileCount, explosionRadius, homingStrength, wellRadius, pullForce, color, trailColor) {
     var bullets = [];
@@ -2034,11 +2031,11 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F10. elementCannon — Alternating fire/ice element shots
+  //  F10. elementCannon — 交替火/冰元素射击
   // ----------------------------------------------------------
   _elementCannonToggle: false,
   elementCannon: function(x, y, angle, speed, damage, burnDamage, burnDuration, slowAmount, slowDuration, color, trailColor) {
-    // Toggle between fire and ice shots
+    // 在火与冰射击之间切换
     this._elementCannonToggle = !this._elementCannonToggle;
     var isFire = this._elementCannonToggle;
     var bullet = this._create({
@@ -2064,7 +2061,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F11. thunderMissile — Lightning chain homing missiles
+  //  F11. thunderMissile — 闪电连锁追踪导弹
   // ----------------------------------------------------------
   thunderMissile: function(x, y, angle, speed, damage, missileCount, homingStrength, explosionRadius, chainCount, chainRange, color, trailColor) {
     var bullets = [];
@@ -2095,7 +2092,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F12. gravityBlade — Gravity-pulling boomerang blades
+  //  F12. gravityBlade — 引力吸引的回旋镖飞刃
   // ----------------------------------------------------------
   gravityBlade: function(x, y, angle, speed, range, damage, spinSpeed, pierceCount, wellRadius, pullForce, color, trailColor) {
     var bullet = this._create({
@@ -2122,7 +2119,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F13. voidRocket — Void explosion homing rockets
+  //  F13. voidRocket — 虚空爆炸追踪火箭
   // ----------------------------------------------------------
   voidRocket: function(x, y, angle, speed, damage, missileCount, homingStrength, explosionRadius, executeThreshold, color, trailColor) {
     var bullets = [];
@@ -2152,7 +2149,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F14. photonNeedle — Ultra-fast photon piercing needles
+  //  F14. photonNeedle — 超高速光子穿刺针
   // ----------------------------------------------------------
   photonNeedle: function(x, y, angle, speed, damage, bulletCount, pierceCount, color, trailColor) {
     var bullets = [];
@@ -2179,7 +2176,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N1. flameThrower — Wide cone flame burst with burn
+  //  N1. flameThrower — 带灼烧的宽锥形火焰爆发
   // ----------------------------------------------------------
   flameThrower: function(x, y, angle, speed, damage, flameAngle, flameCount, burnDamage, burnDuration, color, trailColor) {
     var bullets = [];
@@ -2209,7 +2206,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N2. frostCannon — Single large frost bullet with slow
+  //  N2. frostCannon — 带减速的单发大型霜冻弹
   // ----------------------------------------------------------
   frostCannon: function(x, y, angle, speed, damage, slowAmount, slowDuration, color, trailColor) {
     var bullet = this._create({
@@ -2231,7 +2228,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N3. lightningGun — Chain lightning bolt
+  //  N3. lightningGun — 连锁闪电
   // ----------------------------------------------------------
   lightningGun: function(x, y, angle, speed, damage, chainCount, chainRange, color, trailColor) {
     var bullet = this._create({
@@ -2253,7 +2250,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N4. rocketLauncher — Single heavy rocket with big explosion
+  //  N4. rocketLauncher — 大型爆炸的单发重型火箭
   // ----------------------------------------------------------
   rocketLauncher: function(x, y, angle, speed, damage, explosionRadius, color, trailColor) {
     var bullet = this._create({
@@ -2274,7 +2271,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N5. mineLayer — Drops stationary mines that explode
+  //  N5. mineLayer — 投放会爆炸的固定地雷
   // ----------------------------------------------------------
   mineLayer: function(x, y, angle, speed, damage, explosionRadius, mineCount, color, trailColor) {
     var bullets = [];
@@ -2302,7 +2299,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N6. energyWhip — 360° radial burst (short range)
+  //  N6. energyWhip — 360° 径向爆发(短距离)
   // ----------------------------------------------------------
   energyWhip: function(x, y, angle, speed, damage, whipCount, color, trailColor) {
     var bullets = [];
@@ -2329,7 +2326,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N7. sawBlade — Spinning saw with high pierce
+  //  N7. sawBlade — 高穿透的旋转电锯
   // ----------------------------------------------------------
   sawBlade: function(x, y, angle, speed, damage, spinSpeed, pierceCount, color, trailColor) {
     var bullet = this._create({
@@ -2351,7 +2348,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N8. venomGun — Large toxic bullet with poison DOT
+  //  N8. venomGun — 带中毒持续伤害的大型毒弹
   // ----------------------------------------------------------
   venomGun: function(x, y, angle, speed, damage, pierceCount, poisonDamage, poisonDuration, color, trailColor) {
     var bullet = this._create({
@@ -2375,7 +2372,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N9. magnetGun — Gravity well bullet that pulls enemies
+  //  N9. magnetGun — 吸拉敌人的重力井子弹
   // ----------------------------------------------------------
   magnetGun: function(x, y, angle, speed, damage, wellRadius, pullForce, color, trailColor) {
     var bullet = this._create({
@@ -2397,7 +2394,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N10. blackHoleGen — Slow singularity with gravity + execute
+  //  N10. blackHoleGen — 带引力 + 斩杀的慢速奇点
   // ----------------------------------------------------------
   blackHoleGen: function(x, y, angle, speed, damage, wellRadius, pullForce, wellDamage, executeThreshold, color, trailColor) {
     var bullet = this._create({
@@ -2421,7 +2418,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F15. venomFlame — Short-range burning flame (orange/green)
+  //  F15. venomFlame — 短距离灼烧火焰(橙/绿)
   // ----------------------------------------------------------
   venomFlame: function(x, y, angle, speed, damage, flameLength, pierceCount, burnDamage, color, trailColor) {
     var bullets = [];
@@ -2448,7 +2445,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F16. frostStorm — Rotating ice shard storm
+  //  F16. frostStorm — 旋转冰晶风暴
   // ----------------------------------------------------------
   frostStorm: function(x, y, angle, speed, damage, spinSpeed, pierceCount, slowAmount, slowDuration, color, trailColor) {
     var bullets = [];
@@ -2482,7 +2479,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F17. thunderShock — Chain lightning wave
+  //  F17. thunderShock — 连锁闪电波形
   // ----------------------------------------------------------
   thunderShock: function(x, y, angle, speed, damage, chainCount, chainRange, waveAmplitude, waveFrequency, stunDuration, color, trailColor) {
     var bullet = this._create({
@@ -2507,7 +2504,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F18. holyLight — Homing piercing light beams
+  //  F18. holyLight — 追踪穿刺圣光
   // ----------------------------------------------------------
   holyLight: function(x, y, angle, speed, damage, homingStrength, homingRange, pierceCount, color, trailColor) {
     var bullets = [];
@@ -2537,7 +2534,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F19. shadowNeedle — Fast dark piercing needles
+  //  F19. shadowNeedle — 快速暗影穿刺针
   // ----------------------------------------------------------
   shadowNeedle: function(x, y, angle, speed, damage, bulletCount, pierceCount, spinSpeed, color, trailColor) {
     var bullets = [];
@@ -2566,7 +2563,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F20. electricWave — Wave motion with chain lightning
+  //  F20. electricWave — 带连锁闪电的波形运动
   // ----------------------------------------------------------
   electricWave: function(x, y, angle, speed, damage, waveAmplitude, waveFrequency, chainCount, chainRange, color, trailColor) {
     var bullet = this._create({
@@ -2590,7 +2587,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F21. napalm — Explosive flame pool bomb
+  //  F21. napalm — 爆炸火焰池炸弹
   // ----------------------------------------------------------
   napalm: function(x, y, angle, speed, damage, explosionRadius, burnDamage, burnDuration, flamePoolRadius, color, trailColor) {
     var bullet = this._create({
@@ -2614,7 +2611,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F22. photonTracker — Homing laser beam
+  //  F22. photonTracker — 追踪激光束
   // ----------------------------------------------------------
   photonTracker: function(x, y, angle, speed, damage, homingStrength, homingRange, beamWidth, color, trailColor) {
     var bullet = this._create({
@@ -2637,7 +2634,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F23. scatterSatellite — Orbital scatter shot
+  //  F23. scatterSatellite — 轨道散射射击
   // ----------------------------------------------------------
   scatterSatellite: function(x, y, angle, speed, damage, orbitRadius, orbitSpeed, orbitCount, bulletCount, spreadAngle, color, trailColor) {
     var bullets = [];
@@ -2667,7 +2664,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  F24. piercingExplosive — Piercing rounds that explode
+  //  F24. piercingExplosive — 命中后爆炸的穿刺弹
   // ----------------------------------------------------------
   piercingExplosive: function(x, y, angle, speed, damage, pierceCount, explosionRadius, explosionDamage, color, trailColor) {
     var bullet = this._create({
@@ -2690,7 +2687,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N11. beamRifle — Focused piercing beam
+  //  N11. beamRifle — 聚焦穿刺光束
   // ----------------------------------------------------------
   beamRifle: function(x, y, angle, speed, damage, pierceCount, beamWidth, color, trailColor) {
     var bullet = this._create({
@@ -2711,7 +2708,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N12. spreadBeam — Wide cone beam burst
+  //  N12. spreadBeam — 宽锥形光束爆发
   // ----------------------------------------------------------
   spreadBeam: function(x, y, angle, speed, damage, bulletCount, spreadAngle, color, trailColor) {
     var bullets = [];
@@ -2740,7 +2737,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N13. pulseBeam — Rapid multi-pulse beam
+  //  N13. pulseBeam — 快速多脉冲光束
   // ----------------------------------------------------------
   pulseBeam: function(x, y, angle, speed, damage, pulseCount, pulseInterval, color, trailColor) {
     var bullets = [];
@@ -2768,7 +2765,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N14. sniperBeam — Ultra-long range precision beam
+  //  N14. sniperBeam — 超长距离精密光束
   // ----------------------------------------------------------
   sniperBeam: function(x, y, angle, speed, damage, beamWidth, color, trailColor) {
     var bullet = this._create({
@@ -2789,7 +2786,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N15. crossBeam — Five-direction cross beam
+  //  N15. crossBeam — 五向十字光束
   // ----------------------------------------------------------
   crossBeam: function(x, y, angle, speed, damage, beamCount, color, trailColor) {
     var bullets = [];
@@ -2817,7 +2814,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N16. buckshot — Wide shotgun spread
+  //  N16. buckshot — 宽散弹枪扩散
   // ----------------------------------------------------------
   buckshot: function(x, y, angle, speed, damage, pelletCount, spreadAngle, color, trailColor) {
     var bullets = [];
@@ -2846,7 +2843,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N17. railgun — Ultra-fast penetrating round
+  //  N17. railgun — 超高速穿透弹
   // ----------------------------------------------------------
   railgun: function(x, y, angle, speed, damage, pierceCount, color, trailColor) {
     var bullet = this._create({
@@ -2867,7 +2864,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N18. slugRound — Heavy slow projectile
+  //  N18. slugRound — 重型慢速投射物
   // ----------------------------------------------------------
   slugRound: function(x, y, angle, speed, damage, color, trailColor) {
     var bullet = this._create({
@@ -2888,7 +2885,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N19. plasmaCutter — Short-range plasma cutting beams
+  //  N19. plasmaCutter — 短距离等离子切割光束
   // ----------------------------------------------------------
   plasmaCutter: function(x, y, angle, speed, damage, cutCount, cutAngle, color, trailColor) {
     var bullets = [];
@@ -2917,7 +2914,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N20. chainSaw — Rapid close-range rotating saw blades
+  //  N20. chainSaw — 快速近距离旋转电锯刃
   // ----------------------------------------------------------
   chainSaw: function(x, y, angle, speed, damage, sawCount, sawAngle, pierceCount, spinSpeed, color, trailColor) {
     var bullets = [];
@@ -2947,7 +2944,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N21. teslaField — Deployable electric chain field
+  //  N21. teslaField — 可部署的电动连锁场
   // ----------------------------------------------------------
   teslaField: function(x, y, angle, speed, damage, chainCount, chainRange, fieldDuration, color, trailColor) {
     var bullet = this._create({
@@ -2969,7 +2966,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N22. flamePuddle — Dropped fire puddle
+  //  N22. flamePuddle — 掉落火焰池
   // ----------------------------------------------------------
   flamePuddle: function(x, y, angle, speed, damage, puddleDuration, burnDamage, burnDuration, color, trailColor) {
     var bullet = this._create({
@@ -2992,7 +2989,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N23. frostMine — Freezing mine
+  //  N23. frostMine — 冰冻地雷
   // ----------------------------------------------------------
   frostMine: function(x, y, angle, speed, damage, mineCount, explosionRadius, slowAmount, slowDuration, color, trailColor) {
     var bullets = [];
@@ -3025,7 +3022,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N24. acidSplash — Acid pool
+  //  N24. acidSplash — 酸液池
   // ----------------------------------------------------------
   acidSplash: function(x, y, angle, speed, damage, pierceCount, poisonDamage, poisonDuration, color, trailColor) {
     var bullet = this._create({
@@ -3049,7 +3046,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N25. droneSwarm — Homing drone swarm
+  //  N25. droneSwarm — 追踪无人机群
   // ----------------------------------------------------------
   droneSwarm: function(x, y, angle, speed, damage, droneCount, homingStrength, homingRange, color, trailColor) {
     var bullets = [];
@@ -3078,7 +3075,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N26. bouncingBullet — Standard bullet (bounce flavor)
+  //  N26. bouncingBullet — 标准子弹(反弹风格)
   // ----------------------------------------------------------
   bouncingBullet: function(x, y, angle, speed, damage, bounceCount, color, trailColor) {
     var bullet = this._create({
@@ -3099,7 +3096,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N27. sonicWave — Wide sonic wave
+  //  N27. sonicWave — 宽阔音波
   // ----------------------------------------------------------
   sonicWave: function(x, y, angle, speed, damage, waveCount, spreadAngle, color, trailColor) {
     var bullets = [];
@@ -3128,7 +3125,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N28. phaseBlade — Wave motion piercing blade
+  //  N28. phaseBlade — 波形运动穿刺飞刃
   // ----------------------------------------------------------
   phaseBlade: function(x, y, angle, speed, damage, pierceCount, waveAmplitude, waveFrequency, color, trailColor) {
     var bullet = this._create({
@@ -3154,7 +3151,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N29. lifestealBlade — Standard projectile (lifesteal from stats)
+  //  N29. lifestealBlade — 标准投射物(吸血来自属性)
   // ----------------------------------------------------------
   lifestealBlade: function(x, y, angle, speed, damage, lifestealPercent, color, trailColor) {
     var bullet = this._create({
@@ -3175,7 +3172,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N30. delayedBomb — Delayed explosion bomb
+  //  N30. delayedBomb — 延时爆炸弹
   // ----------------------------------------------------------
   delayedBomb: function(x, y, angle, speed, damage, delayTime, explosionRadius, color, trailColor) {
     var bullet = this._create({
@@ -3196,7 +3193,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N31. iceFlame — Alternating ice/fire hybrid
+  //  N31. iceFlame — 交替冰/火混合
   // ----------------------------------------------------------
   _iceFlameToggle: false,
   iceFlame: function(x, y, angle, speed, damage, burnDamage, burnDuration, slowAmount, slowDuration, color, trailColor) {
@@ -3223,7 +3220,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N32. plasmaStorm — Plasma chain explosion storm
+  //  N32. plasmaStorm — 等离子连锁爆炸风暴
   // ----------------------------------------------------------
   plasmaStorm: function(x, y, angle, speed, damage, chainCount, chainRange, explosionRadius, color, trailColor) {
     var bullet = this._create({
@@ -3246,7 +3243,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N33. voidBeam — Piercing void beam with execute
+  //  N33. voidBeam — 带斩杀的穿刺虚空光束
   // ----------------------------------------------------------
   voidBeam: function(x, y, angle, speed, damage, pierceCount, executeThreshold, color, trailColor) {
     var bullet = this._create({
@@ -3268,7 +3265,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N34. gravityMissile — Homing missile with gravity well
+  //  N34. gravityMissile — 带重力井的追踪导弹
   // ----------------------------------------------------------
   gravityMissile: function(x, y, angle, speed, damage, homingStrength, explosionRadius, wellRadius, pullForce, color, trailColor) {
     var bullet = this._create({
@@ -3293,7 +3290,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N35. thunderBoomerang — Boomerang with chain lightning
+  //  N35. thunderBoomerang — 带连锁闪电的回旋镖
   // ----------------------------------------------------------
   thunderBoomerang: function(x, y, angle, speed, damage, range, chainCount, chainRange, color, trailColor) {
     var bullet = this._create({
@@ -3319,7 +3316,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N36. splitter — Piercing bullet that splits fragments on hit
+  //  N36. splitter — 命中时分裂碎片的穿刺弹
   // ----------------------------------------------------------
   splitter: function(x, y, angle, speed, damage, pierceCount, color, trailColor) {
     var bullet = this._create({
@@ -3340,7 +3337,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N37. bouncer — Bouncing chain bullet, damage increases per bounce
+  //  N37. bouncer — 反弹连锁弹,每次反弹伤害递增
   // ----------------------------------------------------------
   bouncer: function(x, y, angle, speed, damage, chainCount, chainRange, color, trailColor) {
     var bullet = this._create({
@@ -3362,7 +3359,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N38. shockRing — Expanding shock ring that pushes enemies
+  //  N38. shockRing — 推开敌人的扩展冲击环
   // ----------------------------------------------------------
   shockRing: function(x, y, angle, speed, damage, ringCount, color, trailColor) {
     var bullets = [];
@@ -3389,7 +3386,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N39. growing — Bullet grows in size the further it travels
+  //  N39. growing — 飞得越远体型越大的子弹
   // ----------------------------------------------------------
   growing: function(x, y, angle, speed, damage, growingScale, color, trailColor) {
     var scale = growingScale || 1.6;
@@ -3411,7 +3408,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N40. warp — High-speed piercing warp needle
+  //  N40. warp — 高速穿刺跃迁针
   // ----------------------------------------------------------
   warp: function(x, y, angle, speed, damage, pierceCount, color, trailColor) {
     var bullet = this._create({
@@ -3432,12 +3429,12 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N41. mirror — Fires symmetric bullets to both sides
+  //  N41. mirror — 向两侧对称发射子弹
   // ----------------------------------------------------------
   mirror: function(x, y, angle, speed, damage, spreadAngle, color, trailColor) {
     var bullets = [];
     var halfAngle = (spreadAngle || 90) * Math.PI / 180 / 2;
-    // Left side
+    // 左侧
     var b1 = this._create({
       x: x, y: y,
       vx: Math.cos(angle - halfAngle) * speed,
@@ -3452,7 +3449,7 @@ var BulletPatterns = {
       lifetime: 2.5
     });
     bullets.push(b1);
-    // Right side
+    // 右侧
     var b2 = this._create({
       x: x, y: y,
       vx: Math.cos(angle + halfAngle) * speed,
@@ -3471,7 +3468,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N42. ringNova — Expanding ring that shatters into homing fragments
+  //  N42. ringNova — 碎裂为追踪碎片的扩展环
   // ----------------------------------------------------------
   ringNova: function(x, y, angle, speed, damage, ringCount, homingStrength, homingRange, color, trailColor) {
     var bullets = [];
@@ -3499,7 +3496,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N43. plasmaWeb — Bullets form chain lightning web between them
+  //  N43. plasmaWeb — 子弹之间形成连锁闪电网
   // ----------------------------------------------------------
   plasmaWeb: function(x, y, angle, speed, damage, webCount, chainCount, chainRange, color, trailColor) {
     var bullets = [];
@@ -3529,7 +3526,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N44. implosion — Gravity well with execute, implosion explosion
+  //  N44. implosion — 带斩杀的重力井,内爆爆炸
   // ----------------------------------------------------------
   implosion: function(x, y, angle, speed, damage, wellRadius, pullForce, explosionRadius, executeThreshold, color, trailColor) {
     var bullet = this._create({
@@ -3553,7 +3550,7 @@ var BulletPatterns = {
   },
 
   // ----------------------------------------------------------
-  //  N45. vitalChain — Chain lightning with lifesteal per bounce
+  //  N45. vitalChain — 每次弹射带吸血的连锁闪电
   // ----------------------------------------------------------
   vitalChain: function(x, y, angle, speed, damage, chainCount, chainRange, lifestealPercent, color, trailColor) {
     var bullet = this._create({
@@ -3577,5 +3574,5 @@ var BulletPatterns = {
 
 };
 
-// Expose
+// 暴露
 window.BulletPatterns = BulletPatterns;

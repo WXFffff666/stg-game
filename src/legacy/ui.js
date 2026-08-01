@@ -1,13 +1,13 @@
 /**
- * STG Game UI Manager
- * Handles all DOM-based UI: HUD updates, menus, screens, overlays, toasts.
+ * STG 游戏 UI 管理器
+ * 处理所有基于 DOM 的 UI: HUD 更新、菜单、界面、覆盖层、toast。
  *
- * Global: window.UIManager = class, window.ui = singleton instance
- * Reads game state from window.game, reads config from GAME_CONFIG
+ * 全局对象: window.UIManager = 类, window.ui = 单例实例
+ * 从 window.game 读取游戏状态,从 GAME_CONFIG 读取配置
  */
 
-// Pre-index skill configs by id once (lazy). Avoids an O(skills) linear scan
-// per slot per HUD update when 60+ skills are learned.
+// 一次性(惰性)按 id 为技能配置预建索引。避免 O(skills) 线性扫描
+// 当学习 60+ 个技能时,每次 HUD 更新对每个槽位都会如此。
 var _skillCfgMap = null;
 function _getSkillCfgMap() {
   if (_skillCfgMap) return _skillCfgMap;
@@ -35,7 +35,7 @@ class UIManager {
   }
 
   constructor() {
-    // Cache frequently accessed DOM elements
+    // 缓存频繁访问的 DOM 元素
     const gid = (id) => document.getElementById(id);
 
     // HUD
@@ -52,7 +52,7 @@ class UIManager {
     this.elWeaponGrid = gid('weapon-grid');
     this.elWeaponPassiveRow = gid('weapon-passive-row');
 
-    // HUD - Wave display
+    // HUD - 波次显示
     this.elWaveDisplay = gid('wave-display');
     this.elWaveProgress = gid('wave-progress');
     this.elWaveProgressFill = gid('wave-progress-fill');
@@ -60,42 +60,42 @@ class UIManager {
     this._waveFadeTimer = null;
     this._lastWaveNumber = 0;
 
-    // HUD - Boss HP bar
+    // HUD - Boss 血条
     this.elBossBar = gid('boss-bar');
     this.elBossName = gid('boss-name');
     this.elBossHpFill = gid('boss-hp-fill');
     this.elBossHpPct = gid('boss-hp-pct');
 
-    // HUD - Skill bar
+    // HUD - 技能栏
     this.elSkillBar = gid('skill-bar');
     this.elActiveSkillRow = gid('active-skill-row');
     this.elPassiveSkillRow = gid('passive-skill-row');
 
-    // HUD - Weapon bar
+    // HUD - 武器栏
     this.elWeaponBar = gid('weapon-bar');
 
-    // HUD - Buff bar
+    // HUD - 增益栏
     this.elBuffBar = gid('buff-bar');
 
-    // Low HP warning
+    // 低 HP 警告
     this.elLowHpWarning = gid('low-hp-warning');
     this._lowHpActive = false;
     this._lowHpCritical = false;
 
-    // Toast / Pause
+    // Toast / 暂停
     this.elToast = gid('toast');
     this.elPauseOverlay = gid('pause-overlay');
 
-    // Menu buttons
+    // 菜单按钮
     this.elBtnStart = gid('btn-start');
     this.elBtnLeaderboard = gid('btn-leaderboard');
     this.elBtnHowto = gid('btn-howto');
     this.elBtnBackMenu = gid('btn-back-menu');
 
-    // Star coin earned display (reused for gold)
+    // 星币获得显示(复用于金币)
     this.elStarCoinEarned = gid('star-coin-earned');
 
-    // Meta Shop
+    // 元商店
     this.elMetaShopScreen = gid('meta-shop-screen');
     this.elMetaShopCoins = gid('meta-shop-coins');
     this.elMetaShopItems = gid('meta-shop-items');
@@ -103,7 +103,7 @@ class UIManager {
     this._buffBarDirty = true;
     this._buffBarCache = '';
 
-    // Screens
+    // 界面
     this.elMenuScreen = gid('menu-screen');
     this.elCharSelectScreen = gid('char-select-screen');
     this.elCharSelect = gid('char-select');
@@ -121,30 +121,30 @@ class UIManager {
     this.elHowtoScreen = gid('howto-screen');
     this.elBtnBackFromHowto = gid('btn-back-from-howto');
 
-    // Fusion notification
+    // 融合通知
     this.elFusionNotification = gid('fusion-notification');
     this.elFusionDesc = gid('fusion-notification-desc');
 
-    // Fusion notification click handler — show fusion confirm overlay
+    // 融合通知 click handler — show fusion confirm overlay
     if (this.elFusionNotification) {
       this.elFusionNotification.addEventListener('click', () => {
         this._onFusionNotificationClick();
       });
     }
 
-    // Toast timer ref
+    // Toast 计时器引用
     this._toastTimer = null;
 
-    // Combo fade timer
+    // 连击淡出计时器
     this._comboFadeTimer = null;
 
-    // Fusion notification timer
+    // 融合通知 timer
     this._fusionNotificationTimer = null;
 
     this.elStatusPanel = gid('status-panel');
     this.elStatusContent = gid('status-panel-content');
 
-    // Callbacks (set by main.js)
+    // 回调(由 main.js 设置)
     this.onStartGame = null;       // (factionId) => {}
     this.onSkillSelected = null;   // (skillId) => {}
     this.onRestart = null;         // () => {}
@@ -152,12 +152,12 @@ class UIManager {
     this.onPauseToggle = null;     // () => {}
     this.onFusionExecute = null;   // (fusionData) => {}
 
-    // Init
+    // 初始化
     this._attachEvents();
   }
 
   // ====================================================================
-  //  Screen Management
+  //  界面管理
   // ====================================================================
 
   showScreen(id) {
@@ -171,7 +171,7 @@ class UIManager {
     for (let i = 0; i < screens.length; i++) {
       screens[i].style.display = 'none';
     }
-    // Also hide level-up (it's not .menu-screen)
+    // 同时隐藏升级界面(它不是 .menu-screen)
     if (this.elLevelUp) this.elLevelUp.style.display = 'none';
   }
 
@@ -179,7 +179,7 @@ class UIManager {
     if (this.elHud) this.elHud.style.display = 'flex';
     var toolbar = document.getElementById('hud-toolbar');
     if (toolbar) toolbar.style.display = 'flex';
-    // HUD updates via core.js game loop (single RAF)
+    // HUD 通过 core.js 游戏循环更新(单一 RAF)
   }
 
   hideHUD() {
@@ -190,11 +190,11 @@ class UIManager {
   }
 
   // ====================================================================
-  //  Event Wiring (attached once on init)
+  //  事件接线(初始化时绑定一次)
   // ====================================================================
 
   _attachEvents() {
-    // Menu screen buttons
+    // 菜单界面按钮
     if (this.elBtnStart) {
       this.elBtnStart.addEventListener('click', () => {
         this._showCharacterSelectScreen();
@@ -213,7 +213,7 @@ class UIManager {
       });
     }
 
-    // Codex button
+    // 图鉴按钮
     const btnCodex = document.getElementById('btn-codex');
     if (btnCodex) {
       btnCodex.addEventListener('click', () => {
@@ -221,7 +221,7 @@ class UIManager {
       });
     }
 
-    // Settings button
+    // 设置按钮
     const btnSettings = document.getElementById('btn-settings');
     if (btnSettings) {
       btnSettings.addEventListener('click', () => {
@@ -229,7 +229,7 @@ class UIManager {
       });
     }
 
-    // Meta Shop button (main menu)
+    // 元商店 button (main menu)
     const btnMetaShop = document.getElementById('btn-meta-shop');
     if (btnMetaShop) {
       btnMetaShop.addEventListener('click', () => {
@@ -237,7 +237,7 @@ class UIManager {
       });
     }
 
-    // Meta Shop back button
+    // 元商店 back button
     const btnBackFromShop = document.getElementById('btn-back-from-shop');
     if (btnBackFromShop) {
       btnBackFromShop.addEventListener('click', () => {
@@ -245,7 +245,7 @@ class UIManager {
       });
     }
 
-    // Meta Shop tabs (consumable / permanent)
+    // 元商店 tabs (consumable / permanent)
     const metaShopTabs = document.querySelectorAll('.meta-shop-tab');
     for (var t = 0; t < metaShopTabs.length; t++) {
       (function(self, tab) {
@@ -258,7 +258,7 @@ class UIManager {
       })(this, metaShopTabs[t]);
     }
 
-    // Back buttons (multiple may share same ID convention)
+    // 返回按钮(多个可能共享相同 ID 约定)
     const backButtons = document.querySelectorAll('#btn-back-menu');
     for (let i = 0; i < backButtons.length; i++) {
       backButtons[i].addEventListener('click', () => {
@@ -278,7 +278,7 @@ class UIManager {
       });
     }
 
-    // Codex back button
+    // 图鉴返回按钮
     const btnBackFromCodex = document.getElementById('btn-back-from-codex');
     if (btnBackFromCodex) {
       btnBackFromCodex.addEventListener('click', () => {
@@ -286,7 +286,7 @@ class UIManager {
       });
     }
 
-    // Settings back button
+    // 设置返回按钮
     const btnBackFromSettings = document.getElementById('btn-back-from-settings');
     if (btnBackFromSettings) {
       btnBackFromSettings.addEventListener('click', () => {
@@ -294,7 +294,7 @@ class UIManager {
       });
     }
 
-    // Character select back button
+    // 角色选择返回按钮
     const btnBackFromChar = document.getElementById('btn-back-from-char');
     if (btnBackFromChar) {
       btnBackFromChar.addEventListener('click', () => {
@@ -302,18 +302,18 @@ class UIManager {
       });
     }
 
-    // Codex tabs
+    // 图鉴标签页
     const codexTabs = document.querySelectorAll('.codex-tab');
     for (const tab of codexTabs) {
       tab.addEventListener('click', () => {
-        // Remove active from all tabs
+        // 从所有标签页移除 active
         for (const t of codexTabs) t.classList.remove('active');
         tab.classList.add('active');
         this._renderCodexContent(tab.dataset.tab);
       });
     }
 
-    // Settings sliders
+    // 设置滑块
     const masterVol = document.getElementById('master-volume');
     const sfxVol = document.getElementById('sfx-volume');
     const musicVol = document.getElementById('music-volume');
@@ -347,10 +347,10 @@ class UIManager {
       } catch (e) { /* 回填失败则保持 HTML 默认值 */ }
     }
 
-    // Effects quality select
+    // 特效质量下拉
     const effectsQuality = document.getElementById('effects-quality');
     if (effectsQuality) {
-      // Load saved preference
+      // 加载已保存的偏好
       try {
         var savedQuality = localStorage.getItem('stg_effects_quality');
         if (savedQuality) effectsQuality.value = savedQuality;
@@ -368,7 +368,7 @@ class UIManager {
       }
     }
 
-    // Fullscreen toggle (delegates to unified window.toggleFullscreen in core.js)
+    // 全屏开关(委托给 core.js 中的统一 window.toggleFullscreen)
     const fullscreenToggle = document.getElementById('fullscreen-toggle');
     if (fullscreenToggle) {
       fullscreenToggle.addEventListener('change', () => {
@@ -376,7 +376,7 @@ class UIManager {
           window.toggleFullscreen();
         }
       });
-      // Note: fullscreenchange sync is handled globally in core.js init()
+      // 注意: fullscreenchange 同步由 core.js init() 全局处理
     }
 
     // 重置数据按钮
@@ -387,7 +387,7 @@ class UIManager {
       });
     }
 
-    // Game Over buttons
+    // 游戏结束按钮
     if (this.elBtnRestart) {
       this.elBtnRestart.addEventListener('click', () => {
         if (this.onRestart) this.onRestart();
@@ -400,17 +400,17 @@ class UIManager {
       });
     }
 
-    // Keyboard pause
+    // 键盘暂停
     document.addEventListener('keydown', (e) => {
       if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
-        // Only toggle during gameplay
+        // 仅在对局中切换
         if (game && game.scene === GAME_CONFIG.SCENES.GAMEPLAY) {
           if (this.onPauseToggle) this.onPauseToggle();
         }
       }
     });
 
-    // Delegate click on skill choices (dynamic content)
+    // 委托技能选项的点击(动态内容)
     if (this.elSkillChoices) {
       this.elSkillChoices.addEventListener('click', (e) => {
         const card = e.target.closest('.skill-card');
@@ -424,12 +424,12 @@ class UIManager {
   }
 
   // ====================================================================
-  //  Character & Faction Select
+  //  角色与流派选择
   // ====================================================================
 
   /**
    * Show character selection screen (角色选择).
-   * Flow: Menu → Character Select → Faction Select → Game
+   * 流程: 菜单 → 角色选择 → 流派选择 → 游戏
    */
   _showCharacterSelectScreen() {
     const container = document.getElementById('character-select');
@@ -484,7 +484,7 @@ class UIManager {
   }
 
   /**
-   * Get unlocked characters from localStorage.
+   * 从 localStorage 获取已解锁角色。
    * 所有角色默认解锁。
    */
   _getUnlockedCharacters() {
@@ -498,7 +498,7 @@ class UIManager {
   }
 
   /**
-   * Save unlocked characters to localStorage.
+   * 将已解锁角色保存到 localStorage。
    */
   _saveUnlockedCharacters(list) {
     try {
@@ -507,7 +507,7 @@ class UIManager {
   }
 
   /**
-   * Check and unlock characters based on conditions.
+   * 根据条件检查并解锁角色。
    * 所有角色已默认解锁，此方法保留兼容性但不再执行解锁逻辑。
    */
   checkCharacterUnlocks(totalKills, bossDefeated) {
@@ -515,29 +515,29 @@ class UIManager {
   }
 
   /**
-   * Get unlock condition text for a character.
+   * 获取角色的解锁条件文本。
    */
   _getUnlockCondition(charId) {
     switch (charId) {
       case 'vanguard': return '默认解锁';
       case 'fortress': return '累计击杀500敌人解锁';
-      case 'agile': return '击败BOSS解锁';
+      case 'agile': return '击败首领解锁';
       default: return '未解锁';
     }
   }
 
   /**
    * Show faction selection screen (流派选择).
-   * Called after character is selected.
+   * 角色被选中后调用。
    */
   _showFactionSelectScreen() {
     const container = this.elCharSelect;
     if (!container) return;
 
-    // Clear previous cards
+    // 清除之前的卡片
     container.innerHTML = '';
 
-    // === Character Selection Section ===
+    // === 角色选择区 ===
     var charSection = document.createElement('div');
     charSection.className = 'faction-char-section';
 
@@ -552,7 +552,7 @@ class UIManager {
     var characters = GAME_CONFIG.CHARACTERS;
     var unlockedChars = this._getUnlockedCharacters();
 
-    // Default to first unlocked character if none selected
+    // 若未选择,默认使用首个已解锁角色
     if (!this._selectedCharacter || !unlockedChars.includes(this._selectedCharacter)) {
       this._selectedCharacter = unlockedChars[0] || 'vanguard';
     }
@@ -603,7 +603,7 @@ class UIManager {
     charSection.appendChild(charRow);
     container.appendChild(charSection);
 
-    // === Faction Selection Section ===
+    // === 流派选择区 ===
     var factionSection = document.createElement('div');
     factionSection.className = 'faction-section';
 
@@ -662,20 +662,20 @@ class UIManager {
     factionSection.appendChild(factionRow);
     container.appendChild(factionSection);
 
-    // Make char-select visible (via CSS flex)
+    // 使角色选择可见(通过 CSS flex)
     container.style.display = 'flex';
     this.showScreen('char-select-screen');
   }
 
   // ====================================================================
-  //  Talent Tree Screen
+  //  天赋树界面
   // ====================================================================
 
   /**
-   * Show talent tree selection screen.
-   * Called after faction is selected, before game starts.
+   * 显示天赋树选择界面。
+   * 在流派选择后、游戏开始前调用。
    * @param {TalentManager} talentManager
-   * @param {Function} onConfirm - callback when player confirms talents
+   * @param {Function} onConfirm - 玩家确认天赋时的回调
    */
   showTalentScreen(talentManager, onConfirm) {
     this._talentMgr = talentManager;
@@ -687,7 +687,7 @@ class UIManager {
     this._updateTalentPointsDisplay();
     this.showScreen('talent-screen');
 
-    // Wire buttons
+    // 绑定按钮
     var self = this;
     var btnConfirm = document.getElementById('btn-talent-confirm');
     if (btnConfirm) {
@@ -745,8 +745,8 @@ class UIManager {
     var branchCfg = cfg[branchId];
     if (!branchCfg || !branchCfg.layers) return;
 
-    // Cache per-branch DOM once; node clicks only refresh affected state
-    // instead of rebuilding the whole tree via innerHTML.
+    // 一次性缓存每分支的 DOM;节点点击仅刷新受影响的
+    // 状态,而不是通过 innerHTML 重建整棵树。
     if (!this._talentTreeCache) this._talentTreeCache = {};
     var cached = this._talentTreeCache[branchId];
     if (!cached) {
@@ -754,7 +754,7 @@ class UIManager {
       this._talentTreeCache[branchId] = cached;
     }
 
-    // Attach the cached branch DOM only when the visible branch changes.
+    // 仅在可见分支改变时挂载缓存的分支 DOM。
     if (container.firstChild !== cached.root) {
       container.innerHTML = '';
       container.appendChild(cached.root);
@@ -764,9 +764,9 @@ class UIManager {
   }
 
   /**
-   * Build a branch's talent-tree DOM once and keep references to every
-   * dynamic element (labels, status, progress, nodes, connectors) so that
-   * subsequent clicks can update only the affected layers' state.
+   * 一次性构建分支的天赋树 DOM,并保留对每个
+   * 动态元素(标签、状态、进度、节点、连接线)的引用,使
+   * 后续点击只更新受影响层的状态。
    * @private
    */
   _buildTalentTree(branchId) {
@@ -777,7 +777,7 @@ class UIManager {
     var totalLayers = branchCfg.layers.length;
 
     var root = document.createElement('div');
-    // Branch color token inherited by every node/connector/progress element.
+    // 分支颜色令牌,由每个节点/连接线/进度元素继承。
     root.style.setProperty('--branch-color', branchColor);
     var layerStates = [];
     var connectors = [];
@@ -786,29 +786,29 @@ class UIManager {
       var layer = branchCfg.layers[l];
       var isUltimate = (l === totalLayers - 1);
 
-      // === Layer container ===
+      // === 层容器 ===
       var layerDiv = document.createElement('div');
       layerDiv.className = 'talent-layer';
 
-      // Layer header
+      // 层头
       var header = document.createElement('div');
       header.className = 'talent-layer-header';
 
-      // Layer label
+      // 层标签
       var labelText = isUltimate ? ('★ 第' + (l + 1) + '层 · 终极天赋') : ('第' + (l + 1) + '层');
       var label = document.createElement('div');
       label.className = 'talent-layer-label';
       label.textContent = labelText;
       header.appendChild(label);
 
-      // Selection status
+      // 选择状态
       var statusText = document.createElement('div');
       statusText.className = 'talent-layer-status';
       header.appendChild(statusText);
 
       layerDiv.appendChild(header);
 
-      // Progress bar (binary: filled if selected, empty otherwise)
+      // 进度条(二进制: 选中则填充,否则为空)
       var progressBar = document.createElement('div');
       progressBar.className = 'talent-layer-progress';
       var progressFill = document.createElement('div');
@@ -816,7 +816,7 @@ class UIManager {
       progressBar.appendChild(progressFill);
       layerDiv.appendChild(progressBar);
 
-      // Talent nodes row
+      // 天赋节点行
       var nodesRow = document.createElement('div');
       nodesRow.className = 'talent-nodes-row';
       var nodeStates = [];
@@ -827,30 +827,30 @@ class UIManager {
         var node = document.createElement('div');
         node.className = 'talent-node';
 
-        // Icon
+        // 图标
         var icon = document.createElement('div');
         icon.className = 'talent-node-icon';
         icon.textContent = talent.icon || (isUltimate ? '👑' : '⭐');
         node.appendChild(icon);
 
-        // Name
+        // 名称
         var name = document.createElement('div');
         name.className = 'talent-node-name';
         name.textContent = talent.name;
         node.appendChild(name);
 
-        // Description (hover tooltip)
+        // 描述(悬停提示)
         var desc = document.createElement('div');
         desc.className = 'talent-node-desc';
         desc.textContent = talent.description;
         node.appendChild(desc);
 
-        // Stack count badge (kept hidden until a stack is gained)
+        // 堆叠计数徽章(获得堆叠前保持隐藏)
         var stackBadge = document.createElement('div');
         stackBadge.className = 'talent-node-stack';
         node.appendChild(stackBadge);
 
-        // Lock overlay for locked layers (kept hidden until locked)
+        // 锁定层的锁定覆盖(锁定前保持隐藏)
         var lockIcon = document.createElement('div');
         lockIcon.className = 'talent-node-lock';
         lockIcon.textContent = '🔒';
@@ -860,7 +860,7 @@ class UIManager {
           node: node, icon: icon, stackBadge: stackBadge, lockIcon: lockIcon
         });
 
-        // Click handler: only refresh state, never rebuild the tree
+        // 点击处理器: 仅刷新状态,绝不重建整棵树
         (function(bid, lIdx, tId) {
           node.addEventListener('click', function() {
             if (self._talentMgr.select(bid, lIdx, tId)) {
@@ -881,8 +881,8 @@ class UIManager {
         nodes: nodeStates
       });
 
-      // Connector line between layers (styled entirely by CSS; locked state
-      // toggles the .unlocked class, never inline styles)
+      // 层之间的连接线(完全由 CSS 设置样式;锁定状态
+      // 切换 .unlocked 类,绝不使用内联样式)
       if (l < totalLayers - 1) {
         var connector = document.createElement('div');
         connector.className = 'talent-connector';
@@ -899,8 +899,8 @@ class UIManager {
   }
 
   /**
-   * Incrementally update the cached talent-tree DOM from the current
-   * TalentManager state (selection, stacking, layer lock/unlock).
+   * 根据当前 TalentManager 状态(选择、堆叠、层锁定/解锁)
+   * 增量更新缓存的天赋树 DOM。
    * @private
    */
   _updateTalentTreeStates() {
@@ -922,10 +922,10 @@ class UIManager {
       var layerPoints = tm.getLayerTotalPoints(branchId, l);
       var layerLocked = l > 0 && !tm.isLayerUnlocked(branchId, l);
 
-      // Layer label color
+      // 层标签 color
       ls.label.classList.toggle('locked', layerLocked);
 
-      // Selection status
+      // 选择状态
       ls.statusText.classList.remove('has-points', 'locked');
       if (layerPoints > 0) {
         ls.statusText.classList.add('has-points');
@@ -937,10 +937,10 @@ class UIManager {
         ls.statusText.textContent = '可重复加点';
       }
 
-      // Progress bar (binary: filled if selected, empty otherwise)
+      // 进度条(二进制: 选中则填充,否则为空)
       ls.progressFill.classList.toggle('filled', layerPoints > 0);
 
-      // Talent nodes
+      // 天赋节点
       for (var t = 0; t < layer.length; t++) {
         var talent = layer[t];
         var ns = ls.nodes[t];
@@ -952,7 +952,7 @@ class UIManager {
         var node = ns.node;
         node.classList.remove('selected', 'locked', 'can-select', 'ultimate');
 
-        // Visual state (all styling lives in CSS classes + --branch-color)
+        // 视觉状态(所有样式位于 CSS 类 + --branch-color 中)
         if (isSelected) {
           node.classList.add('selected');
         } else if (nodeLocked) {
@@ -964,7 +964,7 @@ class UIManager {
           node.classList.add('ultimate');
         }
 
-        // Stack badge / lock overlay
+        // 堆叠徽章 / 锁定覆盖
         if (stack > 0) {
           ns.stackBadge.textContent = '×' + stack;
           ns.stackBadge.classList.add('visible');
@@ -974,7 +974,7 @@ class UIManager {
         ns.lockIcon.classList.toggle('visible', nodeLocked);
       }
 
-      // Connector line between layers
+      // 层之间的连接线
       if (l < totalLayers - 1) {
         var nextLocked = !tm.isLayerUnlocked(branchId, l + 1);
         entry.connectors[l].classList.toggle('unlocked', !nextLocked);
@@ -987,7 +987,7 @@ class UIManager {
     if (el) {
       el.textContent = this._talentMgr ? this._talentMgr.remaining : 0;
     }
-    // Show hint when layers are locked
+    // 层被锁定时显示提示
     var hint = document.getElementById('talent-hint');
     if (!hint) {
       hint = document.createElement('div');
@@ -998,7 +998,7 @@ class UIManager {
     }
     if (this._talentMgr) {
       var hintText = '';
-      // Check if there are unselected layers below a selected layer (show actionable hint)
+      // 检查所选层下方是否有未选择的层(显示可操作提示)
       var branchCfg = GAME_CONFIG.TALENTS[this._activeBranch];
       if (branchCfg && branchCfg.layers) {
         for (var l = 0; l < branchCfg.layers.length; l++) {
@@ -1031,14 +1031,14 @@ class UIManager {
   }
 
   /**
-   * Update talent points display (called externally after boss kill).
+   * 更新天赋点显示(击杀 Boss 后由外部调用)。
    */
   updateTalentPoints(remaining) {
     this._updateTalentPointsDisplay();
   }
 
   // ====================================================================
-  //  HUD Updates (called each frame or on change)
+  //  HUD 更新(每帧或变化时调用)
   // ====================================================================
 
   updateHP(current, max, shield) {
@@ -1047,7 +1047,7 @@ class UIManager {
     const pct = safeCur / safeMax * 100;
     if (this.elHpFill) {
       this.elHpFill.style.width = pct + '%';
-      // Damage feedback: brief bar shake when HP drops
+      // 伤害反馈: HP 下降时条短暂震动
       if (this._lastHp !== undefined && safeCur < this._lastHp) {
         this.elHpFill.classList.remove('hp-damage');
         void this.elHpFill.offsetWidth;
@@ -1069,7 +1069,7 @@ class UIManager {
 
   updateLevel(level) {
     if (this.elLevelText) this.elLevelText.textContent = level;
-    // Level-up feedback: pulse the XP bar
+    // 升级反馈: 脉冲 XP 条
     if (this.elXpFill && this._lastLevel !== undefined && level > this._lastLevel) {
       this.elXpFill.classList.remove('xp-pulse');
       void this.elXpFill.offsetWidth;
@@ -1098,7 +1098,7 @@ class UIManager {
   updateCombo(combo) {
     if (!this.elComboText) return;
 
-    // Clear any pending fade
+    // 清除任何挂起的淡出
     if (this._comboFadeTimer) {
       clearTimeout(this._comboFadeTimer);
       this._comboFadeTimer = null;
@@ -1112,7 +1112,7 @@ class UIManager {
       }
       this.elComboText.textContent = comboText;
       this.elComboText.className = 'combo-text active';
-      // Scale-pop on each new combo tick (not on repeats)
+      // 每次新连击计时时缩放弹出(重复时不弹)
       if (combo !== this._lastCombo) {
         this.elComboText.classList.remove('combo-pop');
         void this.elComboText.offsetWidth;
@@ -1120,7 +1120,7 @@ class UIManager {
         this._lastCombo = combo;
       }
     } else if (combo <= 1) {
-      // Combo just ended — schedule fade out
+      // 连击刚结束 — 安排淡出
       this._lastCombo = combo;
       this._comboFadeTimer = setTimeout(() => {
         if (this.elComboText) {
@@ -1133,24 +1133,24 @@ class UIManager {
   }
 
   // ====================================================================
-  //  HUD - Wave Display
+  //  HUD - 波次显示
   // ====================================================================
 
   /**
-   * Show wave announcement with enhanced scale animation.
-   * Normal waves: white text, scale 0.5→1.2→1.0 over 600ms, fade after 1.5s
-   * Elite waves (every 5th): gold text with sparkle particles
-   * Boss waves (every 10th): red text with screen flash
+   * 以增强缩放动画显示波次公告。
+   * 普通波次: 白色文字,600ms 内缩放 0.5→1.2→1.0,1.5s 后淡出
+   * 精英波(每 5 波): 金色文字带闪烁粒子
+   * Boss 波(每 10 波): 红色文字带屏幕闪光
    */
   showWaveAnnouncement(waveNumber) {
     if (!this.elWaveDisplay) return;
     var el = this.elWaveDisplay;
 
-    // Determine wave type
+    // 确定波次类型
     var isBoss = (waveNumber % 10 === 0);
     var isElite = !isBoss && (waveNumber % 5 === 0);
 
-    // Set text content
+    // 设置文本内容
     el.textContent = '第' + waveNumber + '波';
     el.style.transition = 'none';
     el.style.transform = 'scale(0.5)';
@@ -1160,7 +1160,7 @@ class UIManager {
     if (isBoss) {
       el.style.color = '#ff3333';
       el.style.textShadow = '0 0 20px rgba(255,0,0,0.8), 0 0 40px rgba(255,0,0,0.5)';
-      // Screen flash
+      // 屏幕闪光
       var flash = document.createElement('div');
       flash.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(255,0,0,0.15);z-index:100;pointer-events:none;transition:opacity 0.3s';
       document.body.appendChild(flash);
@@ -1176,7 +1176,7 @@ class UIManager {
 
     el.classList.add('active');
 
-    // Scale-in animation: 0.5 → 1.2 → 1.0 over 600ms
+    // 缩放进入动画: 600ms 内 0.5 → 1.2 → 1.0
     var self = this;
     var startTime = performance.now();
     var duration = 600;
@@ -1184,14 +1184,14 @@ class UIManager {
     function animStep(ts) {
       var elapsed = ts - startTime;
       var t = Math.min(1, elapsed / duration);
-      // Ease-out: overshoot then settle
+      // 缓出: 过冲后回落
       var scale;
       if (t < 0.6) {
-        // 0 → 0.6: scale from 0.5 to 1.2
+        // 0 → 0.6: 从 0.5 缩放到 1.2
         var t1 = t / 0.6;
         scale = 0.5 + (1.2 - 0.5) * (1 - Math.pow(1 - t1, 3));
       } else {
-        // 0.6 → 1.0: scale from 1.2 to 1.0 (settle)
+        // 0.6 → 1.0: 从 1.2 缩放到 1.0(回落)
         var t2 = (t - 0.6) / 0.4;
         scale = 1.2 - (1.2 - 1.0) * (1 - Math.pow(1 - t2, 2));
       }
@@ -1202,7 +1202,7 @@ class UIManager {
     }
     requestAnimationFrame(animStep);
 
-    // Fade out after show duration
+    // 显示时长后淡出
     if (this._waveFadeTimer) clearTimeout(this._waveFadeTimer);
     this._waveFadeTimer = setTimeout(function () {
       if (el) {
@@ -1214,7 +1214,7 @@ class UIManager {
   }
 
   /**
-   * Update wave progress bar (remaining enemies %).
+   * 更新波次进度条(剩余敌人百分比)。
    */
   updateWaveProgress(enemiesRemaining, enemiesTotal) {
     if (!this.elWaveProgress || !this.elWaveProgressFill) return;
@@ -1228,11 +1228,11 @@ class UIManager {
   }
 
   // ====================================================================
-  //  HUD - Boss HP Bar
+  //  HUD - Boss 血条
   // ====================================================================
 
   /**
-   * Show/update boss HP bar. Call with visible=false to hide.
+   * 显示/更新 Boss 血条。传 visible=false 隐藏。
    */
   updateBossHP(bossName, hp, maxHp, visible) {
     if (!this.elBossBar) return;
@@ -1241,13 +1241,13 @@ class UIManager {
       return;
     }
     this.elBossBar.style.display = 'flex';
-    if (this.elBossName) this.elBossName.textContent = bossName || 'BOSS';
+      if (this.elBossName) this.elBossName.textContent = bossName || '首领';
 
     var pct = maxHp > 0 ? Math.max(0, Math.min(100, (hp / maxHp) * 100)) : 0;
     if (this.elBossHpFill) {
       this.elBossHpFill.style.width = pct + '%';
-      // Color segments: green(>75%), yellow(50-75%), orange(25-50%), red+flash(<25%)
-      // Use classList toggles so other classes (glow/stripe) are never wiped
+      // 颜色分段: 绿(>75%), 黄(50-75%), 橙(25-50%), 红+闪(<25%)
+      // 使用 classList 切换,其他类(glow/stripe)永不被清除
       this.elBossHpFill.classList.remove('boss-red', 'boss-orange', 'boss-yellow');
       if (pct <= 25) {
         this.elBossHpFill.classList.add('boss-red');
@@ -1261,31 +1261,31 @@ class UIManager {
   }
 
   // ====================================================================
-  //  HUD - HP Color Logic
+  //  HUD - HP 颜色逻辑
   // ====================================================================
 
   /**
-   * Update HP bar fill color based on percentage.
-   * green(>50%), yellow(25-50%), red+flash(<25%)
+   * 根据百分比更新 HP 条填充颜色。
+   * 绿(>50%), 黄(25-50%), 红+闪(<25%)
    */
   updateHPColor(hpPct) {
     if (!this.elHpFill) return;
-    // classList toggles (not className replace) so hp-damage shake survives
+    // 使用 classList 切换(而非替换 className),使 hp-damage 震动得以保留
     this.elHpFill.classList.remove('hp-red', 'hp-yellow');
     if (hpPct <= 25) {
       this.elHpFill.classList.add('hp-red');
     } else if (hpPct <= 50) {
       this.elHpFill.classList.add('hp-yellow');
     }
-    // else default green
+    // 否则默认绿色
   }
 
   // ====================================================================
-  //  HUD - Skill Bar
+  //  HUD - 技能栏
   // ====================================================================
 
   /**
-   * Update skill bar with active and passive skills.
+   * 用主动与被动技能更新技能栏。
    * @param {Array} activeSkills - [{icon, cooldownPct, level}]
    * @param {Array} passiveSkills - [{icon, level}]
    */
@@ -1299,7 +1299,7 @@ class UIManager {
     this._syncSkillRow(this.elPassiveSkillRow, passiveSkills || [], true);
   }
 
-  /** Incremental skill slot update — no innerHTML wipe per frame */
+  /** 增量技能槽更新 — 每帧不做 innerHTML 清除 */
   _syncSkillRow(rowEl, skills, isPassive) {
     if (!rowEl) return;
     while (rowEl.children.length < skills.length) {
@@ -1315,7 +1315,7 @@ class UIManager {
       var slot = rowEl.children[i];
       slot.className = 'hud-skill-slot';
       if (isPassive) slot.style.opacity = '0.85';
-      // Ready state: focus ring + pulse while active skill is off cooldown
+      // 就绪状态: 主动技能不在冷却时显示聚焦环 + 脉冲
       if (!isPassive && sk.cooldownPct <= 0) slot.classList.add('skill-ready');
 
       var icon = slot.querySelector('.skill-icon');
@@ -1374,7 +1374,7 @@ class UIManager {
   }
 
   // ====================================================================
-  //  HUD - Weapon Bar
+  //  HUD - 武器栏
   // ====================================================================
 
   /**
@@ -1442,7 +1442,7 @@ class UIManager {
       slot.dataset.slotIdx = String(i);
 
       if (w && w.id) {
-        // Rarity border by weapon level milestones (Lv3 / Lv5 / Lv8)
+        // 按武器等级里程碑(3 级 / 5 级 / 8 级)设置稀有度边框
         var rarityClass = '';
         if (w.level >= 8) rarityClass = ' rarity-3';
         else if (w.level >= 5) rarityClass = ' rarity-2';
@@ -1480,7 +1480,7 @@ class UIManager {
 
         var badge = slot.querySelector('.weapon-level-badge');
         if (w.level > 0) {
-          var lvlTxt = 'Lv' + w.level;
+          var lvlTxt = '级' + w.level;
           if (!badge) {
             badge = document.createElement('div');
             badge.className = 'weapon-level-badge';
@@ -1523,7 +1523,7 @@ class UIManager {
         pIcon.textContent = ps.icon || '🛸';
         var pBadge = pSlot.querySelector('.weapon-level-badge');
         if (ps.level > 0) {
-          var pTxt = 'Lv' + ps.level;
+          var pTxt = '级' + ps.level;
           if (!pBadge) {
             pBadge = document.createElement('div');
             pBadge.className = 'weapon-level-badge';
@@ -1541,8 +1541,8 @@ class UIManager {
   }
 
   /**
-   * B8: Fusion Preview — return slot indices that are part of a complete fusion recipe.
-   * Checks if player owns both weapons in any fusion recipe, returns their slot indices.
+   * B8: 融合预览 — 返回属于完整融合配方的槽位索引。
+   * 检查玩家是否拥有任何融合配方中的两把武器,返回其槽位索引。
    * @returns {Array<number>} slot indices that should glow
    */
   _getFusionGlowSlots() {
@@ -1557,15 +1557,15 @@ class UIManager {
 
     for (var r = 0; r < recipes.weapons.length; r++) {
       var recipe = recipes.weapons[r];
-      // Skip already-fused recipes
+      // 跳过已融合的配方
       if (sm.fusedWeapons && sm.fusedWeapons.has(recipe.id)) continue;
 
       var lvlA = sm.weaponLevels.get(recipe.ingredientA) || 0;
       var lvlB = sm.weaponLevels.get(recipe.ingredientB) || 0;
 
-      // Check if both ingredients are at required level
+      // 检查两种材料是否达到所需等级
       if (lvlA >= requiredLevel && lvlB >= requiredLevel) {
-        // Find their slot indices
+        // 查找它们的槽位索引
         var slotA = -1;
         var slotB = -1;
         for (var i = 0; i < wm.weaponSlots.length; i++) {
@@ -1582,11 +1582,11 @@ class UIManager {
   }
 
   // ====================================================================
-  //  HUD - Comprehensive Update (called from game loop)
+  //  HUD - 全面更新(由游戏循环调用)
   // ====================================================================
 
   /**
-   * Lightweight HUD refresh for gold/XP/level only (used during level-up pause).
+   * 轻量 HUD 刷新,仅金币/经验/等级(升级暂停时使用)。
    */
   updateHUDResources() {
     if (!game) return;
@@ -1601,19 +1601,19 @@ class UIManager {
   }
 
   /**
-   * Update all HUD elements from current game state.
-   * Enhanced version that handles wave, boss, skills, weapons, HP colors.
+   * 根据当前游戏状态更新所有 HUD 元素。
+   * 增强版,处理波次、Boss、技能、武器、HP 颜色。
    */
   updateHUD() {
     if (!game || !game.player) return;
     var p = game.player;
 
-    // HP with color logic
+    // 带颜色逻辑的 HP
     var hpPct = p.maxHp > 0 ? Math.max(0, (p.hp / p.maxHp) * 100) : 0;
     this.updateHP(p.hp, p.maxHp, p.shield || 0);
     this.updateHPColor(hpPct);
 
-    // Score, Level, XP, Kills, Time, Combo
+    // 分数、等级、经验、击杀、时间、连击
     this.updateScore(game.score);
     if (typeof skillManager !== 'undefined' && skillManager) {
       this.updateLevel(skillManager.level);
@@ -1626,13 +1626,13 @@ class UIManager {
     this.updateTime(game.gameTime / 1000);
     this.updateCombo(game.combo);
 
-    // Gold
+    // 金币
     var goldEl = this.elGoldText;
     if (goldEl && typeof window._getInRunGold === 'function') {
       goldEl.textContent = window._getInRunGold();
     }
 
-    // Boss HP bar
+    // Boss 血条
     var boss = null;
     if (game.enemies) {
       for (var i = 0; i < game.enemies.length; i++) {
@@ -1643,12 +1643,12 @@ class UIManager {
       }
     }
     if (boss) {
-      this.updateBossHP(boss.bossName || 'BOSS', boss.hp, boss.maxHp, true);
+      this.updateBossHP(boss.bossName || '首领', boss.hp, boss.maxHp, true);
     } else {
       this.updateBossHP('', 0, 0, false);
     }
 
-    // Wave announcement
+    // 波次公告
     if (typeof waveSpawner !== 'undefined' && waveSpawner) {
       var currentWave = waveSpawner.waveNumber || 0;
       if (currentWave > 0 && currentWave !== this._lastWaveNumber) {
@@ -1657,7 +1657,7 @@ class UIManager {
       }
     }
 
-    // Wave progress
+    // 波次进度
     if (typeof waveSpawner !== 'undefined' && waveSpawner && waveSpawner.waveState === 'active') {
       var activeEnemies = 0;
       if (game.enemies) {
@@ -1670,7 +1670,7 @@ class UIManager {
       this.updateWaveProgress(0, 0);
     }
 
-    // Skill bar
+    // 技能栏
     if (typeof skillManager !== 'undefined' && skillManager) {
       var activeSkills = [];
       var passiveSkills = [];
@@ -1687,7 +1687,7 @@ class UIManager {
           level: stackCount,
           cooldownPct: 0
         };
-        // Check cooldown for active skills
+        // 检查主动技能的冷却
         if (skillCfg.type === 'active' || skillCfg.type === 'conditional') {
           var cdRemaining = skillManager.activeCooldowns ? (skillManager.activeCooldowns.get(skillId) || 0) : 0;
           var cdTotal = skillCfg.cooldown || 1;
@@ -1700,13 +1700,13 @@ class UIManager {
       this.updateSkillBar(activeSkills, passiveSkills);
     }
 
-    // Weapon bar — 6-slot grid with cooldown
+    // 武器栏 — 带冷却的 6 槽网格
     if (typeof weaponManager !== 'undefined' && weaponManager) {
       var cfg2 = GAME_CONFIG;
       var slotData = weaponManager.weaponSlots;
       var displaySlots = weaponManager.getSlots();
 
-      // ——— Helper: compute cooldown percentage for a specific weapon slot ———
+      // ——— 辅助: 计算指定武器槽位的冷却百分比 ———
       function _weaponCooldownPct(wId, slot) {
         var fCfg = cfg2.WEAPONS ? cfg2.WEAPONS[wId] : null;
         if (!fCfg || !fCfg.fireRate || fCfg.fireRate <= 0) return 0;
@@ -1724,7 +1724,7 @@ class UIManager {
         return 1 - Math.min(1, slot.fireTimer / effRate);
       }
 
-      // Build weapon slots from weaponManager slots
+      // 从 weaponManager 槽位构建武器槽
       var weaponSlots = [];
       for (var si = 0; si < displaySlots.length; si++) {
         var s = displaySlots[si];
@@ -1742,7 +1742,7 @@ class UIManager {
         });
       }
 
-      // Passive weapon slots (orbital drones, etc.)
+      // 被动武器槽(轨道无人机等)
       var passiveSlots = [];
       if (weaponManager.orbitals && weaponManager.orbitals.length > 0) {
         passiveSlots.push({
@@ -1751,22 +1751,22 @@ class UIManager {
         });
       }
 
-      // In multi-slot mode all equipped weapons fire simultaneously; pass null for activeWeaponId
+      // 多槽模式下所有已装备武器同时开火;传 null 给 activeWeaponId
       this.updateWeaponBar(weaponSlots, null, passiveSlots);
     }
 
-    // Pause overlay
+    // 暂停覆盖层
     this.updatePause();
 
-    // Buff bar
+    // 增益栏
     this.updateBuffBar();
 
-    // Low HP warning
+    // 低 HP 警告
     this.updateLowHpWarning();
   }
 
   /**
-   * Toggle in-game status / DPS panel (toolbar C key).
+   * 切换局内状态 / DPS 面板(工具栏 C 键)。
    */
   toggleStatusPanel() {
     var panel = this.elStatusPanel;
@@ -1797,7 +1797,7 @@ class UIManager {
   }
 
   // ====================================================================
-  //  DPS Stats Panel — shows weapon damage breakdown when paused
+  //  DPS 统计面板 — 暂停时显示武器伤害明细
   // ====================================================================
   showDpsStats(container) {
     if (!container) return;
@@ -1866,7 +1866,7 @@ class UIManager {
   }
 
   // ====================================================================
-  //  Buff/Debuff Status Bar — renders active buffs with countdown rings
+  //  增益/减益状态栏 — 用倒计时环渲染活跃增益
   // ====================================================================
   updateBuffBar() {
     if (!this.elBuffBar) return;
@@ -1915,9 +1915,10 @@ class UIManager {
       var item = items[i];
       var div = bar.children[i];
       div.className = 'buff-icon' + (item.isDebuff ? ' debuff' : '');
-      div.title = item.type + ' (' + Math.ceil(item.pct * 100) + '%)';
+      var typeZh = (window.STG_I18N && window.STG_I18N.BUFF_ZH && window.STG_I18N.BUFF_ZH[item.type]) || item.type;
+      div.title = typeZh + ' (' + Math.ceil(item.pct * 100) + '%)';
 
-      // CSS conic-gradient ring (replaces per-frame canvas ring drawing)
+      // CSS 锥形渐变环(取代逐帧画布环形绘制)
       div.style.setProperty('--ring-pct', Math.round(item.pct * 100) + '%');
       div.style.setProperty('--ring-color', item.isDebuff ? '#ff4444' : '#44ff44');
 
@@ -1927,7 +1928,7 @@ class UIManager {
   }
 
   // ====================================================================
-  //  Low HP Warning — red screen-edge pulse
+  //  低 HP 警告 — 红色屏幕边缘脉冲
   // ====================================================================
   updateLowHpWarning() {
     if (!this.elLowHpWarning) return;
@@ -1952,14 +1953,14 @@ class UIManager {
   }
 
   // ====================================================================
-  //  Level-Up Overlay
+  //  升级覆盖层
   // ====================================================================
 
   showLevelUp(choices, onSelect) {
     const container = this.elSkillChoices;
     if (!container) return;
 
-    // Build choice cards (skills and weapons)
+    // 构建选择卡片(技能与武器)
     container.innerHTML = '';
     for (let i = 0; i < choices.length; i++) {
       const item = choices[i];
@@ -1968,27 +1969,27 @@ class UIManager {
 
       const card = document.createElement('div');
       card.className = 'skill-card rarity-' + (data.rarity || 'common');
-      // Staggered entrance (CSS animation + per-card delay)
+      // 交错入场(CSS 动画 + 每卡片延迟)
       card.style.animationDelay = (i * 60) + 'ms';
       if (isWeapon) {
         card.classList.add('weapon-card');
-        // Add bullet color accent
+        // 添加子弹颜色点缀
         card.style.borderColor = data.bulletColor || '#fff';
       }
 
-      // Key badge (1/2/3)
+      // 按键徽章(1/2/3)
       const keyBadge = document.createElement('div');
       keyBadge.className = 'skill-key-badge';
       keyBadge.textContent = String(i + 1);
       card.appendChild(keyBadge);
 
-      // Icon line
+      // 图标行
       const iconEl = document.createElement('div');
       iconEl.className = 'skill-icon';
       iconEl.textContent = data.icon || '';
       card.appendChild(iconEl);
 
-      // Name
+      // 名称
       const nameEl = document.createElement('div');
       nameEl.className = 'skill-name';
       if (isWeapon) {
@@ -2003,19 +2004,19 @@ class UIManager {
         }
       } else {
         nameEl.textContent = data.name || data.id;
-        // Show stack indicator for already-learned skills
+        // 为已学习技能显示堆叠指示
         if (item._stackCount > 0) {
           nameEl.textContent += ' (Stack +1)';
         }
       }
       card.appendChild(nameEl);
 
-      // Description
+      // 描述
       const descEl = document.createElement('div');
       descEl.className = 'skill-desc';
       if (isWeapon) {
         descEl.textContent = data.description || '';
-        // Show upgrade preview for owned weapons
+        // 为已拥有武器显示升级预览
         if (item._currentLevel > 0) {
           const upgradeCfg = GAME_CONFIG.WEAPON_UPGRADE;
           if (upgradeCfg) {
@@ -2037,7 +2038,7 @@ class UIManager {
       }
       card.appendChild(descEl);
 
-      // Type badge (for weapons)
+      // 类型徽章(用于武器)
       if (isWeapon) {
         const typeEl = document.createElement('div');
         typeEl.className = 'skill-type ' + (item._currentLevel > 0 ? 'weapon-upgrade' : 'weapon-new');
@@ -2045,21 +2046,21 @@ class UIManager {
         card.appendChild(typeEl);
       }
 
-      // Stack badge (for already-learned skills)
+      // 堆叠徽章(用于已学习技能)
       if (!isWeapon && item._stackCount > 0) {
         const stackEl = document.createElement('div');
         stackEl.className = 'skill-type stack-badge';
-        stackEl.textContent = '📈 堆叠 Lv' + (item._stackCount + 1);
+        stackEl.textContent = '📈 堆叠级' + (item._stackCount + 1);
         card.appendChild(stackEl);
       }
 
-      // Rarity label
+      // 稀有度标签
       const rarityEl = document.createElement('div');
       rarityEl.className = 'skill-rarity';
       rarityEl.textContent = this._rarityLabel(data.rarity);
       card.appendChild(rarityEl);
 
-      // Click handler: pass full item object back (with anti-spam)
+      // 点击处理器: 传回完整物品对象(带防刷)
       card.addEventListener('click', (function(selectedItem) {
         return function() {
           if (card.classList.contains('disabled')) return;
@@ -2093,7 +2094,7 @@ class UIManager {
     document.addEventListener('keydown', keyHandler);
     this._levelUpKeyHandler = keyHandler;
 
-    // Show the overlay as flex
+    // 以 flex 显示覆盖层
     if (this.elLevelUp) this.elLevelUp.style.display = 'flex';
   }
 
@@ -2106,17 +2107,17 @@ class UIManager {
   }
 
   // ====================================================================
-  //  Fusion UI
+  //  融合 UI
   // ====================================================================
 
   /**
-   * Show fusion notification banner.
-   * @param {Array} fusions - Array of available fusion objects { type, recipe }
+   * 显示融合通知横幅。
+   * @param {Array} fusions - 可用融合对象数组 { type, recipe }
    */
   showFusionNotification(fusions) {
     if (!this.elFusionNotification || !fusions || fusions.length === 0) return;
 
-    // Store fusions for click handler
+    // 为点击处理器存储融合列表
     this._currentFusions = fusions;
 
     var desc = '';
@@ -2128,7 +2129,7 @@ class UIManager {
     if (this.elFusionDesc) this.elFusionDesc.textContent = '点击融合: ' + desc;
     this.elFusionNotification.style.display = 'block';
 
-    // Auto-hide after 8 seconds
+    // 8 秒后自动隐藏
     if (this._fusionNotificationTimer) clearTimeout(this._fusionNotificationTimer);
     this._fusionNotificationTimer = setTimeout(() => {
       this.hideFusionNotification();
@@ -2136,7 +2137,7 @@ class UIManager {
   }
 
   /**
-   * Hide fusion notification banner.
+   * 隐藏融合通知横幅。
    */
   hideFusionNotification() {
     if (this.elFusionNotification) this.elFusionNotification.style.display = 'none';
@@ -2147,42 +2148,42 @@ class UIManager {
   }
 
   /**
-   * Handle click on fusion notification banner.
-   * Shows fusion confirm overlay for the first available fusion.
+   * 处理融合通知横幅的点击。
+   * 为第一个可用融合显示融合确认覆盖层。
    */
   _onFusionNotificationClick() {
     var fusions = this._currentFusions;
     if (!fusions || fusions.length === 0) return;
 
-    // Hide notification
+    // 隐藏通知
     this.hideFusionNotification();
 
-    // Pause game
+    // 暂停游戏
     if (window.game) window.game.pause();
 
-    // Show fusion confirm for the first available fusion
+    // 为第一个可用融合显示融合确认
     var fusion = fusions[0];
     var recipe = fusion.recipe;
     var self = this;
 
     this.showFusionConfirm(recipe, function onConfirm() {
-      // Execute fusion via callback
+      // 通过回调执行融合
       if (typeof self.onFusionExecute === 'function') {
         self.onFusionExecute(fusion);
       }
-      // Resume game
+      // 恢复游戏
       if (window.game) window.game.resume();
     }, function onCancel() {
-      // Resume game on cancel
+      // 恢复游戏 on cancel
       if (window.game) window.game.resume();
     });
   }
 
   /**
-   * Add fusion cards to the level-up choices.
-   * Called before showing level-up overlay when fusions are available.
-   * @param {Array} fusions - Array of available fusion objects { type, recipe }
-   * @param {HTMLElement} container - The skill-choices container
+   * 将融合卡片加入升级选项。
+   * 当存在可用融合时,在显示升级覆盖层前调用。
+   * @param {Array} fusions - 可用融合对象数组 { type, recipe }
+   * @param {HTMLElement} container - 技能选项容器
    */
   addFusionCards(fusions, container, onSelect) {
     if (!fusions || fusions.length === 0 || !container) return;
@@ -2196,43 +2197,43 @@ class UIManager {
       card.setAttribute('data-fusion-id', recipe.id);
       card.setAttribute('data-fusion-type', fusion.type);
 
-      // Icon
+      // 图标
       var iconEl = document.createElement('div');
       iconEl.className = 'skill-icon';
       iconEl.textContent = recipe.icon;
       card.appendChild(iconEl);
 
-      // Name
+      // 名称
       var nameEl = document.createElement('div');
       nameEl.className = 'skill-name';
       nameEl.textContent = '🔮 ' + recipe.name;
       card.appendChild(nameEl);
 
-      // Description
+      // 描述
       var descEl = document.createElement('div');
       descEl.className = 'skill-desc';
       descEl.textContent = recipe.description;
       card.appendChild(descEl);
 
-      // Ingredients
+      // 材料
       var ingredEl = document.createElement('div');
       ingredEl.className = 'fusion-ingredients';
       ingredEl.textContent = '⚡ 点击融合';
       card.appendChild(ingredEl);
 
-      // Type badge
+      // 类型徽章
       var typeEl = document.createElement('div');
       typeEl.className = 'skill-type';
       typeEl.textContent = '✨ 融合';
       card.appendChild(typeEl);
 
-      // Rarity label
+      // 稀有度标签
       var rarityEl = document.createElement('div');
       rarityEl.className = 'skill-rarity';
       rarityEl.textContent = '传说';
       card.appendChild(rarityEl);
 
-      // Create a fusion item object that works with the onSelect callback
+      // 创建与 onSelect 回调兼容的融合物品对象
       var fusionItem = {
         _choiceType: 'fusion',
         _fusionType: fusion.type,
@@ -2240,7 +2241,7 @@ class UIManager {
         _data: { id: recipe.result, name: recipe.name, rarity: 'legendary' }
       };
 
-      // Click handler using onSelect callback (same pattern as regular cards)
+      // 使用 onSelect 回调的点击处理器(与普通卡片相同模式)
       card.addEventListener('click', (function(selectedItem) {
         return function() {
           if (typeof onSelect === 'function') {
@@ -2254,13 +2255,13 @@ class UIManager {
   }
 
   /**
-   * Show fusion confirmation overlay.
-   * @param {object} recipe - Fusion recipe
-   * @param {Function} onConfirm - Callback when confirmed
-   * @param {Function} onCancel - Callback when cancelled
+   * 显示融合确认覆盖层。
+   * @param {object} recipe - 融合配方
+   * @param {Function} onConfirm - 确认时的回调
+   * @param {Function} onCancel - 取消时的回调
    */
   showFusionConfirm(recipe, onConfirm, onCancel) {
-    // Create overlay
+    // 创建覆盖层
     var overlay = document.createElement('div');
     var uiRoot = this._getUiOverlay();
     overlay.style.cssText = 'position:absolute;top:0;left:0;width:100%;height:100%;background:rgba(0,0,0,0.85);z-index:35;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto;';
@@ -2319,18 +2320,18 @@ class UIManager {
   }
 
   // ====================================================================
-  //  Game Over Screen
+  //  游戏结束界面
   // ====================================================================
 
   /**
-   * Show the settlement panel with stats appearing one by one.
-   * New personal records are highlighted in gold.
+   * 显示结算面板,统计逐条出现。
+   * 新个人纪录以金色高亮。
    * @param {object} stats - { score, kills, level, time, maxCombo, faction, goldEarned, bossKills, wave }
-   * @param {Function} onRestart - callback for Play Again
-   * @param {Function} onMenu - callback for Return to Menu
+   * @param {Function} onRestart - 重新游玩的回调
+   * @param {Function} onMenu - 返回菜单的回调
    */
   showGameOver(stats, onRestart, onMenu) {
-    // Store callbacks for share
+    // 为分享存储回调
     this._lastStats = stats;
 
     // Populate final score (b24: count-up 动画)
@@ -2350,7 +2351,7 @@ class UIManager {
       requestAnimationFrame(scoreStep);
     }
 
-    // Show gold earned
+    // 显示获得的金币
     if (this.elStarCoinEarned) {
       var earned = stats.goldEarned || 0;
       if (earned > 0) {
@@ -2361,22 +2362,22 @@ class UIManager {
       }
     }
 
-    // Load personal bests from leaderboard
+    // 从排行榜加载个人最佳纪录
     var best = this._getPersonalBests();
 
-    // Build stat rows data
+    // 构建统计行数据
     var statRows = [
       { key: 'kills',       icon: '💀', label: '击杀数',   value: stats.kills || 0,      format: 'int' },
       { key: 'goldEarned',  icon: '💰', label: '获得金币', value: stats.goldEarned || 0, format: 'int' },
       { key: 'level',       icon: '⬆️', label: '等级',     value: stats.level || 1,      format: 'int' },
       { key: 'time',        icon: '⏱️', label: '生存时间', value: Math.floor((stats.time || 0) / 1000),       format: 'time' },
-      { key: 'bossKills',   icon: '👑', label: 'Boss击杀', value: stats.bossKills || 0,  format: 'int' },
+      { key: 'bossKills',   icon: '👑', label: '首领击杀', value: stats.bossKills || 0,  format: 'int' },
       { key: 'maxCombo',    icon: '🔥', label: '最大连击', value: stats.maxCombo || 0,   format: 'int' },
       { key: 'wave',        icon: '🌊', label: '到达波次', value: stats.wave || 0,       format: 'int' },
       { key: 'faction',     icon: '🎯', label: '流派',     value: stats.faction || '--',  format: 'text' },
     ];
 
-    // Build settlement stats container
+    // 构建结算统计容器
     var container = this.elSettlementStats || document.getElementById('settlement-stats');
     if (container) {
       container.innerHTML = '';
@@ -2404,7 +2405,7 @@ class UIManager {
         if (isRecord) {
           var badge = document.createElement('span');
           badge.className = 'record-badge';
-          badge.textContent = 'NEW!';
+          badge.textContent = '新!';
           valueEl.appendChild(badge);
         }
 
@@ -2414,7 +2415,7 @@ class UIManager {
       }
     }
 
-    // Wire up buttons
+    // 绑定按钮
     if (this.elBtnRestart) {
       this.elBtnRestart.onclick = function() {
         if (typeof onRestart === 'function') onRestart();
@@ -2431,18 +2432,18 @@ class UIManager {
       }.bind(this);
     }
 
-    // Show the game over screen
+    // 显示游戏结束界面
     this.hideAllScreens();
     this.hideHUD();
     this.hidePause();
     this.showScreen('game-over');
 
-    // Animate stat rows one by one
+    // 逐条动画统计行
     this._animateSettlementRows();
   }
 
   /**
-   * Animate settlement stat rows appearing one by one.
+   * 结算统计行逐条出现的动画。
    */
   _animateSettlementRows() {
     var rows = document.querySelectorAll('#settlement-stats .stat-row');
@@ -2456,7 +2457,7 @@ class UIManager {
   }
 
   /**
-   * Get personal best stats from leaderboard.
+   * 从排行榜获取个人最佳统计。
    */
   _getPersonalBests() {
     var best = { score: 0, kills: 0, level: 1, time: 0, maxCombo: 0, bossKills: 0, wave: 0, goldEarned: 0 };
@@ -2471,7 +2472,7 @@ class UIManager {
           if (e.time > best.time) best.time = e.time;
         }
       }
-      // Load additional bests from localStorage
+      // 从 localStorage 加载额外最佳纪录
       var raw = localStorage.getItem('stg_personal_bests');
       if (raw) {
         var saved = JSON.parse(raw);
@@ -2485,7 +2486,7 @@ class UIManager {
   }
 
   /**
-   * Check if a stat value is a new personal record.
+   * 检查统计值是否为新的个人纪录。
    */
   _isRecord(key, value, best, stats) {
     if (key === 'faction') return false;
@@ -2495,7 +2496,7 @@ class UIManager {
   }
 
   /**
-   * Save personal bests after a run.
+   * 一局结束后保存个人最佳纪录。
    */
   savePersonalBests(stats) {
     try {
@@ -2510,7 +2511,7 @@ class UIManager {
   }
 
   /**
-   * Share results to clipboard.
+   * 将结果分享到剪贴板。
    */
   _shareResults(stats) {
     var text = '🎮 星域战机 战绩 🎮\n' +
@@ -2518,7 +2519,7 @@ class UIManager {
       '击杀: ' + (stats.kills || 0) + '\n' +
       '等级: ' + (stats.level || 1) + '\n' +
       '生存: ' + this._formatTime(stats.time || 0) + '\n' +
-      'Boss: ' + (stats.bossKills || 0) + '\n' +
+      '首领: ' + (stats.bossKills || 0) + '\n' +
       '连击: ' + (stats.maxCombo || 0) + '\n' +
       '波次: ' + (stats.wave || 0) + '\n' +
       '流派: ' + (stats.faction || '--');
@@ -2528,7 +2529,7 @@ class UIManager {
           this.showToast('📋 已复制到剪贴板！', 2000);
         }.bind(this));
       } else {
-        // Fallback
+        // 兜底
         var ta = document.createElement('textarea');
         ta.value = text;
         document.body.appendChild(ta);
@@ -2549,23 +2550,23 @@ class UIManager {
   }
 
   // ====================================================================
-  //  Leaderboard Display
+  //  排行榜显示
   // ====================================================================
 
   showLeaderboard() {
     const list = this.elLbList;
     if (!list) return;
 
-    // Get data from LeaderboardManager if available
+    // 若可用则从 LeaderboardManager 获取数据
     let entries = [];
     if (window.LeaderboardManager && typeof window.LeaderboardManager.getLeaderboard === 'function') {
       entries = window.LeaderboardManager.getLeaderboard();
     } else if (window.LeaderboardManager && Array.isArray(window.LeaderboardManager.getLeaderboard)) {
-      // Fallback: treat as array
+      // 兜底: 视为数组
       entries = [];
     }
 
-    // Build entries
+    // 构建条目
     list.innerHTML = '';
 
     if (entries.length === 0) {
@@ -2609,14 +2610,14 @@ class UIManager {
   }
 
   // ====================================================================
-  //  Toast Messages
+  //  Toast 消息
   // ====================================================================
 
   showToast(text, duration = 2000, color = '#ffdd00') {
     if (!this.elToast) return;
     duration = Number.isFinite(duration) ? duration : 2000;
 
-    // Clear any existing timer
+    // 清除任何现有计时器
     if (this._toastTimer) {
       clearTimeout(this._toastTimer);
       this._toastTimer = null;
@@ -2636,7 +2637,7 @@ class UIManager {
   }
 
   // ====================================================================
-  //  Pause Overlay
+  //  暂停覆盖层
   // ====================================================================
 
   updatePause() {
@@ -2657,7 +2658,7 @@ class UIManager {
   }
 
   // ====================================================================
-  //  Meta Shop (Between-Run Shop)
+  //  元商店(局间商店)
   // ====================================================================
 
   showMetaShop() {
@@ -2773,12 +2774,12 @@ class UIManager {
       return;
     }
 
-    // Deduct star coins
+    // 扣除星币
     if (window.UpgradeManager && typeof window.UpgradeManager.addStarCoins === 'function') {
       window.UpgradeManager.addStarCoins(-item.price);
     }
 
-    // Record purchase
+    // 记录购买
     var purchases = this._getShopPurchases();
     if (item.consumable) {
       purchases[item.id] = (purchases[item.id] || 0) + 1;
@@ -2787,23 +2788,23 @@ class UIManager {
     }
     this._saveShopPurchases(purchases);
 
-    // Apply effect
+    // 应用效果
     this._applyShopItemEffect(item);
 
-    // Refresh UI
+    // 刷新 UI
     this._updateMetaShopCoins();
     this._renderMetaShopItems(this._metaShopCategory);
     this.showToast('🛒 购买成功: ' + item.name + '！', 2000, '#44ff44');
   }
 
   _applyShopItemEffect(item) {
-    // Store active consumables for next run
+    // 为下一局存储活跃消耗品
     if (item.consumable) {
       var active = this._getActiveConsumables();
       active[item.id] = (active[item.id] || 0) + 1;
       try { localStorage.setItem('stg_active_consumables', JSON.stringify(active)); } catch (e) {}
     }
-    // Permanent effects are read at game start from _getShopPurchases()
+    // 永久效果在游戏开始时从 _getShopPurchases() 读取
   }
 
   _getShopPurchases() {
@@ -2825,7 +2826,7 @@ class UIManager {
   }
 
   // ====================================================================
-  //  Meta Shop - Weapons & Upgrades (META_SHOP)
+  //  元商店 - 武器与升级 (META_SHOP)
   // ====================================================================
 
   _getMetaPurchases() {
@@ -2942,7 +2943,7 @@ class UIManager {
 
       var nameEl = document.createElement('div');
       nameEl.className = 'meta-shop-name';
-      nameEl.textContent = item.name + (currentLevel > 0 ? ' Lv.' + currentLevel : '');
+      nameEl.textContent = item.name + (currentLevel > 0 ? ' 级' + currentLevel : '');
       infoEl.appendChild(nameEl);
 
       var descEl = document.createElement('div');
@@ -2952,7 +2953,7 @@ class UIManager {
 
       var catEl = document.createElement('div');
       catEl.className = 'meta-shop-category';
-      catEl.textContent = maxed ? '✓ 已满级' : ('Lv.' + currentLevel + '/' + item.maxLevel);
+      catEl.textContent = maxed ? '✓ 已满级' : ('级' + currentLevel + '/' + item.maxLevel);
       infoEl.appendChild(catEl);
 
       card.appendChild(infoEl);
@@ -2987,17 +2988,17 @@ class UIManager {
       return;
     }
 
-    // Deduct star coins
+    // 扣除星币
     if (window.UpgradeManager && typeof window.UpgradeManager.addStarCoins === 'function') {
       window.UpgradeManager.addStarCoins(-item.price);
     }
 
-    // Record purchase
+    // 记录购买
     var purchases = this._getMetaPurchases();
     purchases['weapon_' + item.id] = true;
     this._saveMetaPurchases(purchases);
 
-    // Refresh UI
+    // 刷新 UI
     this._updateMetaShopCoins();
     this._renderMetaShopWeapons();
     this.showToast('🔫 武器解锁: ' + item.name + '！', 2000, '#44ff44');
@@ -3019,19 +3020,19 @@ class UIManager {
       return;
     }
 
-    // Deduct star coins
+    // 扣除星币
     if (window.UpgradeManager && typeof window.UpgradeManager.addStarCoins === 'function') {
       window.UpgradeManager.addStarCoins(-cost);
     }
 
-    // Record purchase
+    // 记录购买
     purchases['upgrade_' + item.id] = currentLevel + 1;
     this._saveMetaPurchases(purchases);
 
-    // Refresh UI
+    // 刷新 UI
     this._updateMetaShopCoins();
     this._renderMetaShopUpgrades();
-    this.showToast('⬆️ 升级成功: ' + item.name + ' Lv.' + (currentLevel + 1) + '！', 2000, '#44ff44');
+    this.showToast('⬆️ 升级成功: ' + item.name + ' 级' + (currentLevel + 1) + '！', 2000, '#44ff44');
   }
 
   _renderMetaShopPermanent() {
@@ -3110,22 +3111,22 @@ class UIManager {
   }
 
   // ====================================================================
-  //  Loadout Selection (Between-Run Weapon Selection)
+  //  配置选择(局间武器选择)
   // ====================================================================
 
   /**
-   * Show loadout selection screen for choosing which weapons to bring.
-   * B7: Pre-game loadout — pick up to maxSlots starting weapons.
-   * @param {Array<string>} ownedWeaponIds - all weapon IDs the player has unlocked
-   * @param {Array<string>} currentLoadout - currently selected weapon IDs
-   * @param {number} maxSlots - maximum number of weapons to select (default 2 for B7)
-   * @param {Function} onConfirm - callback(selectedIds) when player confirms
+   * 显示配置选择界面,用于选择携带的武器。
+   * B7: 战前配置 — 选择最多 maxSlots 把起始武器。
+   * @param {Array<string>} ownedWeaponIds - 玩家已解锁的全部武器 ID
+   * @param {Array<string>} currentLoadout - 当前已选择的武器 ID
+   * @param {number} maxSlots - 最多可选择的武器数量(B7 默认为 2)
+   * @param {Function} onConfirm - 玩家确认时的回调(selectedIds)
    */
   showLoadoutSelection(ownedWeaponIds, currentLoadout, maxSlots, onConfirm) {
     maxSlots = maxSlots || 2; // B7: default max 2 starting weapons
     var selectedIds = currentLoadout.slice(0, maxSlots);
 
-    // Create or reuse loadout screen
+    // 创建或复用配置界面
     var screen = document.getElementById('loadout-screen');
     if (!screen) {
       screen = document.createElement('div');
@@ -3137,7 +3138,7 @@ class UIManager {
 
     screen.innerHTML = '';
 
-    // Title
+    // 标题
     var title = document.createElement('h1');
     title.style.fontSize = '24px';
     title.textContent = '选择武器配置';
@@ -3145,16 +3146,16 @@ class UIManager {
 
     var subtitle = document.createElement('div');
     subtitle.className = 'subtitle';
-    subtitle.textContent = 'SELECT LOADOUT';
+    subtitle.textContent = '选择配置';
     screen.appendChild(subtitle);
 
-    // Selection counter
+    // 选择计数器
     var counter = document.createElement('div');
     counter.style.cssText = 'color:#ffdd00;font-size:14px;margin:8px 0;';
     counter.textContent = '已选择: ' + selectedIds.length + ' / ' + maxSlots;
     screen.appendChild(counter);
 
-    // Weapon grid
+    // 武器网格
     var grid = document.createElement('div');
     grid.style.cssText = 'display:grid;grid-template-columns:repeat(2,1fr);gap:8px;max-height:55vh;overflow-y:auto;padding:4px;';
     screen.appendChild(grid);
@@ -3223,7 +3224,7 @@ class UIManager {
 
     renderGrid();
 
-    // Confirm button
+    // 确认按钮
     var confirmBtn = document.createElement('button');
     confirmBtn.className = 'menu-btn';
     confirmBtn.style.marginTop = '12px';
@@ -3233,25 +3234,25 @@ class UIManager {
         self.showToast('请至少选择1把武器！', 1500);
         return;
       }
-      // Save loadout
+      // 保存配置
       if (window.WeaponLoadoutManager) {
         window.WeaponLoadoutManager.save(selectedIds);
       }
-      // Hide loadout screen
+      // 隐藏配置界面
       screen.style.display = 'none';
-      // Callback
+      // 回调
       if (onConfirm) onConfirm(selectedIds);
     });
     screen.appendChild(confirmBtn);
 
-    // Update confirm button text on re-render
+    // 重新渲染时更新确认按钮文本
     var origRender = renderGrid;
     renderGrid = function() {
       origRender();
       confirmBtn.textContent = '确认配置 (' + selectedIds.length + '/' + maxSlots + ')';
     };
 
-    // Show the screen
+    // 显示界面
     this.showScreen('loadout-screen');
   }
 
@@ -3338,7 +3339,7 @@ class UIManager {
 
   showCodex() {
     this.showScreen('codex-screen');
-    // Default to weapons tab
+    // 默认武器标签页
     const tabs = document.querySelectorAll('.codex-tab');
     for (const t of tabs) t.classList.remove('active');
     if (tabs[0]) tabs[0].classList.add('active');
@@ -3385,12 +3386,15 @@ class UIManager {
         const card = document.createElement('div');
         card.className = 'codex-card';
         const typeLabel = skill.type === 'passive' ? '被动' : skill.type === 'active' ? '主动' : '技能';
+        const factionLabel = skill.faction && skill.faction !== 'any'
+          ? ' · ' + ((cfg.FACTIONS && cfg.FACTIONS[skill.faction] && cfg.FACTIONS[skill.faction].name) || skill.faction)
+          : '';
         card.innerHTML =
           discoveryBadge('skills', skill.id) +
           `<div class="codex-card-icon">${skill.icon || '✨'}</div>
           <div class="codex-card-name">${skill.name || skill.id}</div>
           <div class="codex-card-desc">${skill.description || ''}</div>
-          <div class="codex-card-stats">${typeLabel}${skill.faction && skill.faction !== 'any' ? ' · ' + skill.faction : ''}</div>`;
+          <div class="codex-card-stats">${typeLabel}${factionLabel}</div>`;
         container.appendChild(card);
       }
     } else if (tab === 'factions') {
@@ -3416,8 +3420,8 @@ class UIManager {
             discoveryBadge('enemies', key) +
             '<div class="codex-card-icon" style="color:' + (e.color || '#fff') + '">●</div>' +
             '<div class="codex-card-name" style="color:' + (e.color || '#fff') + '">' + (e.name || key) + '</div>' +
-            '<div class="codex-card-desc">' + (e.ai ? '行为: ' + e.ai : '') + '</div>' +
-            '<div class="codex-card-stats">HP:' + e.hp + ' 速度:' + e.speed + ' 伤害:' + e.damage + '</div>';
+            '<div class="codex-card-desc">' + (e.ai ? '行为: ' + ((window.STG_I18N && window.STG_I18N.AI_ZH && window.STG_I18N.AI_ZH[e.ai]) || e.ai) : '') + '</div>' +
+            '<div class="codex-card-stats">生命:' + e.hp + ' 速度:' + e.speed + ' 伤害:' + e.damage + '</div>';
           container.appendChild(card);
         }
       }
@@ -3434,7 +3438,7 @@ class UIManager {
             '<div class="codex-card-icon" style="font-size:32px">' + (b.icon || '💀') + '</div>' +
             '<div class="codex-card-name" style="color:' + (b.color || '#ff4444') + ';font-size:14px">' + (b.name || key) + '</div>' +
             '<div class="codex-card-desc">' + (b.description || '') + '</div>' +
-            '<div class="codex-card-stats">HP:' + b.baseHp + ' 伤害:' + b.baseDamage + '</div>';
+            '<div class="codex-card-stats">生命:' + b.baseHp + ' 伤害:' + b.baseDamage + '</div>';
           container.appendChild(card);
         }
       }
@@ -3442,12 +3446,12 @@ class UIManager {
   }
 
   // ====================================================================
-  //  B1: BACKPACK INVENTORY UI
+  //  B1: 背包库存 UI
   // ====================================================================
 
   /**
-   * Toggle backpack overlay open/closed.
-   * Shows all owned weapons/skills with click-to-swap.
+   * 打开/关闭背包覆盖层。
+   * 显示所有已拥有武器/技能,点击可交换。
    */
   toggleBackpack() {
     var screen = document.getElementById('backpack-screen');
@@ -3589,7 +3593,7 @@ class UIManager {
         var isWeapon = fusionItem.type === 'weapon';
         var recipe = fusionItem.recipe;
         var rName = recipe.name || (isWeapon ? '武器融合' : '技能融合');
-        // Extra material check: recipes with `catalyst` also need the matching catalyst
+        // 额外材料检查: 含 `catalyst` 的配方还需匹配的催化剂
         var needsCat = recipe.catalyst || '';
         var hasCat = !needsCat || (needsCat === 'catalystFire' ? catFire > 0 : catVoid > 0);
         var card = document.createElement('button');
@@ -3640,7 +3644,7 @@ class UIManager {
   }
 
   /**
-   * Render backpack contents: weapon slots grid + inventory items.
+   * 渲染背包内容: 武器槽网格 + 库存物品。
    */
   _renderBackpack() {
     var screen = document.getElementById('backpack-screen');
@@ -3653,7 +3657,7 @@ class UIManager {
     screen.style.padding = '16px 12px';
     screen.style.justifyContent = 'flex-start';
 
-    // Title
+    // 标题
     var title = document.createElement('h2');
     title.className = 'bp-title';
     title.textContent = '🎒 背包';
@@ -3669,7 +3673,7 @@ class UIManager {
     var sm = window.skillManager;
     var cfg = window.GAME_CONFIG;
 
-    // === Stat Summary Panel ===
+    // === 属性汇总面板 ===
     var p = window.playerEntity || (window.game ? window.game.player : null);
     if (p) {
       var statPanel = document.createElement('div');
@@ -3697,7 +3701,7 @@ class UIManager {
       var statGrid = document.createElement('div');
       statGrid.className = 'bp-stats-grid';
       statGrid.innerHTML =
-        '❤️ HP: ' + Math.floor(p.hp) + '/' + p.maxHp + ' (' + hpPct + '%)<br>' +
+        '❤️ 生命: ' + Math.floor(p.hp) + '/' + p.maxHp + ' (' + hpPct + '%)<br>' +
         '⚔️ 攻击: ' + (atkBonus >= 0 ? '+' : '') + atkBonus + '%<br>' +
         '👟 速度: ' + spd + '<br>' +
         '🛡️ 减伤: ' + def + '%' +
@@ -3717,7 +3721,7 @@ class UIManager {
       screen.appendChild(statPanel);
     }
 
-    // === Weapon + Inventory layout ===
+    // === 武器 + 库存布局 ===
     var layoutRow = document.createElement('div');
     layoutRow.className = 'bp-layout-row';
     screen.appendChild(layoutRow);
@@ -3756,7 +3760,7 @@ class UIManager {
     invGrid.className = 'bp-inv-grid';
     invCol.appendChild(invGrid);
 
-    // === Inventory: owned weapons (sorted by level) ===
+    // === 库存: 已拥有武器(按等级排序) ===
     if (sm && sm.weaponLevels) {
       var invWeapons = [];
       sm.weaponLevels.forEach(function(lvl, wid) {
@@ -3781,7 +3785,7 @@ class UIManager {
           itemEl.dataset.weaponId = wid;
           var isSelected = self._backpackSelectedWeapon === wid;
           itemEl.className = 'bp-weapon-item' + (isSelected ? ' selected' : '') + (entry.equipped ? ' equipped' : '');
-          itemEl.title = wCfg.name + ' Lv' + lvl + (entry.equipped ? ' (已装备)' : '');
+          itemEl.title = wCfg.name + ' 级' + lvl + (entry.equipped ? ' (已装备)' : '');
 
           var iconEl = document.createElement('div');
           iconEl.className = 'bp-weapon-icon';
@@ -3795,7 +3799,7 @@ class UIManager {
 
           var lvlEl = document.createElement('div');
           lvlEl.className = 'bp-weapon-lvl';
-          lvlEl.textContent = 'Lv' + lvl + (entry.equipped ? ' ✓' : '');
+          lvlEl.textContent = '级' + lvl + (entry.equipped ? ' ✓' : '');
           itemEl.appendChild(lvlEl);
 
           itemEl.addEventListener('click', function() {
@@ -3810,7 +3814,7 @@ class UIManager {
 
     this._backpackRefreshWeaponSlots();
 
-    // === Passive Skill Slots Row ===
+    // === 被动技能槽行 ===
     var passiveLabel = document.createElement('div');
     passiveLabel.className = 'bp-label mt';
     var passiveUsed = sm && typeof sm._countEquippedPassiveSkills === 'function'
@@ -3828,7 +3832,7 @@ class UIManager {
       pSlotEl.className = 'bp-passive-slot';
       passiveRow.appendChild(pSlotEl);
     }
-    // Fill passive slots with learned passive skills
+    // 用已学习被动技能填充被动槽
     if (sm && sm.learnedSkills) {
       var passiveIdx = 0;
       var passiveIds = Array.from(sm.learnedSkills.keys());
@@ -3845,7 +3849,7 @@ class UIManager {
         slotEl.textContent = _pskCfg.icon || '🛡️';
         var pLvl = document.createElement('span');
         pLvl.className = 'bp-passive-lvl';
-        pLvl.textContent = 'Lv' + (sm.learnedSkills.get(_pskId) || 1);
+        pLvl.textContent = '级' + (sm.learnedSkills.get(_pskId) || 1);
         slotEl.appendChild(pLvl);
         slotEl.title = _pskCfg.name;
         passiveIdx++;
@@ -3856,7 +3860,7 @@ class UIManager {
       }
     }
 
-    // === Skills Learned Section ===
+    // === 已学习技能区 ===
     var skillLabel = document.createElement('div');
     skillLabel.className = 'bp-label mt';
     skillLabel.textContent = '✨ 已学技能';
@@ -3886,7 +3890,7 @@ class UIManager {
     }
     screen.appendChild(skillGrid);
 
-    // === Items / Consumables Section ===
+    // === 物品 / 消耗品区 ===
     var itemLabel = document.createElement('div');
     itemLabel.className = 'bp-label';
     itemLabel.textContent = '📦 道具（点击使用）';
@@ -3909,9 +3913,9 @@ class UIManager {
             var hint = document.createElement('div');
             hint.className = 'bp-item-hint';
             var fx = itemData.useEffect;
-            if (fx.heal) hint.textContent = '恢复 ' + fx.heal + ' HP';
+            if (fx.heal) hint.textContent = '恢复 ' + fx.heal + ' 生命';
             else if (fx.healFull && fx.clearDebuffs) hint.textContent = '满血并清除负面状态';
-            else if (fx.healFull) hint.textContent = '恢复全部 HP';
+            else if (fx.healFull) hint.textContent = '恢复全部生命';
             else if (fx.shield) hint.textContent = '护盾 +' + fx.shield;
             iEl.appendChild(hint);
           }
@@ -3930,7 +3934,7 @@ class UIManager {
     }
     screen.appendChild(itemRow);
 
-    // === Fusion Core Count & Manual Fusion ===
+    // === 融合核心数量与手动融合 ===
     var fusionSection = document.createElement('div');
     fusionSection.id = 'backpack-fusion-section';
     fusionSection.className = 'bp-fusion-section';
@@ -3993,7 +3997,7 @@ class UIManager {
       }
     }
 
-    // === Close button ===
+    // === 关闭按钮 ===
     var closeBtn = document.createElement('button');
     closeBtn.className = 'menu-btn bp-close';
     closeBtn.textContent = '关闭背包 (I)';
@@ -4002,7 +4006,7 @@ class UIManager {
     });
     screen.appendChild(closeBtn);
 
-    // ESC to close — remove stale handler before re-adding (prevents listener leak on re-render)
+    // ESC 关闭 — 重新添加前移除过期处理器(防止重新渲染时监听器泄漏)
     if (this._backpackEscHandler) {
       document.removeEventListener('keydown', this._backpackEscHandler);
     }
@@ -4058,7 +4062,7 @@ class UIManager {
         slotEl.textContent = wCfg ? (wCfg.icon || '🔫') : '🔫';
         var lvlBadge = document.createElement('span');
         lvlBadge.className = 'bp-slot-lvl';
-        lvlBadge.textContent = 'Lv' + (slot.level || 1);
+        lvlBadge.textContent = '级' + (slot.level || 1);
         slotEl.appendChild(lvlBadge);
         (function(slotIdx) {
           slotEl.addEventListener('click', function() {
@@ -4098,10 +4102,10 @@ class UIManager {
     var weaponId = this._backpackSelectedWeapon;
     var curLvl = sm ? (sm.weaponLevels.get(weaponId) || 0) : 0;
 
-    // Check if weapon is already in another slot
+    // 检查武器是否已在其他槽位
     for (var i = 0; i < wm.weaponSlots.length; i++) {
       if (wm.weaponSlots[i] && wm.weaponSlots[i].weaponId === weaponId) {
-        // Swap: move from old slot to new slot
+        // 交换: 从旧槽位移动到新槽位
         var oldSlot = wm.weaponSlots[i];
         wm.weaponSlots[i] = wm.weaponSlots[slotIndex];
         wm.weaponSlots[slotIndex] = oldSlot;
@@ -4113,7 +4117,7 @@ class UIManager {
       }
     }
 
-    // Weapon not in any slot: equip to slot
+    // 武器不在任何槽位: 装备到槽位
     wm.addWeaponToSlot(weaponId, slotIndex);
     if (curLvl > 0 && wm.weaponSlots[slotIndex]) {
       wm.weaponSlots[slotIndex].level = curLvl;
@@ -4128,7 +4132,7 @@ class UIManager {
 }
 
 // ====================================================================
-//  Singleton export
+//  单例导出
 // ====================================================================
 window.UIManager = UIManager;
 window.ui = new UIManager();

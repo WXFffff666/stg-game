@@ -1,8 +1,8 @@
 /**
- * STG Game - Faction Effects System
- * Handcrafted unique bullet-hit / kill / tick handlers per faction.
- * Global: window.FactionEffects
- * Dependencies (runtime): window.game, window.ParticleSystem, window.GAME_CONFIG
+ * STG 游戏 - 流派效果系统
+ * 为每个流派手工编写独特的子弹命中 / 击杀 / 持续效果处理器。
+ * 全局对象: window.FactionEffects
+ * 运行时依赖: window.game, window.ParticleSystem, window.GAME_CONFIG
  */
 (function() {
   'use strict';
@@ -239,6 +239,10 @@
       var aura = stat(player, 'slowAura', 0) || player._iceSlowAura || 0.2;
       var r = 150, g = window.game;
       if (!g || !g.enemies) return;
+      // T15: 节流 — 每 0.2s 刷新一次减速(持续效果,只降扫描频率,数值不变)
+      player._frostAuraAcc = (player._frostAuraAcc || 0) + dt;
+      if (player._frostAuraAcc < 0.2) return;
+      player._frostAuraAcc = 0;
       for (var i = 0; i < g.enemies.length; i++) {
         var e = g.enemies[i];
         if (!e.active) continue;
@@ -448,6 +452,10 @@
       if (!player._timeSlowAuraActive) return;
       var g = window.game, amt = player._timeSlowAmount || 0.2;
       if (!g || !g.enemies) return;
+      // T15: 节流 — 每 0.25s 刷新一次减速(持续效果,只降扫描频率,数值不变)
+      player._timeAuraAcc = (player._timeAuraAcc || 0) + dt;
+      if (player._timeAuraAcc < 0.25) return;
+      player._timeAuraAcc = 0;
       for (var i = 0; i < g.enemies.length; i++) {
         var e = g.enemies[i];
         if (!e.active) continue;
@@ -1438,19 +1446,23 @@
     tick: function(player, dt) {
       var g = window.game, r = stat(player, 'shroudRadius', 150);
       if (!g || !g.enemies) return;
+      // T15: 节流 — 每 0.25s 扫描一次;盲眼概率按间隔缩放保持等效频率(原每帧 0.02 ≈ 60fps 下 1.2 次/秒 → 每次 0.02*15=0.3)
+      player._shroudAcc = (player._shroudAcc || 0) + dt;
+      if (player._shroudAcc < 0.25) return;
+      player._shroudAcc = 0;
       for (var i = 0; i < g.enemies.length; i++) {
         var e = g.enemies[i];
         if (e.active && distSq(player.x, player.y, e.x, e.y) <= r * r) {
           e._shrouded = true;
-          if (Math.random() < 0.02) { e._blindTimer = 800; e._blindAmount = 0.35; }
+          if (Math.random() < 0.02 * 15) { e._blindTimer = 800; e._blindAmount = 0.35; }
         }
       }
     }
   };
 
-  // ===== Mass-content ext factions (20) =====
-  // extFac_* handlers reuse the themed templates above; keyed by full faction id
-  // (player.factionId === FACTIONS key, e.g. 'extFac_blaze').
+  // ===== 批量内容扩展流派(20 个)=====
+  // extFac_* 处理器复用上面的主题模板;按键为完整流派 id
+  // (player.factionId === FACTIONS 键,如 'extFac_blaze')。
   HANDLERS.extFac_blaze = {
     onBulletHit: function(ctx) {
       var p = ctx.player;
@@ -1769,7 +1781,7 @@
     }
   };
 
-  // ===== W3-29: New ext factions (8) =====
+  // ===== W3-29: 新增扩展流派(8 个)=====
   HANDLERS.extFac_necro = {
     onBulletHit: function(ctx) {
       ctx.enemy._necroCurse = (ctx.enemy._necroCurse || 0) + stat(ctx.player, 'necroCurseDamage', 0.1);
@@ -1965,7 +1977,7 @@
     }
   };
 
-  // Remove any stray placeholder keys
+  // 清理任何遗留的占位键
   delete HANDLERS._BATCH41_;
   delete HANDLERS._BATCH61_;
   delete HANDLERS._BATCH81_;
@@ -2011,7 +2023,7 @@
       if (h && h.tick) h.tick(player, dt || 0);
     },
 
-    /** Wire eventBus once core.js is loaded */
+    /** 待 core.js 加载完成后挂载 eventBus */
     wireEvents: function() {
       if (this._wired || !window.eventBus) return;
       this._wired = true;

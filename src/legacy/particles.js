@@ -1,14 +1,14 @@
 /**
- * STG Game Particle System
- * Particle class with physics, preset effects, object pooling, background starfield.
- * Enhanced with nova, implosion, lightning, damage numbers, screen flash, shield break,
- * layered explosions, improved trails, and weapon-specific bullet effects.
+ * STG 游戏粒子系统
+ * 带物理、预设效果、对象池、背景星空场的粒子类。
+ * 增强了 nova、内爆、闪电、伤害数字、屏幕闪光、护盾破碎、
+ * 分层爆炸、改进拖尾以及武器专属子弹效果。
  *
- * Global: window.ParticleSystem
- * Dependencies: game (window.game), GAME_CONFIG (window.GAME_CONFIG)
+ * 全局对象: window.ParticleSystem
+ * 依赖: game (window.game), GAME_CONFIG (window.GAME_CONFIG)
  */
 
-// ============ Particle Class ============
+// ============ 粒子类 ============
 class Particle {
   constructor() {
     this.x = 0;
@@ -28,17 +28,17 @@ class Particle {
     this.drawLayer = 6;
     this.hitRadius = 0;
     this.isSquare = false;
-    // Extended properties for enhanced effects
-    this._customDraw = null;    // override draw function
-    this._customUpdate = null;  // override update function
-    this._data = null;          // arbitrary extra data
-    this._tailWidth = 0;        // for trailImproved
-    this._angle = 0;            // stored movement angle
-    this._seed = 0;             // random seed for per-particle variation
+    // 增强效果用的扩展属性
+    this._customDraw = null;    // 覆盖绘制函数
+    this._customUpdate = null;  // 覆盖更新函数
+    this._data = null;          // 任意附加数据
+    this._tailWidth = 0;        // 用于 trailImproved
+    this._angle = 0;            // 记录的运动角度
+    this._seed = 0;             // 每粒子随机种子,用于变化
   }
 
   /**
-   * (Re)initialize particle from pool or creation.
+   * (重新)从对象池或创建时初始化粒子。
    * @param {number} x
    * @param {number} y
    * @param {object} config - { speed, life, size, colors|color, gravity?, angle?, drawLayer?, isSquare?, rotationSpeed? }
@@ -47,22 +47,22 @@ class Particle {
     this.x = x;
     this.y = y;
 
-    // Velocity from speed + random angle
+    // 由速度 + 随机角度得出速度矢量
     var angle = config.angle !== undefined ? config.angle : Math.random() * Math.PI * 2;
     var speed = (config.speed || 0) * (0.5 + Math.random() * 0.5);
     this.vx = Math.cos(angle) * speed;
     this.vy = Math.sin(angle) * speed;
     this._angle = angle;
 
-    // Life with random variation so particles don't fade in lockstep
+    // 带随机波动的寿命,使粒子不会同步淡出
     var baseLife = config.life || 500;
     this.life = baseLife * (0.5 + Math.random() * 0.5);
     this.maxLife = this.life;
 
-    // Size with random variation
+    // 带随机波动的大小
     this.size = (config.size || 2) * (0.5 + Math.random() * 0.5);
 
-    // Color: single string or random from array
+    // 颜色: 单个字符串或从数组随机选取
     if (config.color) {
       this.color = config.color;
     } else if (config.colors && config.colors.length) {
@@ -78,11 +78,11 @@ class Particle {
     this.active = true;
     this.drawLayer = config.drawLayer !== undefined ? config.drawLayer : 6;
     this.hitRadius = 0;
-    // Small particles have 30% chance to render as squares for visual variety
+    // 小粒子有 30% 几率渲染为方形,以增加视觉变化
     this.isSquare = config.isSquare !== undefined
       ? config.isSquare
       : (Math.random() < 0.3 && this.size < 3);
-    // Reset extended properties
+    // 重置扩展属性
     this._customDraw = null;
     this._customUpdate = null;
     this._data = config.data || null;
@@ -96,21 +96,21 @@ class Particle {
       return;
     }
 
-    // Apply gravity
+    // 施加重力
     this.vy += this.gravity * dt;
 
-    // Move
+    // 移动
     this.x += this.vx * dt;
     this.y += this.vy * dt;
 
-    // Fade
+    // 淡出
     this.life -= dt * 1000;
     this.alpha = this.maxLife > 0 ? Math.max(0, this.life / this.maxLife) : 0;
 
-    // Rotate
+    // 旋转
     this.rotation += this.rotationSpeed * dt;
 
-    // Deactivate and return to pool when life expired
+    // 寿命耗尽时失活并归还对象池
     if (this.life <= 0) {
       this.active = false;
       var g = window.game;
@@ -146,20 +146,20 @@ class Particle {
   }
 }
 
-// ============ Damage Number System ============
+// ============ 伤害数字系统 ============
 var _damageNumberPool = [];
 var _activeDamageNumberCount = 0;
-var _activeDamageNumbers = [];    // active (spawned) numbers, used for the merge scan
-var _damageNumberGlyphBase = 32;  // base font size of pre-rendered digit bitmaps
-var _damageNumberGlyphs = {};     // key: color + '|' + char -> {canvas, w, h}
+var _activeDamageNumbers = [];    // 活跃(已生成)的数字,用于合并扫描
+var _damageNumberGlyphBase = 32;  // 预渲染数字位图的基础字号
+var _damageNumberGlyphs = {};     // 键: color + '|' + char -> {canvas, w, h}
 var _damageNumberGlyphCount = 0;
 
 function _countActiveDamageNumbers() {
   return _activeDamageNumberCount;
 }
 
-// Get (or lazily render) a pre-rendered glyph bitmap for a char in a given color.
-// The bitmap bakes the dark outline + colored fill so the hot draw path only uses drawImage.
+// 获取(或惰性渲染)某颜色下某字符的预渲染字形位图。
+// 位图已烘焙深色描边 + 彩色填充,使热路径绘制只使用 drawImage。
 function _damageNumberGlyph(ch, color) {
   var key = color + '|' + ch;
   var g = _damageNumberGlyphs[key];
@@ -186,7 +186,7 @@ function _damageNumberGlyph(ch, color) {
   ctx.fillText(ch, pad, h / 2);
   g = { canvas: c, w: w, h: h };
   if (_damageNumberGlyphCount >= 600) {
-    // Keep the cache bounded (colors x chars stay small in practice)
+    // 保持缓存有界(颜色 × 字符组合实际很小)
     _damageNumberGlyphs = {};
     _damageNumberGlyphCount = 0;
   }
@@ -195,7 +195,7 @@ function _damageNumberGlyph(ch, color) {
   return g;
 }
 
-// Pre-render digits 0-9 and common units once into offscreen canvases.
+// 一次性将数字 0-9 与常用单位预渲染到离屏画布中。
 function _preRenderDigits() {
   var chars = '0123456789+-.%/,';
   for (var i = 0; i < chars.length; i++) {
@@ -248,7 +248,7 @@ function _createDamageNumber() {
       var t = 1 - this.life / this.maxLife;
       this.x += this._vx * dt;
       this.y += this._vy * dt;
-      this._vy *= (1 - 2 * dt); // decelerate upward
+      this._vy *= (1 - 2 * dt); // 向上减速
       var baseScale = this._isCrit ? 1.6 : (this._isReact ? 1.3 : 1.0);
       this._scale = baseScale - t * 0.4;
       if (this.life <= 0) {
@@ -269,7 +269,7 @@ function _createDamageNumber() {
       ctx.globalAlpha = alpha;
       ctx.translate(this.x, this.y);
 
-      // Pre-rendered glyph bitmap path: pure drawImage, no fillText/strokeText.
+      // 预渲染字形位图路径: 纯 drawImage,无 fillText/strokeText。
       var chars = Array.from(String(this.value));
       var glyphs = [];
       var totalW = 0;
@@ -289,14 +289,14 @@ function _createDamageNumber() {
           x += g.w * s;
         }
       } else {
-        // Fallback for unsupported chars (rare, e.g. system-font symbols)
+        // 不支持字符的兜底(罕见,如系统字体符号)
         ctx.scale(this._scale, this._scale);
         ctx.fillStyle = this.color;
         var fbFontSize = this._isCrit ? 20 : (this._isReact ? 16 : 14);
         ctx.font = 'bold ' + fbFontSize + 'px monospace';
         ctx.textAlign = 'center';
         ctx.textBaseline = 'middle';
-        // Outline for readability
+        // 描边以提高可读性
         ctx.strokeStyle = 'rgba(0,0,0,0.5)';
         ctx.lineWidth = this._isCrit ? 3 : 2;
         ctx.strokeText(this.value, 0, 0);
@@ -307,8 +307,8 @@ function _createDamageNumber() {
   };
 }
 
-// ============ Screen Flash System ============
-// Screen flash state is stored on the game object
+// ============ 屏幕闪光系统 ============
+// 屏幕闪光状态存储在游戏对象上
 function _ensureScreenFlashState() {
   var g = window.game;
   if (g._screenFlashColor === undefined) g._screenFlashColor = null;
@@ -350,26 +350,26 @@ function _createFlashOverlay() {
   };
 }
 
-// Weather/flash overlay singleton
+// 天气/闪光覆盖层单例
 var _flashOverlay = null;
 
-// ============ Particle System ============
+// ============ 粒子系统 ============
 var ParticleSystem = {
 
-  // Shared factory for pool creation/retrieval
-  // NOTE: pool may contain plain objects from bullet trails, so we always create fresh
+  // 对象池创建/获取的共享工厂
+  // 注意: 池中可能包含来自子弹拖尾的普通对象,因此总是创建全新的
   _factory: function() {
     return new Particle();
   },
 
   /**
-   * Spawn particles at position using preset config.
+   * 使用预设配置在指定位置生成粒子。
    * @param {number} x
    * @param {number} y
    * @param {object} config - { count, speed, life, size, colors, gravity?, ... }
    */
   spawn: function(x, y, config) {
-    // Entity cap: skip non-essential particles when scene is overloaded
+    // 实体上限: 场景过载时跳过非必要粒子
     var g = window.game;
     if (g && g.entities && g.entities.length > 800) return;
 
@@ -382,11 +382,11 @@ var ParticleSystem = {
   },
 
   // ================================================================
-  //  EXPLOSION EFFECTS
+  //  爆炸效果
   // ================================================================
 
   /**
-   * Explosion effect. size='small' uses smallExplosion preset.
+   * 爆炸效果。size='small' 使用 smallExplosion 预设。
    */
   explosion: function(x, y, size) {
     var preset = size === 'small'
@@ -397,11 +397,11 @@ var ParticleSystem = {
   },
 
   /**
-   * Large dramatic boss explosion with double wave.
+   * 大型戏剧性 Boss 爆炸,带双重波。
    */
   bossExplosion: function(x, y) {
     this.spawn(x, y, GAME_CONFIG.PARTICLE_PRESETS.bossExplosion);
-    // Second wave after a short delay for dramatic effect
+    // 短暂延迟后的第二波,用于戏剧效果
     var self = this;
     setTimeout(function() {
       var g = window.game;
@@ -419,7 +419,7 @@ var ParticleSystem = {
   },
 
   /**
-   * Layered explosion: inner bright core + outer smoke ring.
+   * 分层爆炸: 内部明亮核心 + 外部烟雾环。
    * @param {number} x
    * @param {number} y
    * @param {string} [size='normal'] - 'small', 'normal', 'big'
@@ -436,7 +436,7 @@ var ParticleSystem = {
     var l = lifeSpan[size] || lifeSpan.normal;
     var sz = sizes[size] || sizes.normal;
 
-    // Inner bright core: fast, bright, short-lived
+    // 内部明亮核心: 快速、明亮、短命
     this.spawn(x, y, {
       count: c[0],
       speed: sp[0],
@@ -445,7 +445,7 @@ var ParticleSystem = {
       size: sz[0],
       gravity: -20
     });
-    // Outer smoke ring: slower, darker, longer-lived
+    // 外部烟雾环: 较慢、较暗、较持久
     this.spawn(x, y, {
       count: c[1],
       speed: sp[1],
@@ -459,13 +459,13 @@ var ParticleSystem = {
   },
 
   // ================================================================
-  //  NOVA: Expanding ring particle effect
+  //  NOVA: 扩展环形粒子效果
   // ================================================================
   /**
-   * Expanding ring nova effect - particles burst outward in a ring.
+   * 扩展环形 nova 效果 — 粒子沿环向外爆发。
    * @param {number} x
    * @param {number} y
-   * @param {string} [color] - optional color override
+   * @param {string} [color] - 可选颜色覆盖
    */
   nova: function(x, y, color) {
     var colors = color ? [color, '#ffffff'] : ['#44ddff', '#88eeff', '#ffffff'];
@@ -481,12 +481,12 @@ var ParticleSystem = {
         size: 2.5,
         angle: angle
       });
-      // Override: particles maintain their exact angle (no random spread)
+      // 覆盖: 粒子保持精确角度(无随机扩散)
       p.vx = Math.cos(angle) * 250;
       p.vy = Math.sin(angle) * 250;
       g.addEntity(p);
     }
-    // Inner flash particles
+    // 内部闪光粒子
     this.spawn(x, y, {
       count: 8,
       speed: 80,
@@ -499,10 +499,10 @@ var ParticleSystem = {
   },
 
   // ================================================================
-  //  IMPLOSION: Particles spiral inward then explode outward
+  //  IMPLOSION: 粒子螺旋向内,再向外爆发
   // ================================================================
   /**
-   * Particles drawn inward in a spiral, then burst outward.
+   * 粒子沿螺旋被吸入,然后向外爆发。
    * @param {number} x
    * @param {number} y
    */
@@ -511,7 +511,7 @@ var ParticleSystem = {
     var colors = ['#aa44ff', '#6644cc', '#ff44aa'];
     var self = this;
 
-    // Phase 1: Inward spiral — particles start far and spiral toward center
+    // 阶段 1: 向内螺旋 — 粒子从远处出发,螺旋向中心
     for (var i = 0; i < 16; i++) {
       var angle = (i / 16) * Math.PI * 2;
       var dist = 60 + Math.random() * 40;
@@ -524,16 +524,16 @@ var ParticleSystem = {
         color: colors[i % colors.length],
         size: 2.5
       });
-      // Custom update: spiral inward
+      // 自定义更新: 螺旋向内
       p._startX = px;
       p._startY = py;
       p._targetX = x;
       p._targetY = y;
-      p._phase = 0; // 0 = inward, 1 = outward
+      p._phase = 0; // 0 = 向内,1 = 向外
       p._customUpdate = function(dt) {
         var t = 1 - this.life / this.maxLife;
         if (t < 0.6 && this._phase === 0) {
-          // Spiral inward
+          // 螺旋向内
           var progress = t / 0.6;
           var dx = this._targetX - this._startX;
           var dy = this._targetY - this._startY;
@@ -541,7 +541,7 @@ var ParticleSystem = {
           this.y = this._startY + dy * progress + Math.sin(progress * Math.PI * 6 + this._seed * 10) * (1 - progress) * 15;
           this.size = 2.5 * (1 + progress);
         } else if (t >= 0.6 && this._phase === 0) {
-          // Snap to center and switch to outward burst
+          // 跳到中心并切换到向外爆发
           this._phase = 1;
           this.x = this._targetX;
           this.y = this._targetY;
@@ -549,9 +549,9 @@ var ParticleSystem = {
           this.vx = Math.cos(outAngle) * 350;
           this.vy = Math.sin(outAngle) * 350;
           this.size = 4;
-          this._customUpdate = null; // revert to normal update
+          this._customUpdate = null; // 恢复为正常更新
         } else {
-          // Normal physics for outward burst
+          // 向外爆发阶段的正常物理
           this.life -= dt * 1000;
           this.vy += this.gravity * dt;
           this.x += this.vx * dt;
@@ -571,24 +571,24 @@ var ParticleSystem = {
   },
 
   // ================================================================
-  //  LIGHTNING: Zigzag line between two points
+  //  闪电: 两点之间的锯齿线
   // ================================================================
   /**
-   * Generate zigzag lightning effect between two points.
+   * 在两点之间生成锯齿闪电效果。
    * @param {number} x1
    * @param {number} y1
    * @param {number} x2
    * @param {number} y2
-   * @param {string} [color] - lightning color
+   * @param {string} [color] - 闪电颜色
    */
   lightning: function(x1, y1, x2, y2, color) {
     var g = window.game;
     color = color || '#44ccff';
 
-    // Generate zigzag segment points
+    // 生成锯齿线段点
     var segments = this._generateLightningSegments(x1, y1, x2, y2, 5);
 
-    // Main bolt: bright thin line
+    // 主闪电: 明亮细线
     var bolt = g.getFromPool(g.particlePool, this._factory);
     bolt.init(x1, y1, {
       speed: 0, life: 200, color: color, size: 2, drawLayer: 6
@@ -612,12 +612,12 @@ var ParticleSystem = {
       }
       ctx.stroke();
 
-      // Thin inner white core
+      // 细内层白色核心
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 0.8;
       ctx.stroke();
 
-      // Thin inner white core
+      // 细内层白色核心
       ctx.strokeStyle = '#ffffff';
       ctx.lineWidth = 0.8;
       ctx.stroke();
@@ -626,10 +626,10 @@ var ParticleSystem = {
     };
     g.addEntity(bolt);
 
-    // Glow particles along the bolt path
+    // 沿闪电路径的发光粒子
     for (var i = 0; i < segments.length; i++) {
       var seg = segments[i];
-      // Spawn small spark particles at segment points
+      // 在线段点生成小火花粒子
       for (var j = 0; j < 2; j++) {
         var spark = g.getFromPool(g.particlePool, this._factory);
         spark.init(seg.x + (Math.random() - 0.5) * 6, seg.y + (Math.random() - 0.5) * 6, {
@@ -646,7 +646,7 @@ var ParticleSystem = {
   },
 
   /**
-   * Recursively subdivide a line segment to create zigzag lightning points.
+   * 递归细分线段以生成锯齿闪电点。
    */
   _generateLightningSegments: function(x1, y1, x2, y2, depth) {
     var points = [{ x: x1, y: y1 }];
@@ -673,21 +673,21 @@ var ParticleSystem = {
   },
 
   // ================================================================
-  //  DAMAGE NUMBER: Floating damage text
+  //  伤害数字: 漂浮伤害文字
   // ================================================================
   /**
-   * Spawn floating damage number that rises and fades.
+   * 生成上升并淡出的漂浮伤害数字。
    * @param {number} x
    * @param {number} y
-   * @param {number|string} value - damage amount to display
-   * @param {string} [color] - text color (default: red for damage)
+   * @param {number|string} value - 要显示的伤害值
+   * @param {string} [color] - 文字颜色(默认: 伤害用红色)
    */
   damageNumber: function(x, y, value, color, isCrit, isReact) {
     var g = window.game;
     if (!g) return;
     var dn;
 
-    // Merge: absorb into a nearby freshly-spawned numeric damage number (48px / 150ms).
+    // 合并: 吸收到附近新生成的数字伤害数字(48px / 150ms)。
     if (typeof value === 'number' && _activeDamageNumbers.length > 0) {
       var now = performance.now();
       for (var i = 0; i < _activeDamageNumbers.length; i++) {
@@ -704,7 +704,7 @@ var ParticleSystem = {
       }
     }
 
-    // Budget pre-check BEFORE init so a rejected spawn cannot inflate the active count.
+    // init 之前先做预算预检,使被拒绝的生成不会虚增活跃计数。
     var cfg = (typeof GAME_CONFIG !== 'undefined' && GAME_CONFIG.BALANCE) ? GAME_CONFIG.BALANCE : null;
     var dnMax = g.isMobile
       ? (cfg && cfg.MAX_DAMAGE_NUMBERS_MOBILE) || 30
@@ -723,7 +723,7 @@ var ParticleSystem = {
     dn._spawnY = y;
     dn.init(x + offX, y + offY, value, color, undefined, isCrit, isReact);
     g.addEntity(dn);
-    // If addEntity still refuses (rare total-entity cap), roll the counter back so no drift.
+    // 若 addEntity 仍拒绝(罕见的总体实体上限),回滚计数以免漂移。
     if (g.entities.length >= 800 && g.pendingAdd.indexOf(dn) < 0) {
       dn.active = false;
       _activeDamageNumberCount = Math.max(0, _activeDamageNumberCount - 1);
@@ -735,28 +735,27 @@ var ParticleSystem = {
 
   _countActiveDamageNumbers: _countActiveDamageNumbers,
 
-  // Clear all damage-number bookkeeping. Called on scene reset / new game so
-  // stale cross-run references and the ratcheting counter do not leak between
-  // runs (see M3). Live entities are dropped along with clearAllEntities, so
-  // only the module-level arrays/counter need to be reset here.
+  // 清除所有伤害数字记账。在场景重置/新对局时调用,使过期的
+  // 跨局引用与棘轮计数器不会在局间泄漏(见 M3)。活跃实体随
+  // clearAllEntities 一并丢弃,因此这里只需重置模块级数组/计数。
   resetDamageNumbers: function() {
     _activeDamageNumbers.length = 0;
     _activeDamageNumberCount = 0;
   },
 
   // ================================================================
-  //  SCREEN FLASH: Full-screen color overlay
+  //  屏幕闪光: 全屏颜色覆盖层
   // ================================================================
   /**
-   * Brief full-screen color overlay flash.
-   * @param {string} color - CSS color (e.g. '#ffffff', 'rgba(255,0,0,0.3)')
-   * @param {number} duration - in milliseconds
+   * 短暂的全屏颜色覆盖闪光。
+   * @param {string} color - CSS 颜色(如 '#ffffff', 'rgba(255,0,0,0.3)')
+   * @param {number} duration - 以毫秒为单位的时长
    */
   screenFlash: function(color, duration) {
     var g = window.game;
     _ensureScreenFlashState();
 
-    // Ensure flash overlay entity exists in the game
+    // 确保闪光覆盖层实体存在于游戏中
     if (!_flashOverlay || !_flashOverlay._added) {
       _flashOverlay = _createFlashOverlay();
       g.addEntity(_flashOverlay);
@@ -772,19 +771,19 @@ var ParticleSystem = {
   },
 
   // ================================================================
-  //  SHIELD BREAK: Radial burst when shield destroyed
+  //  护盾破碎: 护盾被摧毁时的径向爆发
   // ================================================================
   /**
-   * Radial energy burst effect for shield break.
+   * 护盾破碎时的径向能量爆发效果。
    * @param {number} x
    * @param {number} y
-   * @param {string} [color] - shield color
+   * @param {string} [color] - 护盾颜色
    */
   shieldBreak: function(x, y, color) {
     color = color || '#44aaff';
     var g = window.game;
 
-    // Expanding ring
+    // 扩展环
     for (var i = 0; i < 20; i++) {
       var angle = (i / 20) * Math.PI * 2;
       var p = g.getFromPool(g.particlePool, this._factory);
@@ -800,7 +799,7 @@ var ParticleSystem = {
       g.addEntity(p);
     }
 
-    // Inner flash
+    // 内部闪光
     this.spawn(x, y, {
       count: 8,
       speed: 80,
@@ -810,13 +809,13 @@ var ParticleSystem = {
       gravity: -30
     });
 
-    // Hexagonal crack lines (6 lines radiating out)
+    // 六边形裂纹线(6 条辐射线)
     var hexLines = 6;
     for (var j = 0; j < hexLines; j++) {
       var hexAngle = (j / hexLines) * Math.PI * 2;
       var endX = x + Math.cos(hexAngle) * 50;
       var endY = y + Math.sin(hexAngle) * 50;
-      // Spawn particles along each crack line
+      // 沿每条裂纹线生成粒子
       for (var k = 0; k < 4; k++) {
         var t = k / 4;
         var cx = x + (endX - x) * t;
@@ -837,18 +836,18 @@ var ParticleSystem = {
   },
 
   // ================================================================
-  //  SPARK / HIT EFFECTS
+  //  火花 / 命中效果
   // ================================================================
 
   /**
-   * Quick spark effect (bullet impacts, small hits).
+   * 快速火花效果(子弹命中、小型打击)。
    */
   spark: function(x, y) {
     this.spawn(x, y, GAME_CONFIG.PARTICLE_PRESETS.spark);
   },
 
   /**
-   * Green rising particles for heal pickups.
+   * 治疗拾取物的绿色上升粒子。
    */
   healEffect: function(x, y) {
     this.spawn(x, y, {
@@ -862,7 +861,7 @@ var ParticleSystem = {
   },
 
   /**
-   * Golden burst for level-up celebration.
+   * 升级庆祝的金色爆发。
    */
   levelUpEffect: function(x, y) {
     this.spawn(x, y, {
@@ -878,21 +877,21 @@ var ParticleSystem = {
   },
 
   /**
-   * White flash particles for enemy hit feedback.
+   * 敌人受击反馈的白色闪光粒子。
    */
   hitEffect: function(x, y) {
     this.spawn(x, y, GAME_CONFIG.PARTICLE_PRESETS.hit);
   },
 
   // ================================================================
-  //  BULLET IMPACT: Weapon-specific impact particles
+  //  子弹命中: 武器专属命中粒子
   // ================================================================
   /**
-   * Bullet impact effect with weapon-specific visuals.
+   * 带武器专属视觉的子弹命中效果。
    * @param {number} x
    * @param {number} y
-   * @param {string} weaponId - weapon config ID
-   * @param {string} [color] - bullet color
+   * @param {string} weaponId - 武器配置 ID
+   * @param {string} [color] - 子弹颜色
    */
   bulletImpact: function(x, y, weaponId, color) {
     var cfg = GAME_CONFIG.WEAPONS[weaponId];
@@ -904,77 +903,77 @@ var ParticleSystem = {
 
     switch (weaponId) {
       case 'laser':
-        // Laser: concentrated flash
+        // 激光: 集中闪光
         this.spawn(x, y, {
           count: 5, speed: 40, life: 200, color: '#ffffff', size: 2.5, gravity: -20, isSquare: true
         });
         break;
       case 'explosive':
-        // Small secondary explosion
+        // 小型二次爆炸
         this.spawn(x, y, {
           count: 8, speed: 100, life: 350, colors: ['#ff4400', '#ff8800', '#ffcc00'], size: 3, gravity: 10
         });
         window.game.addShake(2);
         break;
       case 'spread':
-        // Wide burst of small sparks
+        // 宽范围小火花爆发
         this.spawn(x, y, {
           count: 10, speed: 60, life: 250, color: color, size: 1.5, gravity: 0
         });
         break;
       case 'homing':
-        // Spiral magic burst
+        // 螺旋魔法爆发
         this.spawn(x, y, {
           count: 6, speed: 70, life: 300, color: color, size: 2, gravity: -30, rotationSpeed: 20
         });
         break;
       case 'pierce':
-        // Clean white punch
+        // 干净的白色重击
         this.spawn(x, y, {
           count: 4, speed: 50, life: 200, color: '#ffffff', size: 3, gravity: 0, isSquare: true
         });
         break;
       case 'arc':
-        // Electric sparks
+        // 电火花
         this.spawn(x, y, {
           count: 8, speed: 90, life: 250, colors: ['#88ffff', '#ffffff', '#44aaff'], size: 2, gravity: -20, isSquare: true
         });
         break;
       case 'boomerang':
-        // Spinning particles
+        // 旋转粒子
         this.spawn(x, y, {
           count: 6, speed: 80, life: 300, color: color, size: 2.5, gravity: 0, rotationSpeed: 25
         });
         break;
       case 'wave':
-        // Flowing energy particles
+        // 流动能量粒子
         this.spawn(x, y, {
           count: 5, speed: 50, life: 280, color: color, size: 2, gravity: -15
         });
         break;
       case 'orbital':
-        // Blue energy fragments
+        // 蓝色能量碎片
         this.spawn(x, y, {
           count: 4, speed: 60, life: 250, color: color, size: 2, gravity: -25, rotationSpeed: 15
         });
         break;
       default:
-        // Normal: basic sparks
+        // 常规: 基础火花
         this.spark(x, y);
         break;
     }
   },
 
   // ================================================================
-  //  WEAPON TRAIL: Weapon-specific trail particles
+  //  武器拖尾: 武器专属拖尾粒子
   // ================================================================
   /**
-   * Spawn a single trail particle with weapon-specific appearance.
+   * 生成单个带武器专属外观的拖尾粒子。
    * @param {number} x
    * @param {number} y
-   * @param {string} weaponId - weapon config ID
-   * @param {string} [color] - trail color override
-   * @param {number} [size] - particle size override
+   * @param {string} weaponId - 武器配置 ID
+   * @param {string} [color] - 拖尾颜色覆盖
+   * @param {number} [size] - 粒子大小覆盖
    */
   weaponTrail: function(x, y, weaponId, color, size) {
     var cfg = GAME_CONFIG.WEAPONS[weaponId];
@@ -984,7 +983,7 @@ var ParticleSystem = {
     var life = 120;
     var isSq = false;
 
-    // Weapon-specific modifications
+    // 武器专属修改
     if (cfg) {
       switch (weaponId) {
         case 'laser':
@@ -1038,11 +1037,11 @@ var ParticleSystem = {
   },
 
   // ================================================================
-  //  TRAILS: Standard and improved
+  //  拖尾: 标准与改进
   // ================================================================
 
   /**
-   * Single short-lived particle for bullet/projectile trails.
+   * 子弹/投射物拖尾的单个短效粒子。
    * @param {number} x
    * @param {number} y
    * @param {string} color
@@ -1062,13 +1061,13 @@ var ParticleSystem = {
   },
 
   /**
-   * Improved variable-width fading trail.
-   * Trail is wider at spawn, narrows as it fades.
+   * 改进的可变宽度淡出拖尾。
+   * 拖尾生成时较宽,随淡出逐渐变窄。
    * @param {number} x
    * @param {number} y
    * @param {string} color
    * @param {number} size
-   * @param {number} [width=2] - initial width of trail
+   * @param {number} [width=2] - 拖尾初始宽度
    */
   trailImproved: function(x, y, color, size, width) {
     var g = window.game;
@@ -1095,7 +1094,7 @@ var ParticleSystem = {
       ctx.beginPath();
       ctx.ellipse(this.x, this.y, w, this.size, 0, 0, Math.PI * 2);
       ctx.fill();
-      // Bright core
+      // 明亮核心
       ctx.globalAlpha = alpha;
       var coreW = w * 0.3;
       ctx.fillStyle = '#ffffff';
@@ -1108,13 +1107,13 @@ var ParticleSystem = {
   },
 
   // ================================================================
-  //  ENGINE TRAIL: Ship engine exhaust particles
+  //  引擎拖尾: 飞船引擎排气管粒子
   // ================================================================
   /**
-   * Engine trail particle behind the player ship.
+   * 玩家飞船背后的引擎拖尾粒子。
    * @param {number} x
    * @param {number} y
-   * @param {string} [color] - exhaust color
+   * @param {string} [color] - 排气颜色
    */
   engineTrail: function(x, y, color) {
     this.spawn(x, y, {
@@ -1130,12 +1129,12 @@ var ParticleSystem = {
   },
 
   // ================================================================
-  //  BACKGROUND STARS
+  //  背景星空
   // ================================================================
 
   /**
-   * Create persistent background starfield (100+ slow-moving dots).
-   * Call once during gameplay scene init.
+   * 创建持久背景星空场(100+ 缓慢移动的点)。
+   * 在游戏场景初始化时调用一次。
    */
   initBackgroundStars: function() {
     var colors = GAME_CONFIG.COLORS.backgroundStars;
@@ -1164,7 +1163,7 @@ var ParticleSystem = {
       star.category = 'particle';
       star.hitRadius = 0;
 
-      // Override update for background stars: scroll down and wrap
+      // 覆盖背景星空的更新: 向下滚动并循环
       star.update = function(dt) {
         this.y += this.vy * dt;
         if (this.y > h + 5) {
@@ -1180,11 +1179,11 @@ var ParticleSystem = {
   },
 
   // ================================================================
-  //  ELEMENTAL REACTION EFFECTS
+  //  元素反应效果
   // ================================================================
 
   /**
-   * Dispatcher for elemental reaction visuals.
+   * 元素反应视觉的分发器。
    * @param {number} x
    * @param {number} y
    * @param {string} reactionName - 'steam', 'explosion', 'shatter', 'paralyze'
@@ -1200,10 +1199,10 @@ var ParticleSystem = {
   },
 
   /**
-   * C4: Melt (fire+ice): steam/water burst with bright flash.
+   * C4: 融化(火+冰): 带明亮闪光的蒸汽/水爆发。
    */
   meltEffect: function(x, y) {
-    // Large steam cloud
+    // 大型蒸汽云
     this.spawn(x, y, {
       count: 20,
       speed: 60,
@@ -1212,7 +1211,7 @@ var ParticleSystem = {
       size: 4.5,
       gravity: -25
     });
-    // Bright inner flash
+    // 明亮内部闪光
     this.spawn(x, y, {
       count: 8,
       speed: 30,
@@ -1221,17 +1220,17 @@ var ParticleSystem = {
       size: 4,
       gravity: -40
     });
-    // Expanding heat ring
+    // 扩展热环
     this._spawnReactionRing(x, y, '#ff6666', 90);
     window.game.addShake(4);
     this.screenFlash('#ffffff', 120);
   },
 
   /**
-   * Steam (fire+ice): expanding white/blue cloud.
+   * 蒸汽(火+冰): 扩展的白/蓝云。
    */
   steamEffect: function(x, y) {
-    // Large white cloud
+    // 大型白色云团
     this.spawn(x, y, {
       count: 18,
       speed: 55,
@@ -1240,7 +1239,7 @@ var ParticleSystem = {
       size: 5,
       gravity: -30
     });
-    // Inner bright core
+    // 内部明亮核心
     this.spawn(x, y, {
       count: 6,
       speed: 20,
@@ -1253,10 +1252,10 @@ var ParticleSystem = {
   },
 
   /**
-   * Explosion (fire+poison): fiery green-orange burst + shockwave ring.
+   * 爆炸(火+毒): 炽热绿橙色爆发 + 冲击波环。
    */
   explosionReaction: function(x, y) {
-    // Outer burst
+    // 外部爆发
     this.spawn(x, y, {
       count: 25,
       speed: 180,
@@ -1265,7 +1264,7 @@ var ParticleSystem = {
       size: 4,
       gravity: 10
     });
-    // Central white flash
+    // 中央白色闪光
     this.spawn(x, y, {
       count: 8,
       speed: 30,
@@ -1274,17 +1273,17 @@ var ParticleSystem = {
       size: 5,
       gravity: 0
     });
-    // Expanding shockwave ring
+    // 扩展冲击波环
     this._spawnReactionRing(x, y, '#ff6600', 110);
     window.game.addShake(8);
     this.screenFlash('#ff6600', 150);
   },
 
   /**
-   * Shatter (ice+lightning): ice shards fly outward with electric sparks.
+   * 碎裂(冰+闪电): 冰晶向外飞出,伴随电火花。
    */
   shatterEffect: function(x, y) {
-    // Ice shards (square particles)
+    // 冰晶(方形粒子)
     this.spawn(x, y, {
       count: 15,
       speed: 140,
@@ -1294,7 +1293,7 @@ var ParticleSystem = {
       gravity: 40,
       isSquare: true
     });
-    // Lightning sparks
+    // 闪电火花
     this.spawn(x, y, {
       count: 10,
       speed: 100,
@@ -1304,16 +1303,16 @@ var ParticleSystem = {
       gravity: 0,
       isSquare: true
     });
-    // Frost ring
+    // 霜冻环
     this._spawnReactionRing(x, y, '#88ffff', 80);
     window.game.addShake(5);
   },
 
   /**
-   * Paralyze (poison+lightning): green-yellow electric immobilize.
+   * 麻痹(毒+闪电): 绿黄色电击定身。
    */
   paralyzeEffect: function(x, y) {
-    // Toxic sparks
+    // 毒火花
     this.spawn(x, y, {
       count: 12,
       speed: 80,
@@ -1323,7 +1322,7 @@ var ParticleSystem = {
       gravity: -15,
       isSquare: true
     });
-    // Electric arcs around center
+    // 环绕中心的电弧
     for (var i = 0; i < 6; i++) {
       var angle = (i / 6) * Math.PI * 2;
       var dist = 15 + Math.random() * 20;
@@ -1331,7 +1330,7 @@ var ParticleSystem = {
       var py = y + Math.sin(angle) * dist;
       this.trail(px, py, '#aaff00', 2);
     }
-    // Central glow
+    // 中央发光
     this.spawn(x, y, {
       count: 4,
       speed: 10,
@@ -1681,7 +1680,7 @@ var ParticleSystem = {
   },
 
   /**
-   * Expanding ring entity for reaction visuals.
+   * 反应视觉的扩展环实体。
    * @param {number} x
    * @param {number} y
    * @param {string} color
@@ -1691,9 +1690,9 @@ var ParticleSystem = {
     var g = window.game;
     if (!g || !g.getFromPool || !g.particlePool) return;
 
-    // Pooled ring: a real Particle re-initialized via init(), driven by the
-    // built-in _customUpdate/_customDraw hooks so the pool stays homogeneous
-    // (particlePool must only ever contain actual Particle instances).
+    // 池化环: 通过 init() 重新初始化的真实 Particle,由内置
+    // _customUpdate/_customDraw 钩子驱动,使池保持同质
+    // (particlePool 必须只包含真正的 Particle 实例)。
     var ring = g.getFromPool(g.particlePool, function() { return new Particle(); });
     ring.init(x, y, { speed: 0, life: 500, size: 1, colors: [color] });
     ring.radius = 10;
@@ -1726,6 +1725,6 @@ var ParticleSystem = {
   }
 };
 
-// ============ Export ============
-window.Particle = Particle; // exposed so other modules can use the pool's dynamic factory
+// ============ 导出 ============
+window.Particle = Particle; // 暴露出来,让其他模块可使用池的动态工厂
 window.ParticleSystem = ParticleSystem;
