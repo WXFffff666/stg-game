@@ -1,7 +1,7 @@
 /**
- * Handcrafted per-faction bullet modifiers when firing any weapon.
- * Each entry matches FACTIONS[id].description / baseStats — not batch-generated.
- * Used by WeaponManager._getFactionBulletModifiers()
+ * 发射任意武器时,每个流派的子弹修正,手工编写。
+ * 每条条目与 FACTIONS[id].description / baseStats 对应——并非批量生成。
+ * 由 WeaponManager._getFactionBulletModifiers() 使用
  *
  * 字段约定(参见 tools/verify-faction-bullet-mods.mjs):
  *   - 弹道 mod: 由 weapons.js(_fireWeapon)/bullets.js(_create) 消费
@@ -13,7 +13,7 @@
   'use strict';
 
   window.FACTION_BULLET_MODS = {
-    // ===== Core 10 =====
+    // ===== 核心 10 个 =====
     attackSpeed:  { factionCritBonus: 0.04 },
     counter:      { knockbackForce: 45 },
     crit:         { factionCritBonus: 0.12, executeThreshold: 0.08 },
@@ -25,7 +25,7 @@
     ice:          { slowAmount: 0.35, slowDuration: 2200, freezeChance: 0.06 },
     barrage:      { pierceCount: 1 },
 
-    // ===== Extended =====
+    // ===== 扩展 =====
     gravity:      { gravityPull: 35, slowAmount: 0.2, slowDuration: 1500 },
     void:         { executeThreshold: 0.12, voidExecuteThreshold: 0.12 },
     thunder:      { chainCount: 3, chainRange: 140, chainDamage: 0.45 },
@@ -54,7 +54,7 @@
     tech:         {},
     chaos:        {},
 
-    // ===== Elemental / nature themes =====
+    // ===== 元素/自然主题 =====
     light:        { burnDamage: 4, burnDuration: 2000, healOnHit: 1 },
     dark:         { factionCritBonus: 0.07 },
     lava:         { burnDamage: 9, burnDuration: 3000 },
@@ -74,7 +74,7 @@
     phoenix:      { burnDamage: 8, burnDuration: 2800, healOnHit: 2 },
     dragon:       { burnDamage: 10, burnDuration: 3000, knockbackForce: 55 },
 
-    // ===== Weapon style factions =====
+    // ===== 武器风格流派 =====
     arrow:        { pierceCount: 1, factionCritBonus: 0.1 },
     spear:        { pierceCount: 2 },
     hammer:       { knockbackForce: 100 },
@@ -85,7 +85,7 @@
     staff:        { burnDamage: 5, burnDuration: 2000, slowAmount: 0.15, slowDuration: 1500 },
     bow:          { pierceCount: 1, factionCritBonus: 0.08 },
 
-    // ===== Beast factions =====
+    // ===== 野兽流派 =====
     wolf:         { factionCritBonus: 0.05 },
     bear:         { knockbackForce: 80 },
     eagle:        { factionCritBonus: 0.09, pierceCount: 1 },
@@ -95,7 +95,7 @@
     fox:          {},
     crane:        { healOnHit: 1 },
 
-    // ===== Mystic factions =====
+    // ===== 神秘流派 =====
     dream:        { sleepChance: 0.06 },
     nightmare:    { sleepChance: 0.05, blindChance: 0.08 },
     fate:         { executeThreshold: 0.06 },
@@ -105,7 +105,7 @@
     truth:        { pierceCount: 2, executeThreshold: 0.05 },
     lies:         { blindChance: 0.1 },
 
-    // ===== Specialty =====
+    // ===== 特色 =====
     phantom:      {},
     chain:        { chainCount: 4, chainRange: 160, chainDamage: 0.5 },
     decay:        { poisonDamage: 6, poisonDuration: 4000 },
@@ -115,7 +115,7 @@
     rebound:      { bounceCount: 2, bounceRetention: 0.65 },
     shroud:       { blindChance: 0.12 },
 
-    // ===== Mass-content ext factions (20) — 弹道/玩家 stat mods,效果在 faction-effects.js HANDLERS 实现 =====
+    // ===== 批量内容扩展流派(20 个)— 弹道/玩家 stat mods,效果在 faction-effects.js HANDLERS 实现 =====
     extFac_blaze:   { burnDamage: 7, burnDuration: 2800 },
     extFac_frost:   { slowAmount: 0.35, slowDuration: 2200, freezeChance: 0.08 },
     extFac_storm:   { chainCount: 3, chainRange: 150, chainDamage: 0.45 },
@@ -127,7 +127,7 @@
     extFac_chaos:   {},
     extFac_crystal: { factionCritBonus: 0.06, pierceCount: 1 },
     extFac_blood:   { lifesteal: 0.06, lowHpBonus: 0.08 },
-    extFac_wind:    { knockbackForce: 85, dodgeChance: 0.02 },
+    extFac_wind:    { knockbackForce: 85 },
     extFac_poison:  { poisonDamage: 8, poisonDuration: 3500 },
     extFac_mech:    { pierceCount: 1, chainCount: 1, chainRange: 100 },
     extFac_star:    { chargeRate: 0.6, factionCritBonus: 0.04 },

@@ -1,16 +1,16 @@
 /**
- * STG Game Configuration
- * Data-driven design: ALL game content defined here.
- * Engine code reads this config - adding content = adding data, ZERO engine changes.
+ * STG 游戏配置
+ * 数据驱动设计: 所有游戏内容都在此定义。
+ * 引擎代码读取此配置 — 添加内容 = 添加数据,引擎零改动。
  * 
- * Global namespace: window.GAME_CONFIG
+ * 全局命名空间: window.GAME_CONFIG
  */
 
 const GAME_CONFIG = {
-  // ============ META ============
+  // ============ 元信息 ============
   VERSION: '1.0.0',
 
-  // ============ BALANCE ============
+  // ============ 平衡 ============
   BALANCE: {
     CANVAS_WIDTH: 600,
     CANVAS_HEIGHT: 900,
@@ -27,7 +27,7 @@ const GAME_CONFIG = {
     XP_CURVE: [0, 40, 90, 160, 250, 375, 525, 700, 925, 1200, 3050, 3800, 4700, 5750, 7000, 8500, 10200, 12200, 14600, 17500,
       21000, 25000, 30000, 36000, 43000, 51000, 60000, 70000, 82000, 96000, 112000, 130000, 150000, 172000, 197000, 225000,
       256000, 290000, 328000, 370000, 416000, 466000, 520000, 580000, 645000, 715000, 790000, 870000, 955000, 1045000,
-      // Extended levels 51-100 (continuous from level 50: ×1.12 per level)
+      // 扩展等级 51-100(从 50 级起连续: 每级 ×1.12)
       1170400, 1310848, 1468150, 1644328, 1841647, 2062645, 2310162, 2587382, 2897867, 3245611,
       3635085, 4071295, 4559850, 5107032, 5719876, 6406261, 7175013, 8036014, 9000336, 10080376,
       11290021, 12644824, 14162203, 15861667, 17765067, 19896875, 22284500, 24958640, 27953677, 31308119,
@@ -58,7 +58,7 @@ const GAME_CONFIG = {
     COMBO_TIMEOUT: 3000,
     COMBO_MULTIPLIER: 0.1,
 
-    // ============ D4: Boss Scaling ============
+    // ============ D4: Boss 缩放 ============
     BOSS_SCALE_PER_KILL: 0.12,
     BOSS_DMG_PER_KILL: 0.08,
     FIRST_BOSS_HP_MULTIPLIER: 0.7,
@@ -68,14 +68,14 @@ const GAME_CONFIG = {
       { minutes: 30, bonus: 300 },
     ],
 
-    // ============ D1: Time-based Difficulty ============
+    // ============ D1: 基于时间的难度 ============
     MID_GAME_DURATION: 900,
     DIFFICULTY_EARLY_RATE: 0.002,
     DIFFICULTY_MID_RATE: 0.003,
     DIFFICULTY_LATE_RATE: 0.005,
 
-    // ============ Damage Cap (anti one-shot) ============
-    // Max % of player HP that a single hit can deal (after all modifiers)
+    // ============ 伤害上限(防秒杀) ============
+    // 单次命中可造成的玩家 HP 最大百分比(应用所有修正后)
     NORMAL_ENEMY_DAMAGE_CAP: 0.30,   // Normal enemies: max 30% HP per hit
     ELITE_ENEMY_DAMAGE_CAP: 0.50,    // Elite/sniper enemies: max 50% HP per hit
     BOSS_DAMAGE_CAP: 1.0,            // Bosses can still one-shot with special attacks
@@ -99,7 +99,7 @@ const GAME_CONFIG = {
   POOL_BULLETS: 400,
   POOL_ENEMIES: 80,
   POOL_PARTICLES: 250,
-  // Mobile/tablet reduced pools (auto-detected in core.js init)
+  // 手机/平板缩小对象池(在 core.js init 中自动检测)
   POOL_BULLETS_MOBILE: 150,
   POOL_ENEMIES_MOBILE: 35,
   POOL_PARTICLES_MOBILE: 80,
@@ -121,7 +121,7 @@ const GAME_CONFIG = {
     // ============ 武器槽配置 ============
     MAX_WEAPON_SLOTS: 6,
     MAX_PASSIVE_SLOTS: 6,
-    // Slot expansion costs (gold): slot index → cost (0 for free/foundational slots)
+    // 槽位扩展费用(金币): 槽位索引 → 费用(免费/基础槽为 0)
     WEAPON_SLOT_COST: [0, 0, 0, 0, 0, 0, 0, 300, 600],
     PASSIVE_SLOT_COST: [0, 0, 0, 0, 0, 0, 0, 250, 500],
     MAX_WEAPON_SLOT_TOTAL: 8,
@@ -134,7 +134,7 @@ const GAME_CONFIG = {
     DAMAGE_NUMBER_MAX_LIFE: 750,
   },
 
-  // ============ SCENES ============
+  // ============ 场景 ============
   SCENES: {
     MENU: 'menu',
     CHARACTER_SELECT: 'characterSelect',
@@ -147,10 +147,10 @@ const GAME_CONFIG = {
   // ============ SHOP (波次间商店) ============
   SHOP: {
     items: [
-      { id: 'healthSmall', name: '小血包', cost: 30, icon: '❤️', description: '恢复30HP', useEffect: { heal: 30 } },
-      { id: 'healthMedium', name: '中血包', cost: 80, icon: '💗', description: '恢复80HP', useEffect: { heal: 80 } },
-      { id: 'healthLarge', name: '大血包', cost: 200, icon: '💖', description: '恢复全部HP', useEffect: { healFull: true } },
-      { id: 'healthMega', name: '超级血包', cost: 350, icon: '💝', description: '恢复全部HP+清除Debuff', useEffect: { healFull: true, clearDebuffs: true } },
+      { id: 'healthSmall', name: '小血包', cost: 30, icon: '❤️', description: '恢复30生命', useEffect: { heal: 30 } },
+      { id: 'healthMedium', name: '中血包', cost: 80, icon: '💗', description: '恢复80生命', useEffect: { heal: 80 } },
+      { id: 'healthLarge', name: '大血包', cost: 200, icon: '💖', description: '恢复全部生命', useEffect: { healFull: true } },
+      { id: 'healthMega', name: '超级血包', cost: 350, icon: '💝', description: '恢复全部生命+清除减益', useEffect: { healFull: true, clearDebuffs: true } },
       { id: 'tempShield', name: '临时护盾', cost: 50, icon: '🛡️', description: '获得50点护盾(持续60秒)', useEffect: { shield: 50, shieldDuration: 60000 } },
       { id: 'fusionCore', name: '融合核心', cost: 150, icon: '🔮', description: '用于武器融合的稀有材料' },
       { id: 'catalystFire', name: '元素融合剂', cost: 150, icon: '🧪', description: '高级武器融合配方所需的稀有材料' },
@@ -166,7 +166,7 @@ const GAME_CONFIG = {
     displayCount: 3,
   },
 
-  // ============ FACTIONS (10) ============
+  // ============ 流派 (10) ============
   FACTIONS: {
     attackSpeed: {
       id: 'attackSpeed', name: '⚡ 攻速流', color: '#ffdd00',
@@ -390,7 +390,7 @@ const GAME_CONFIG = {
       baseStats: { attackSpeed: 1.0, attack: 1.0, hp: 100, speed: 280, randomEffectChance: 0.15, chaosMultiplier: 0.2 },
       icon: '🎭'
     },
-    // ===== New Factions (43) =====
+    // ===== 新流派 (43) =====
     light: {
       id: 'light', name: '☀️ 光之流', color: '#fff9c4',
       description: '光能汇聚，辐射照耀',
@@ -699,13 +699,13 @@ const GAME_CONFIG = {
     },
   },
 
-  // ============ SKILLS (100) ============
+  // ============ 技能 (100) ============
   // type: 'passive' | 'active' | 'conditional'
-  // faction: 'any' | specific faction id
+  // faction: 'any' | 特定流派 id
   // rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary'
-  // rarity affects how often it appears in level-up choices
+  // rarity 影响其在升级选项中的出现频率
   SKILLS: [
-    // --- Common Skills (Any faction) ---
+    // --- 通用技能(任意流派) ---
     { id: 'atk_up_1', name: '攻击强化 I', faction: 'any', type: 'passive', rarity: 'common',
       effects: [{ stat: 'attack', op: 'multiply', value: 0.12 }] },
     { id: 'atk_up_2', name: '攻击强化 II', faction: 'any', type: 'passive', rarity: 'uncommon',
@@ -777,7 +777,7 @@ const GAME_CONFIG = {
     { id: 'invincible_burst', name: '无敌爆发', faction: 'any', type: 'active', rarity: 'epic',
       cooldown: 45000, effects: [{ action: 'invincible', duration: 3000 }, { stat: 'attack', op: 'multiply', value: 0.5, duration: 3000 }] },
 
-    // --- Attack Speed Faction Skills ---
+    // --- 攻速流派技能 ---
     { id: 'as_dual_wield', name: '双持射击', faction: 'attackSpeed', type: 'passive', rarity: 'uncommon',
       effects: [{ stat: 'bulletCount', op: 'add', value: 1 }, { stat: 'attack', op: 'multiply', value: -0.1 }] },
     { id: 'as_frenzy', name: '狂暴', faction: 'attackSpeed', type: 'conditional', rarity: 'rare',
@@ -789,7 +789,7 @@ const GAME_CONFIG = {
     { id: 'as_unload', name: '全弹发射', faction: 'attackSpeed', type: 'active', rarity: 'epic',
       cooldown: 20000, effects: [{ action: 'burstFire', bulletCount: 36, duration: 500 }] },
 
-    // --- Counter Faction Skills ---
+    // --- 反击流派技能 ---
     { id: 'ct_thorns', name: '荆棘甲', faction: 'counter', type: 'passive', rarity: 'common',
       effects: [{ stat: 'reflectDamage', op: 'add', value: 0.15 }] },
     { id: 'ct_thorns_2', name: '荆棘甲+', faction: 'counter', type: 'passive', rarity: 'rare',
@@ -801,7 +801,7 @@ const GAME_CONFIG = {
     { id: 'ct_last_stand', name: '背水一战', faction: 'counter', type: 'passive', rarity: 'epic',
       effects: [{ stat: 'attack', op: 'multiply', value: 0.5, condition: 'lowHp' }, { stat: 'defense', op: 'add', value: 0.3, condition: 'lowHp' }] },
 
-    // --- Crit Faction Skills ---
+    // --- 暴击流派技能 ---
     { id: 'cr_deadly', name: '致命一击', faction: 'crit', type: 'passive', rarity: 'uncommon',
       effects: [{ stat: 'critMult', op: 'add', value: 1.0 }] },
     { id: 'cr_execute', name: '斩杀', faction: 'crit', type: 'conditional', rarity: 'rare',
@@ -811,7 +811,7 @@ const GAME_CONFIG = {
     { id: 'cr_guaranteed', name: '必杀', faction: 'crit', type: 'passive', rarity: 'epic',
       effects: [{ stat: 'critRate', op: 'add', value: 0.2 }, { stat: 'guaranteedCrit', op: 'set', value: 5 }] },
 
-    // --- Summon Faction Skills ---
+    // --- 召唤流派技能 ---
     { id: 'sm_drone_plus', name: '浮游炮+1', faction: 'summon', type: 'passive', rarity: 'common',
       effects: [{ stat: 'drones', op: 'add', value: 1 }] },
     { id: 'sm_drone_plus_2', name: '浮游炮+2', faction: 'summon', type: 'passive', rarity: 'rare',
@@ -823,7 +823,7 @@ const GAME_CONFIG = {
     { id: 'sm_drone_barrier', name: '浮游炮屏障', faction: 'summon', type: 'passive', rarity: 'epic',
       effects: [{ stat: 'droneBlock', op: 'set', value: true }] },
 
-    // --- Elemental Faction Skills ---
+    // --- 元素流派技能 ---
     { id: 'el_burn', name: '灼烧', faction: 'elemental', type: 'passive', rarity: 'common',
       effects: [{ stat: 'burnDamage', op: 'add', value: 5 }, { stat: 'burnDuration', op: 'add', value: 1000 }] },
     { id: 'el_inferno', name: '烈焰风暴', faction: 'elemental', type: 'active', rarity: 'rare',
@@ -833,7 +833,7 @@ const GAME_CONFIG = {
     { id: 'el_explosion', name: '击杀爆炸', faction: 'elemental', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', effects: [{ action: 'explosion', damage: 25, radius: 100 }] },
 
-    // --- Lifesteal Faction Skills ---
+    // --- 吸血流派技能 ---
     { id: 'ls_vampire', name: '吸血鬼', faction: 'lifesteal', type: 'passive', rarity: 'common',
       effects: [{ stat: 'lifesteal', op: 'add', value: 0.08 }] },
     { id: 'ls_vampire_2', name: '吸血鬼+', faction: 'lifesteal', type: 'passive', rarity: 'rare',
@@ -843,7 +843,7 @@ const GAME_CONFIG = {
     { id: 'ls_overheal', name: '过量治疗', faction: 'lifesteal', type: 'passive', rarity: 'uncommon',
       effects: [{ stat: 'overheal', op: 'set', value: 0.3 }] },
 
-    // --- Shield Faction Skills ---
+    // --- 护盾流派技能 ---
     { id: 'sh_bigger', name: '护盾强化', faction: 'shield', type: 'passive', rarity: 'common',
       effects: [{ stat: 'shieldAmount', op: 'add', value: 25 }] },
     { id: 'sh_regen', name: '护盾再生', faction: 'shield', type: 'passive', rarity: 'uncommon',
@@ -853,7 +853,7 @@ const GAME_CONFIG = {
     { id: 'sh_burst', name: '护盾爆破', faction: 'shield', type: 'active', rarity: 'rare',
       cooldown: 12000, effects: [{ action: 'shieldBurst', damage: 60, radius: 200 }] },
 
-    // --- Poison Faction Skills ---
+    // --- 毒流派技能 ---
     { id: 'ps_venom', name: '剧毒', faction: 'poison', type: 'passive', rarity: 'common',
       effects: [{ stat: 'poisonDamage', op: 'add', value: 5 }, { stat: 'poisonDuration', op: 'add', value: 1000 }] },
     { id: 'ps_contagion', name: '传染', faction: 'poison', type: 'conditional', rarity: 'uncommon',
@@ -863,7 +863,7 @@ const GAME_CONFIG = {
     { id: 'ps_plague', name: '瘟疫', faction: 'poison', type: 'active', rarity: 'epic',
       cooldown: 25000, effects: [{ action: 'plague', damage: 20, duration: 8000, radius: 300 }] },
 
-    // --- Ice Faction Skills ---
+    // --- 冰流派技能 ---
     { id: 'ic_frost', name: '冰霜附魔', faction: 'ice', type: 'passive', rarity: 'common',
       effects: [{ stat: 'slowChance', op: 'add', value: 0.15 }, { stat: 'slowAmount', op: 'add', value: 0.1 }] },
     { id: 'ic_freeze', name: '冰冻', faction: 'ice', type: 'conditional', rarity: 'uncommon',
@@ -873,7 +873,7 @@ const GAME_CONFIG = {
     { id: 'ic_shatter', name: '碎冰', faction: 'ice', type: 'conditional', rarity: 'rare',
       trigger: 'onKillFrozen', effects: [{ action: 'explosion', damage: 40, radius: 150 }] },
 
-    // --- Barrage Faction Skills ---
+    // --- 弹幕流派技能 ---
     { id: 'bg_spread', name: '弹幕扩散', faction: 'barrage', type: 'passive', rarity: 'common',
       effects: [{ stat: 'spreadMult', op: 'multiply', value: 0.2 }] },
     { id: 'bg_wide', name: '范围扩大', faction: 'barrage', type: 'passive', rarity: 'uncommon',
@@ -883,7 +883,7 @@ const GAME_CONFIG = {
     { id: 'bg_piercing', name: '穿透弹幕', faction: 'barrage', type: 'passive', rarity: 'rare',
       effects: [{ stat: 'pierceCount', op: 'add', value: 2 }] },
 
-    // --- Fury Exclusive Skills ---
+    // --- 狂怒专属技能 ---
     { id: 'fr_berserk', name: '狂暴', faction: 'fury', type: 'passive', rarity: 'common',
       effects: [{ stat: 'attack', op: 'multiply', value: 0.15 }] },
     { id: 'fr_lastStand', name: '绝地反击', faction: 'fury', type: 'conditional', rarity: 'rare',
@@ -891,7 +891,7 @@ const GAME_CONFIG = {
     { id: 'fr_rage', name: '怒火燃烧', faction: 'fury', type: 'passive', rarity: 'uncommon',
       effects: [{ stat: 'lowHpBonus', op: 'add', value: 0.15 }] },
 
-    // --- Luck Exclusive Skills ---
+    // --- 幸运专属技能 ---
     { id: 'lk_fortune', name: '福星高照', faction: 'luck', type: 'passive', rarity: 'common',
       effects: [{ stat: 'dropRateBonus', op: 'add', value: 0.1 }] },
     { id: 'lk_jackpot', name: '头奖', faction: 'luck', type: 'passive', rarity: 'rare',
@@ -899,7 +899,7 @@ const GAME_CONFIG = {
     { id: 'lk_miracle', name: '奇迹', faction: 'luck', type: 'conditional', rarity: 'epic',
       effects: [{ stat: 'reviveCount', op: 'add', value: 1 }, { stat: 'luckBonus', op: 'add', value: 0.1 }] },
 
-    // --- Minion Exclusive Skills ---
+    // --- 魔仆专属技能 ---
     { id: 'mn_bloodOrb', name: '鲜血宝珠', faction: 'minion', type: 'passive', rarity: 'common',
       effects: [{ stat: 'bloodOrbDrop', op: 'add', value: 0.1 }] },
     { id: 'mn_minionDmg', name: '魔仆强化', faction: 'minion', type: 'passive', rarity: 'uncommon',
@@ -907,7 +907,7 @@ const GAME_CONFIG = {
     { id: 'mn_minionCount', name: '魔仆召唤', faction: 'minion', type: 'passive', rarity: 'rare',
       effects: [{ stat: 'minionCount', op: 'add', value: 1 }] },
 
-    // --- Data Exclusive Skills ---
+    // --- 数据专属技能 ---
     { id: 'dt_weakScan', name: '弱点扫描', faction: 'data', type: 'passive', rarity: 'common',
       effects: [{ stat: 'weakPointChance', op: 'add', value: 0.1 }] },
     { id: 'dt_critBonus', name: '精准打击', faction: 'data', type: 'passive', rarity: 'uncommon',
@@ -915,7 +915,7 @@ const GAME_CONFIG = {
     { id: 'dt_scanRange', name: '全域扫描', faction: 'data', type: 'passive', rarity: 'rare',
       effects: [{ stat: 'scanRange', op: 'multiply', value: 0.5 }, { stat: 'weakPointChance', op: 'add', value: 0.05 }] },
 
-    // --- More Generic Skills ---
+    // --- 更多通用技能 ---
     { id: 'dodge_1', name: '闪避提升 I', faction: 'any', type: 'passive', rarity: 'common',
       effects: [{ stat: 'dodgeChance', op: 'add', value: 0.06 }] },
     { id: 'dodge_2', name: '闪避提升 II', faction: 'any', type: 'passive', rarity: 'uncommon',
@@ -967,7 +967,7 @@ const GAME_CONFIG = {
     { id: 'clone', name: '分身', faction: 'any', type: 'active', rarity: 'legendary',
       cooldown: 50000, effects: [{ action: 'clone', count: 2, duration: 8000 }] },
 
-    // ============ NEW: Gravity Faction Skills (5) ============
+    // ============ 新: 重力流派技能 (5) ============
     { id: 'gv_weight', name: '重力增幅', faction: 'gravity', type: 'passive', rarity: 'common',
       effects: [{ stat: 'gravityRadius', op: 'add', value: 50 }, { stat: 'gravitySlow', op: 'add', value: 0.1 }] },
     { id: 'gv_crush', name: '重力碾压', faction: 'gravity', type: 'conditional', rarity: 'uncommon',
@@ -979,7 +979,7 @@ const GAME_CONFIG = {
     { id: 'gv_blackHole', name: '黑洞', faction: 'gravity', type: 'active', rarity: 'legendary',
       cooldown: 45000, effects: [{ action: 'blackHole', damage: 20, duration: 5000, radius: 300, pullForce: 200, finalExplosion: 150 }] },
 
-    // ============ NEW: Void Faction Skills (5) ============
+    // ============ 新: 虚空流派技能 (5) ============
     { id: 'vd_voidTouch', name: '虚空触碰', faction: 'void', type: 'passive', rarity: 'common',
       effects: [{ stat: 'voidExecuteThreshold', op: 'add', value: 0.05 }, { stat: 'voidExecuteChance', op: 'add', value: 0.08 }] },
     { id: 'vd_consume', name: '虚空吞噬', faction: 'void', type: 'conditional', rarity: 'uncommon',
@@ -991,7 +991,7 @@ const GAME_CONFIG = {
     { id: 'vd_abyss', name: '深渊之门', faction: 'void', type: 'active', rarity: 'legendary',
       cooldown: 50000, effects: [{ action: 'abyssGate', damage: 40, duration: 6000, radius: 350, executeThreshold: 0.3, pullForce: 150 }] },
 
-    // ============ NEW: Thunder Faction Skills (5) ============
+    // ============ 新: 雷电流派技能 (5) ============
     { id: 'th_charged', name: '充能', faction: 'thunder', type: 'passive', rarity: 'common',
       effects: [{ stat: 'chainCount', op: 'add', value: 1 }, { stat: 'chainLightningChance', op: 'add', value: 0.1 }] },
     { id: 'th_arc', name: '电弧跳跃', faction: 'thunder', type: 'conditional', rarity: 'uncommon',
@@ -1003,7 +1003,7 @@ const GAME_CONFIG = {
     { id: 'th_thorWrath', name: '雷神之怒', faction: 'thunder', type: 'active', rarity: 'legendary',
       cooldown: 40000, effects: [{ action: 'thorWrath', damage: 80, duration: 6000, chainCount: 10, radius: 400, interval: 300 }] },
 
-    // ============ NEW: Wind Faction Skills (5) ============
+    // ============ 新: 风流派技能 (5) ============
     { id: 'wd_tailwind', name: '顺风', faction: 'wind', type: 'passive', rarity: 'common',
       effects: [{ stat: 'speed', op: 'multiply', value: 0.12 }, { stat: 'dodgeChance', op: 'add', value: 0.04 }] },
     { id: 'wd_gust', name: '阵风', faction: 'wind', type: 'conditional', rarity: 'uncommon',
@@ -1015,7 +1015,7 @@ const GAME_CONFIG = {
     { id: 'wd_tempest', name: '暴风眼', faction: 'wind', type: 'active', rarity: 'legendary',
       cooldown: 40000, effects: [{ action: 'tempest', damage: 25, duration: 5000, radius: 400, pushForce: 200, vacuum: true }] },
 
-    // ============ NEW: Shadow Faction Skills (5) ============
+    // ============ 新: 暗影流派技能 (5) ============
     { id: 'sd_darkCloak', name: '暗影斗篷', faction: 'shadow', type: 'passive', rarity: 'common',
       effects: [{ stat: 'dodgeChance', op: 'add', value: 0.08 }, { stat: 'stealthDuration', op: 'add', value: 500 }] },
     { id: 'sd_ambush', name: '暗影伏击', faction: 'shadow', type: 'conditional', rarity: 'uncommon',
@@ -1027,7 +1027,7 @@ const GAME_CONFIG = {
     { id: 'sd_assassinate', name: '暗杀', faction: 'shadow', type: 'active', rarity: 'legendary',
       cooldown: 30000, effects: [{ action: 'assassinate', damage: 500, teleportRange: 400, executeThreshold: 0.4 }] },
 
-    // ============ NEW: Holy Faction Skills (5) ============
+    // ============ 新: 圣光流派技能 (5) ============
     { id: 'hy_blessing', name: '祝福光环', faction: 'holy', type: 'passive', rarity: 'common',
       effects: [{ stat: 'healAuraAmount', op: 'add', value: 0.8 }, { stat: 'healAuraRadius', op: 'add', value: 40 }] },
     { id: 'hy_smite', name: '惩戒', faction: 'holy', type: 'conditional', rarity: 'uncommon',
@@ -1039,7 +1039,7 @@ const GAME_CONFIG = {
     { id: 'hy_judgment', name: '审判', faction: 'holy', type: 'active', rarity: 'legendary',
       cooldown: 50000, effects: [{ action: 'judgment', damage: 300, radius: 300, bossDamage: 600, stunDuration: 2000 }] },
 
-    // ============ NEW: Blood Faction Skills (5) ============
+    // ============ 新: 血祭流派技能 (5) ============
     { id: 'bd_bloodletting', name: '放血', faction: 'blood', type: 'passive', rarity: 'common',
       effects: [{ stat: 'attack', op: 'multiply', value: 0.1, condition: 'lowHp' }, { stat: 'attackSpeed', op: 'multiply', value: -0.15, condition: 'lowHp' }] },
     { id: 'bd_bloodFrenzy', name: '血怒', faction: 'blood', type: 'conditional', rarity: 'uncommon',
@@ -1051,7 +1051,7 @@ const GAME_CONFIG = {
     { id: 'bd_bloodNova', name: '血爆', faction: 'blood', type: 'active', rarity: 'legendary',
       cooldown: 35000, effects: [{ action: 'bloodNova', hpCostRatio: 0.3, damagePerHp: 2, radius: 350 }] },
 
-    // ============ NEW: Magnet Faction Skills (5) ============
+    // ============ 新: 磁力流派技能 (5) ============
     { id: 'mg_polarize', name: '极化', faction: 'magnet', type: 'passive', rarity: 'common',
       effects: [{ stat: 'bulletRepelChance', op: 'add', value: 0.1 }, { stat: 'bulletRepelRadius', op: 'add', value: 30 }] },
     { id: 'mg_attract', name: '物品吸引', faction: 'magnet', type: 'conditional', rarity: 'uncommon',
@@ -1063,7 +1063,7 @@ const GAME_CONFIG = {
     { id: 'mg_repulsion', name: '斥力场', faction: 'magnet', type: 'active', rarity: 'legendary',
       cooldown: 40000, effects: [{ action: 'repulsionField', damage: 100, radius: 350, pushForce: 300, bulletReflect: true }] },
 
-    // ============ NEW: Mirror Faction Skills (5) ============
+    // ============ 新: 镜流派技能 (5) ============
     { id: 'mr_reflection', name: '反射', faction: 'mirror', type: 'passive', rarity: 'common',
       effects: [{ stat: 'damageRedirect', op: 'add', value: 0.1 }, { stat: 'decoyDuration', op: 'add', value: 1000 }] },
     { id: 'mr_mirage', name: '幻象', faction: 'mirror', type: 'conditional', rarity: 'uncommon',
@@ -1075,7 +1075,7 @@ const GAME_CONFIG = {
     { id: 'mr_kaleidoscope', name: '万花筒', faction: 'mirror', type: 'active', rarity: 'legendary',
       cooldown: 45000, effects: [{ action: 'kaleidoscope', decoyCount: 5, duration: 6000, reflectDamage: 0.5, decoyDamage: 0.6 }] },
 
-    // ============ NEW: Time Faction Skills (5) ============
+    // ============ 新: 时间流派技能 (5) ============
     { id: 'tm_haste', name: '加速', faction: 'time', type: 'passive', rarity: 'common',
       effects: [{ stat: 'cooldownReduction', op: 'add', value: 0.1 }, { stat: 'speed', op: 'multiply', value: 0.08 }] },
     { id: 'tm_rewind', name: '时间倒流', faction: 'time', type: 'conditional', rarity: 'uncommon',
@@ -1087,7 +1087,7 @@ const GAME_CONFIG = {
     { id: 'tm_chronosphere', name: '时空领域', faction: 'time', type: 'active', rarity: 'legendary',
       cooldown: 50000, effects: [{ action: 'chronosphere', timeSlow: 0.3, duration: 5000, speedBoost: 1.5, cooldownReset: true }] },
 
-    // ============ NEW: Sonic Faction Skills (5) ============
+    // ============ 新: 音波流派技能 (5) ============
     { id: 'sn_wave', name: '音波扩散', faction: 'sonic', type: 'passive', rarity: 'common',
       effects: [{ stat: 'sonicRadius', op: 'add', value: 30 }, { stat: 'sonicDamage', op: 'add', value: 0.1 }] },
     { id: 'sn_echo', name: '回声共鸣', faction: 'sonic', type: 'conditional', rarity: 'uncommon',
@@ -1099,7 +1099,7 @@ const GAME_CONFIG = {
     { id: 'sn_sonicBoom', name: '音爆', faction: 'sonic', type: 'active', rarity: 'legendary',
       cooldown: 45000, effects: [{ action: 'sonicBoom', damage: 60, duration: 5000, radius: 350, pushForce: 200, stunDuration: 2000 }] },
 
-    // ============ NEW: Nature Faction Skills (5) ============
+    // ============ 新: 自然流派技能 (5) ============
     { id: 'nt_regeneration', name: '自然恢复', faction: 'nature', type: 'passive', rarity: 'common',
       effects: [{ stat: 'regenRate', op: 'add', value: 0.003 }, { stat: 'hp', op: 'multiply', value: 0.1 }] },
     { id: 'nt_thorns', name: '荆棘护体', faction: 'nature', type: 'conditional', rarity: 'uncommon',
@@ -1111,7 +1111,7 @@ const GAME_CONFIG = {
     { id: 'nt_bloom', name: '生命绽放', faction: 'nature', type: 'active', rarity: 'legendary',
       cooldown: 40000, effects: [{ action: 'bloom', healAmount: 50, duration: 6000, radius: 250, regenBoost: 0.01 }] },
 
-    // ============ NEW: Psychic Faction Skills (5) ============
+    // ============ 新: 心灵流派技能 (5) ============
     { id: 'ps_mark', name: '心灵标记', faction: 'psychic', type: 'passive', rarity: 'common',
       effects: [{ stat: 'markChance', op: 'add', value: 0.15 }, { stat: 'markBonus', op: 'add', value: 0.1 }] },
     { id: 'ps_predict', name: '预判射击', faction: 'psychic', type: 'conditional', rarity: 'uncommon',
@@ -1123,7 +1123,7 @@ const GAME_CONFIG = {
     { id: 'ps_mindControl', name: '精神控制', faction: 'psychic', type: 'active', rarity: 'legendary',
       cooldown: 50000, effects: [{ action: 'mindControl', duration: 4000, radius: 200, convertDamage: 1.5 }] },
 
-    // ============ NEW: Explosive Faction Skills (3) ============
+    // ============ 新: 爆炸流派技能 (3) ============
     { id: 'ex_explosiveAmmo', name: '爆破弹药', faction: 'explosive', type: 'passive', rarity: 'common',
       effects: [{ stat: 'explosionBonus', op: 'add', value: 0.15 }, { stat: 'explosionRadius', op: 'add', value: 20 }] },
     { id: 'ex_chainReaction', name: '连锁反应', faction: 'explosive', type: 'conditional', rarity: 'uncommon',
@@ -1131,7 +1131,7 @@ const GAME_CONFIG = {
     { id: 'ex_bigBang', name: '大爆炸', faction: 'explosive', type: 'active', rarity: 'rare',
       cooldown: 20000, effects: [{ action: 'bigBang', damage: 120, radius: 300, chainExplosionBonus: 0.3 }] },
 
-    // ============ NEW: Mech Faction Skills (3) ============
+    // ============ 新: 机甲流派技能 (3) ============
     { id: 'mc_repairKit', name: '维修套件', faction: 'mech', type: 'passive', rarity: 'common',
       effects: [{ stat: 'repairRate', op: 'add', value: 0.01 }, { stat: 'maxHp', op: 'add', value: 20 }] },
     { id: 'mc_robotArm', name: '机械臂强化', faction: 'mech', type: 'passive', rarity: 'uncommon',
@@ -1139,7 +1139,7 @@ const GAME_CONFIG = {
     { id: 'mc_deploy', name: '紧急部署', faction: 'mech', type: 'active', rarity: 'rare',
       cooldown: 25000, effects: [{ action: 'deployRobot', count: 2, duration: 8000, damage: 20 }] },
 
-    // ============ NEW: Tech Faction Skills (3) ============
+    // ============ 新: 科技流派技能 (3) ============
     { id: 'tc_cooldown', name: '冷却优化', faction: 'tech', type: 'passive', rarity: 'common',
       effects: [{ stat: 'cooldownReduction', op: 'add', value: 0.08 }] },
     { id: 'tc_skillBoost', name: '技能强化', faction: 'tech', type: 'passive', rarity: 'uncommon',
@@ -1147,7 +1147,7 @@ const GAME_CONFIG = {
     { id: 'tc_nanoField', name: '纳米修复场', faction: 'tech', type: 'active', rarity: 'rare',
       cooldown: 20000, effects: [{ action: 'nanoField', healPerSec: 8, duration: 5000, radius: 180, cooldownBoost: 0.2 }] },
 
-    // ============ NEW: Chaos Faction Skills (3) ============
+    // ============ 新: 混沌流派技能 (3) ============
     { id: 'ch_randomShot', name: '混沌射击', faction: 'chaos', type: 'passive', rarity: 'common',
       effects: [{ stat: 'randomEffectChance', op: 'add', value: 0.1 }, { stat: 'chaosMultiplier', op: 'add', value: 0.1 }] },
     { id: 'ch_chaosOrb', name: '混沌法球', faction: 'chaos', type: 'conditional', rarity: 'uncommon',
@@ -1155,7 +1155,7 @@ const GAME_CONFIG = {
     { id: 'ch_wildMagic', name: '狂乱魔法', faction: 'chaos', type: 'active', rarity: 'rare',
       cooldown: 18000, effects: [{ action: 'wildMagic', damage: 60, radius: 220, chaosMultiplierBoost: 0.5 }] },
 
-    // ============ NEW: Rune Faction Skills (3) ============
+    // ============ 新: 符文流派技能 (3) ============
     { id: 'rn_mark', name: '符文印记', faction: 'rune', type: 'passive', rarity: 'common',
       effects: [{ stat: 'runeDrop', op: 'add', value: 0.1 }, { stat: 'runeDuration', op: 'add', value: 1000 }] },
     { id: 'rn_chain', name: '符文连锁', faction: 'rune', type: 'conditional', rarity: 'uncommon',
@@ -1163,7 +1163,7 @@ const GAME_CONFIG = {
     { id: 'rn_explosion', name: '符文爆破', faction: 'rune', type: 'active', rarity: 'rare',
       cooldown: 15000, effects: [{ action: 'runeExplosion', damage: 50, radius: 250, runeEffectBoost: 0.5 }] },
 
-    // ============ NEW: Star Faction Skills (3) ============
+    // ============ 新: 星流派技能 (3) ============
     { id: 'st_charge', name: '星能蓄力', faction: 'star', type: 'passive', rarity: 'common',
       effects: [{ stat: 'chargeRate', op: 'add', value: 2 }, { stat: 'maxStarCharge', op: 'add', value: 20 }] },
     { id: 'st_burst', name: '星辰爆发', faction: 'star', type: 'conditional', rarity: 'uncommon',
@@ -1171,7 +1171,7 @@ const GAME_CONFIG = {
     { id: 'st_shower', name: '流星雨', faction: 'star', type: 'active', rarity: 'rare',
       cooldown: 20000, effects: [{ action: 'starShower', damage: 40, count: 8, duration: 3000, radius: 250 }] },
 
-    // ============ NEW: DarkGold Faction Skills (3) ============
+    // ============ 新: 暗金流派技能 (3) ============
     { id: 'dg_goldRush', name: '淘金热', faction: 'darkGold', type: 'passive', rarity: 'common',
       effects: [{ stat: 'goldBonus', op: 'add', value: 0.15 }, { stat: 'goldOnHit', op: 'add', value: 1 }] },
     { id: 'dg_midas', name: '点金术', faction: 'darkGold', type: 'conditional', rarity: 'uncommon',
@@ -1179,7 +1179,7 @@ const GAME_CONFIG = {
     { id: 'dg_magnet', name: '金币磁石', faction: 'darkGold', type: 'active', rarity: 'rare',
       cooldown: 18000, effects: [{ action: 'goldMagnet', radius: 400, duration: 5000, goldPerSecond: 5 }] },
 
-    // ============ Storm Faction Skills (3) ============
+    // ============ 风暴流派技能 (3) ============
     { id: 'sm_wall', name: '风墙护体', faction: 'storm', type: 'passive', rarity: 'common',
       icon: '🌪️', description: '风墙半径扩大，弹开近身敌人',
       effects: [{ stat: 'windWallRadius', op: 'add', value: 30 }, { stat: 'windPushForce', op: 'add', value: 35 }] },
@@ -1190,7 +1190,7 @@ const GAME_CONFIG = {
       icon: '🌪️', description: '召唤龙卷风席卷战场',
       cooldown: 20000, effects: [{ action: 'whirlwind', damage: 12, duration: 4000, radius: 100, tickRate: 400 }] },
 
-    // ============ Soul Faction Skills (3) ============
+    // ============ 灵魂流派技能 (3) ============
     { id: 'so_collect', name: '灵魂收集', faction: 'soul', type: 'passive', rarity: 'common',
       icon: '👻', description: '提升灵魂上限与每层灵魂加成',
       effects: [{ stat: 'maxSouls', op: 'add', value: 15 }, { stat: 'soulBonus', op: 'add', value: 0.015 }] },
@@ -1201,7 +1201,7 @@ const GAME_CONFIG = {
       icon: '🌀', description: '汲取范围内敌人生命',
       cooldown: 22000, effects: [{ action: 'soulDrain', damage: 8, lifesteal: 0.5, duration: 3000, radius: 180 }] },
 
-    // ============ Genesis Faction Skills (3) ============
+    // ============ 起源流派技能 (3) ============
     { id: 'ge_chaos', name: '混沌印记', faction: 'genesis', type: 'passive', rarity: 'common',
       icon: '🎲', description: '攻击附带随机混沌效果几率',
       effects: [{ stat: 'randomEffectChance', op: 'add', value: 0.08 }, { stat: 'chaosMultiplier', op: 'add', value: 0.05 }] },
@@ -1212,8 +1212,8 @@ const GAME_CONFIG = {
       icon: '🌌', description: '释放混沌能量新星',
       cooldown: 25000, effects: [{ action: 'chainExplosion', damage: 45, radius: 200, chainCount: 3, chainRange: 150 }] },
 
-    // ============ NEW: General Active/Visual Skills (50) ============
-    // --- Meteor / Fire ---
+    // ============ 新: 通用主动/视觉技能 (50) ============
+    // --- 流星 / 火 ---
     { id: 'meteorShower', name: '流星雨', faction: 'any', type: 'active', rarity: 'epic',
       cooldown: 30000, effects: [{ action: 'meteorShower', damage: 80, count: 12, duration: 4000, radius: 60, fallRadius: 350 }] },
     { id: 'firePillar', name: '火柱', faction: 'any', type: 'active', rarity: 'uncommon',
@@ -1225,7 +1225,7 @@ const GAME_CONFIG = {
     { id: 'flameWave', name: '火焰波', faction: 'any', type: 'active', rarity: 'uncommon',
       cooldown: 12000, effects: [{ action: 'flameWave', damage: 45, radius: 350, angle: 180 }] },
 
-    // --- Ice / Frost ---
+    // --- 冰 / 霜 ---
     { id: 'frostNova', name: '冰霜新星', faction: 'any', type: 'active', rarity: 'rare',
       cooldown: 15000, effects: [{ action: 'frostNova', damage: 55, freezeDuration: 2000, radius: 220 }] },
     { id: 'iceWall', name: '冰墙', faction: 'any', type: 'active', rarity: 'uncommon',
@@ -1235,7 +1235,7 @@ const GAME_CONFIG = {
     { id: 'frostArmor', name: '冰霜护甲', faction: 'any', type: 'active', rarity: 'rare',
       cooldown: 25000, effects: [{ action: 'frostArmor', duration: 6000, freezeAttackers: true, freezeDuration: 1500, defense: 0.2 }] },
 
-    // --- Lightning / Thunder ---
+    // --- 闪电 / 雷电 ---
     { id: 'thunderbolt', name: '雷霆一击', faction: 'any', type: 'active', rarity: 'uncommon',
       cooldown: 9000, effects: [{ action: 'thunderbolt', damage: 120, radius: 100, stunDuration: 1000 }] },
     { id: 'lightningDash', name: '闪电突进', faction: 'any', type: 'active', rarity: 'rare',
@@ -1245,7 +1245,7 @@ const GAME_CONFIG = {
     { id: 'thunderclap', name: '雷震', faction: 'any', type: 'active', rarity: 'uncommon',
       cooldown: 11000, effects: [{ action: 'thunderclap', damage: 65, radius: 250, stunDuration: 800 }] },
 
-    // --- Poison / Toxic ---
+    // --- 毒 / 剧毒 ---
     { id: 'poisonCloud', name: '毒云', faction: 'any', type: 'active', rarity: 'uncommon',
       cooldown: 13000, effects: [{ action: 'poisonCloud', damage: 12, duration: 5000, radius: 160, poisonDamage: 8, poisonDuration: 3000 }] },
     { id: 'toxicNova', name: '剧毒新星', faction: 'any', type: 'active', rarity: 'rare',
@@ -1255,7 +1255,7 @@ const GAME_CONFIG = {
     { id: 'venomStrike', name: '剧毒打击', faction: 'any', type: 'active', rarity: 'common',
       cooldown: 8000, effects: [{ action: 'venomStrike', damage: 80, poisonDamage: 20, poisonDuration: 4000, singleTarget: true }] },
 
-    // --- Summon / Minions ---
+    // --- 召唤 / 魔仆 ---
     { id: 'summonTurret', name: '召唤炮台', faction: 'any', type: 'active', rarity: 'uncommon',
       cooldown: 20000, effects: [{ action: 'summonTurret', damage: 10, duration: 8000, fireRate: 400, count: 1 }] },
     { id: 'spiritWolves', name: '召唤狼魂', faction: 'any', type: 'active', rarity: 'rare',
@@ -1265,7 +1265,7 @@ const GAME_CONFIG = {
     { id: 'arcaneMissiles', name: '奥术飞弹', faction: 'any', type: 'active', rarity: 'uncommon',
       cooldown: 10000, effects: [{ action: 'arcaneMissiles', damage: 30, count: 8, homing: true, homingStrength: 0.08 }] },
 
-    // --- Defense / Barrier ---
+    // --- 防御 / 屏障 ---
     { id: 'barrier', name: '防护屏障', faction: 'any', type: 'active', rarity: 'uncommon',
       cooldown: 20000, effects: [{ action: 'barrier', shieldAmount: 60, duration: 5000, radius: 100 }] },
     { id: 'phalanx', name: '旋转护盾', faction: 'any', type: 'active', rarity: 'rare',
@@ -1275,7 +1275,7 @@ const GAME_CONFIG = {
     { id: 'reverseBullets', name: '子弹反转', faction: 'any', type: 'active', rarity: 'rare',
       cooldown: 20000, effects: [{ action: 'reverseBullets', duration: 3000, radius: 350, reflectedDamage: 1.5 }] },
 
-    // --- Mobility / Teleport ---
+    // --- 机动 / 传送 ---
     { id: 'teleport', name: '瞬移', faction: 'any', type: 'active', rarity: 'uncommon',
       cooldown: 8000, effects: [{ action: 'teleport', range: 350, damage: 40, radius: 120 }] },
     { id: 'warpStrike', name: '折跃打击', faction: 'any', type: 'active', rarity: 'rare',
@@ -1285,7 +1285,7 @@ const GAME_CONFIG = {
     { id: 'phantomStrike', name: '幻影打击', faction: 'any', type: 'active', rarity: 'rare',
       cooldown: 15000, effects: [{ action: 'phantomStrike', damage: 50, count: 5, dashDistance: 100, slashRadius: 80 }] },
 
-    // --- AOE / Explosion ---
+    // --- 范围 / 爆炸 ---
     { id: 'chainExplosion', name: '连锁爆破', faction: 'any', type: 'active', rarity: 'epic',
       cooldown: 28000, effects: [{ action: 'chainExplosion', damage: 100, radius: 150, chainCount: 8, chainRange: 180 }] },
     { id: 'doom', name: '毁灭', faction: 'any', type: 'active', rarity: 'legendary',
@@ -1295,7 +1295,7 @@ const GAME_CONFIG = {
     { id: 'plasmaBall', name: '等离子球', faction: 'any', type: 'active', rarity: 'uncommon',
       cooldown: 12000, effects: [{ action: 'plasmaBall', damage: 60, speed: 150, radius: 80, duration: 6000, pierce: true }] },
 
-    // --- Special / Unique ---
+    // --- 特殊 / 独特 ---
     { id: 'laserSweep', name: '激光扫射', faction: 'any', type: 'active', rarity: 'rare',
       cooldown: 15000, effects: [{ action: 'laserSweep', damage: 15, duration: 3000, sweepAngle: 180, beamLength: 500, tickRate: 100 }] },
     { id: 'deathMark', name: '死亡标记', faction: 'any', type: 'active', rarity: 'uncommon',
@@ -1321,301 +1321,301 @@ const GAME_CONFIG = {
     { id: 'whirlwind', name: '旋风斩', faction: 'any', type: 'active', rarity: 'common',
       cooldown: 9000, effects: [{ action: 'whirlwind', damage: 20, duration: 2000, radius: 120, tickRate: 200 }] },
 
-    // ============ NEW: Light Faction Skills (3) ============
+    // ============ 新: 光流派技能 (3) ============
     { id: 'lt_radiance', name: '光能汇聚', faction: 'light', type: 'passive', rarity: 'common',
       effects: [{ stat: 'lightCharge', op: 'add', value: 10 }, { stat: 'attack', op: 'multiply', value: 0.08 }] },
     { id: 'lt_flash', name: '闪光爆', faction: 'light', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', effects: [{ action: 'flash', damage: 30, radius: 120, blindDuration: 1500 }] },
     { id: 'lt_solarBeam', name: '太阳光束', faction: 'light', type: 'active', rarity: 'rare',
       cooldown: 18000, effects: [{ action: 'solarBeam', damage: 15, duration: 3000, beamWidth: 40, tickRate: 200 }] },
-    // ============ NEW: Dark Faction Skills (3) ============
+    // ============ 新: 暗流派技能 (3) ============
     { id: 'dk_shroud', name: '暗影斗篷', faction: 'dark', type: 'passive', rarity: 'common',
       effects: [{ stat: 'shadowMeld', op: 'add', value: 0.08 }, { stat: 'dodgeChance', op: 'add', value: 0.03 }] },
     { id: 'dk_consume', name: '暗影吞噬', faction: 'dark', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', effects: [{ stat: 'hp', op: 'add', value: 5 }, { stat: 'shadowMeld', op: 'add', value: 0.02, duration: 5000 }] },
     { id: 'dk_voidStrike', name: '虚空打击', faction: 'dark', type: 'active', rarity: 'rare',
       cooldown: 15000, effects: [{ action: 'voidStrike', damage: 80, radius: 150, shadowBonus: 0.5 }] },
-    // ============ NEW: Crystal Faction Skills (3) ============
+    // ============ 新: 水晶流派技能 (3) ============
     { id: 'cy_shatter', name: '水晶碎裂', faction: 'crystal', type: 'passive', rarity: 'common',
       effects: [{ stat: 'crystalShardCount', op: 'add', value: 1 }, { stat: 'shardDamage', op: 'add', value: 0.1 }] },
     { id: 'cy_refract', name: '折射', faction: 'crystal', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', effects: [{ action: 'shardSpray', damage: 15, count: 3, spreadAngle: 60 }] },
     { id: 'cy_prism', name: '棱镜之光', faction: 'crystal', type: 'active', rarity: 'rare',
       cooldown: 16000, effects: [{ action: 'prismBeam', damage: 40, duration: 3000, splitCount: 3 }] },
-    // ============ NEW: Lava Faction Skills (3) ============
+    // ============ 新: 熔岩流派技能 (3) ============
     { id: 'lv_erupt', name: '岩浆喷发', faction: 'lava', type: 'passive', rarity: 'common',
       effects: [{ stat: 'magmaPoolDamage', op: 'add', value: 5 }, { stat: 'magmaPoolRadius', op: 'add', value: 20 }] },
     { id: 'lv_magma', name: '熔岩飞溅', faction: 'lava', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', effects: [{ action: 'magmaSplash', damage: 25, radius: 100, burnDuration: 2000 }] },
     { id: 'lv_volcano', name: '火山爆发', faction: 'lava', type: 'active', rarity: 'rare',
       cooldown: 20000, effects: [{ action: 'volcano', damage: 60, radius: 280, duration: 3000, tickRate: 500 }] },
-    // ============ NEW: Steam Faction Skills (3) ============
+    // ============ 新: 蒸汽流派技能 (3) ============
     { id: 'se_pressure', name: '蒸汽增压', faction: 'steam', type: 'passive', rarity: 'common',
       effects: [{ stat: 'steamPressure', op: 'add', value: 0.08 }, { stat: 'attackSpeed', op: 'multiply', value: -0.05 }] },
     { id: 'se_cloud', name: '蒸汽云', faction: 'steam', type: 'conditional', rarity: 'uncommon',
       trigger: 'onDodge', effects: [{ action: 'steamCloud', damage: 10, duration: 3000, radius: 120, slowAmount: 0.3 }] },
     { id: 'se_geyser', name: '蒸汽喷泉', faction: 'steam', type: 'active', rarity: 'rare',
       cooldown: 12000, effects: [{ action: 'geyser', damage: 50, radius: 150, pushForce: 150 }] },
-    // ============ NEW: Dust Faction Skills (3) ============
+    // ============ 新: 尘埃流派技能 (3) ============
     { id: 'du_sandBlast', name: '沙尘喷射', faction: 'dust', type: 'passive', rarity: 'common',
       effects: [{ stat: 'dustBlindChance', op: 'add', value: 0.08 }, { stat: 'dustSlowAmount', op: 'add', value: 0.05 }] },
     { id: 'du_dustDevil', name: '沙尘恶魔', faction: 'dust', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', effects: [{ action: 'dustDevil', damage: 15, duration: 3000, radius: 150, slowAmount: 0.3 }] },
     { id: 'du_sirocco', name: '热风侵袭', faction: 'dust', type: 'active', rarity: 'rare',
       cooldown: 16000, effects: [{ action: 'sirocco', damage: 40, duration: 4000, radius: 250, pushForce: 100 }] },
-    // ============ NEW: Metal Faction Skills (3) ============
+    // ============ 新: 金属流派技能 (3) ============
     { id: 'mt_shrapnel', name: '弹片飞散', faction: 'metal', type: 'passive', rarity: 'common',
       effects: [{ stat: 'shrapnelCount', op: 'add', value: 2 }, { stat: 'armorPierce', op: 'add', value: 0.05 }] },
     { id: 'mt_armor', name: '钢铁装甲', faction: 'metal', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', cooldown: 8000, effects: [{ stat: 'defense', op: 'add', value: 0.15, duration: 3000 }] },
     { id: 'mt_railgun', name: '电磁炮', faction: 'metal', type: 'active', rarity: 'rare',
       cooldown: 14000, effects: [{ action: 'railgun', damage: 120, pierceCount: 5, range: 500 }] },
-    // ============ NEW: Glass Faction Skills (3) ============
+    // ============ 新: 玻璃流派技能 (3) ============
     { id: 'gl_fragile', name: '易碎品', faction: 'glass', type: 'passive', rarity: 'common',
       effects: [{ stat: 'glassShardChance', op: 'add', value: 0.12 }, { stat: 'critMult', op: 'add', value: 0.3 }] },
     { id: 'gl_splinter', name: '碎片飞溅', faction: 'glass', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', effects: [{ action: 'splinter', damage: 20, count: 4, spreadAngle: 90 }] },
     { id: 'gl_mirrorBlade', name: '镜刃风暴', faction: 'glass', type: 'active', rarity: 'rare',
       cooldown: 18000, effects: [{ action: 'mirrorBlade', damage: 35, duration: 3000, radius: 150, tickRate: 200 }] },
-    // ============ NEW: Silk Faction Skills (3) ============
+    // ============ 新: 丝绸流派技能 (3) ============
     { id: 'si_weave', name: '丝线编织', faction: 'silk', type: 'passive', rarity: 'common',
       effects: [{ stat: 'silkSnareChance', op: 'add', value: 0.08 }, { stat: 'silkSnareDuration', op: 'add', value: 500 }] },
     { id: 'si_cocoon', name: '茧缚', faction: 'silk', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', effects: [{ action: 'cocoon', duration: 2000, slowAmount: 0.6 }] },
     { id: 'si_webTrap', name: '蛛网陷阱', faction: 'silk', type: 'active', rarity: 'rare',
       cooldown: 14000, effects: [{ action: 'webTrap', radius: 180, duration: 5000, slowAmount: 0.5 }] },
-    // ============ NEW: Bone Faction Skills (3) ============
+    // ============ 新: 骨流派技能 (3) ============
     { id: 'bn_spike', name: '骨刺', faction: 'bone', type: 'passive', rarity: 'common',
       effects: [{ stat: 'boneSpikeDamage', op: 'add', value: 8 }, { stat: 'boneArmor', op: 'add', value: 0.03 }] },
     { id: 'bn_ossify', name: '骨化', faction: 'bone', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', effects: [{ stat: 'defense', op: 'add', value: 0.08, duration: 5000 }, { stat: 'maxHp', op: 'add', value: 5 }] },
     { id: 'bn_skeleton', name: '骷髅召唤', faction: 'bone', type: 'active', rarity: 'rare',
       cooldown: 20000, effects: [{ action: 'summonSkeleton', count: 2, duration: 8000, damage: 15 }] },
-    // ============ NEW: Arrow Faction Skills (3) ============
+    // ============ 新: 箭流派技能 (3) ============
     { id: 'ar_pierce', name: '贯穿射击', faction: 'arrow', type: 'passive', rarity: 'common',
       effects: [{ stat: 'arrowPrecision', op: 'add', value: 0.15 }, { stat: 'pierceCount', op: 'add', value: 1 }] },
     { id: 'ar_volley', name: '箭雨', faction: 'arrow', type: 'conditional', rarity: 'uncommon',
       trigger: 'onCrit', effects: [{ action: 'arrowVolley', damage: 20, count: 5, spreadAngle: 30 }] },
     { id: 'ar_trueshot', name: '百步穿杨', faction: 'arrow', type: 'active', rarity: 'rare',
       cooldown: 12000, effects: [{ action: 'trueshot', damage: 200, singleTarget: true, guaranteedCrit: true }] },
-    // ============ NEW: Spear Faction Skills (3) ============
+    // ============ 新: 枪流派技能 (3) ============
     { id: 'sp_thrust', name: '突刺', faction: 'spear', type: 'passive', rarity: 'common',
       effects: [{ stat: 'spearPierceCount', op: 'add', value: 1 }, { stat: 'attack', op: 'multiply', value: 0.06 }] },
     { id: 'sp_impale', name: '穿刺', faction: 'spear', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', effects: [{ action: 'impale', damage: 40, stunDuration: 1000 }] },
     { id: 'sp_whirlwind', name: '回旋枪', faction: 'spear', type: 'active', rarity: 'rare',
       cooldown: 14000, effects: [{ action: 'spearWhirlwind', damage: 30, duration: 2500, radius: 160 }] },
-    // ============ NEW: Hammer Faction Skills (3) ============
+    // ============ 新: 锤流派技能 (3) ============
     { id: 'hm_smash', name: '猛击', faction: 'hammer', type: 'passive', rarity: 'common',
       effects: [{ stat: 'hammerStunChance', op: 'add', value: 0.06 }, { stat: 'attack', op: 'multiply', value: 0.1 }] },
     { id: 'hm_quake', name: '地震波', faction: 'hammer', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', effects: [{ action: 'shockwave', damage: 25, radius: 150, stunDuration: 800 }] },
     { id: 'hm_megaton', name: '百万吨重击', faction: 'hammer', type: 'active', rarity: 'rare',
       cooldown: 22000, effects: [{ action: 'megatonSlam', damage: 150, radius: 250, stunDuration: 1500, screenShake: true }] },
-    // ============ NEW: Whip Faction Skills (3) ============
+    // ============ 新: 鞭流派技能 (3) ============
     { id: 'wh_lash', name: '鞭挞', faction: 'whip', type: 'passive', rarity: 'common',
       effects: [{ stat: 'whipChainCount', op: 'add', value: 1 }, { stat: 'attack', op: 'multiply', value: 0.05 }] },
     { id: 'wh_snare', name: '缠绕鞭', faction: 'whip', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', effects: [{ action: 'whipSnare', duration: 2000, slowAmount: 0.4 }] },
     { id: 'wh_cascade', name: '鞭笞连击', faction: 'whip', type: 'active', rarity: 'rare',
       cooldown: 12000, effects: [{ action: 'whipCascade', damage: 25, hits: 5, radius: 180 }] },
-    // ============ NEW: Sword Faction Skills (3) ============
+    // ============ 新: 剑流派技能 (3) ============
     { id: 'sw_slash', name: '斩击', faction: 'sword', type: 'passive', rarity: 'common',
       effects: [{ stat: 'swordComboCount', op: 'add', value: 1 }, { stat: 'attackSpeed', op: 'multiply', value: -0.05 }] },
     { id: 'sw_bladeFury', name: '剑刃风暴', faction: 'sword', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', duration: 3000, effects: [{ stat: 'attackSpeed', op: 'multiply', value: -0.2 }, { stat: 'attack', op: 'multiply', value: 0.15 }] },
     { id: 'sw_iaijutsu', name: '居合斩', faction: 'sword', type: 'active', rarity: 'rare',
       cooldown: 15000, effects: [{ action: 'iaijutsu', damage: 180, radius: 200, lineWidth: 50 }] },
-    // ============ NEW: Ax Faction Skills (3) ============
+    // ============ 新: 斧流派技能 (3) ============
     { id: 'ax_cleave', name: '顺劈', faction: 'ax', type: 'passive', rarity: 'common',
       effects: [{ stat: 'axCleaveRadius', op: 'add', value: 15 }, { stat: 'axCleaveDamage', op: 'add', value: 0.15 }] },
     { id: 'ax_brutal', name: '残暴打击', faction: 'ax', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', effects: [{ action: 'cleaveExplosion', damage: 40, radius: 120 }] },
     { id: 'ax_whirlwind', name: '旋风斧', faction: 'ax', type: 'active', rarity: 'rare',
       cooldown: 16000, effects: [{ action: 'axWhirlwind', damage: 30, duration: 3000, radius: 160 }] },
-    // ============ NEW: Dagger Faction Skills (3) ============
+    // ============ 新: 匕首流派技能 (3) ============
     { id: 'da_backstab', name: '背刺', faction: 'dagger', type: 'passive', rarity: 'common',
       effects: [{ stat: 'daggerBackstabMult', op: 'add', value: 0.5 }, { stat: 'daggerCritChance', op: 'add', value: 0.05 }] },
     { id: 'da_poisonBlade', name: '淬毒刀刃', faction: 'dagger', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', effects: [{ action: 'poisonBlade', damage: 10, poisonDamage: 5, poisonDuration: 3000 }] },
     { id: 'da_shadowStrike', name: '暗影突袭', faction: 'dagger', type: 'active', rarity: 'rare',
       cooldown: 10000, effects: [{ action: 'shadowStrike', damage: 70, teleportRange: 250, backstabMultiplier: 2.0 }] },
-    // ============ NEW: Staff Faction Skills (3) ============
+    // ============ 新: 法杖流派技能 (3) ============
     { id: 'sf_arcane', name: '奥术飞弹', faction: 'staff', type: 'passive', rarity: 'common',
       effects: [{ stat: 'magicCharge', op: 'add', value: 8 }, { stat: 'magicBurstDamage', op: 'add', value: 10 }] },
     { id: 'sf_manaSurge', name: '魔力涌动', faction: 'staff', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', duration: 4000, effects: [{ stat: 'attack', op: 'multiply', value: 0.2 }, { stat: 'magicCharge', op: 'add', value: 20 }] },
     { id: 'sf_arcaneStorm', name: '奥术风暴', faction: 'staff', type: 'active', rarity: 'rare',
       cooldown: 20000, effects: [{ action: 'arcaneStorm', damage: 35, duration: 4000, radius: 220, tickRate: 300 }] },
-    // ============ NEW: Bow Faction Skills (3) ============
+    // ============ 新: 弓流派技能 (3) ============
     { id: 'bw_rapid', name: '速射', faction: 'bow', type: 'passive', rarity: 'common',
       effects: [{ stat: 'bowVolleyCount', op: 'add', value: 1 }, { stat: 'attackSpeed', op: 'multiply', value: -0.08 }] },
     { id: 'bw_rain', name: '箭雨覆盖', faction: 'bow', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', effects: [{ action: 'arrowRain', damage: 15, count: 8, radius: 180 }] },
-    { id: 'bw_barrage', name: '弓术 barrage', faction: 'bow', type: 'active', rarity: 'rare',
+    { id: 'bw_barrage', name: '弓术弹雨', faction: 'bow', type: 'active', rarity: 'rare',
       cooldown: 18000, effects: [{ action: 'bowBarrage', damage: 25, count: 12, duration: 2000, spreadAngle: 45 }] },
-    // ============ NEW: Wolf Faction Skills (3) ============
+    // ============ 新: 狼流派技能 (3) ============
     { id: 'wf_howl', name: '狼嚎', faction: 'wolf', type: 'passive', rarity: 'common',
       effects: [{ stat: 'wolfPackAttack', op: 'add', value: 0.08 }, { stat: 'wolfPackRadius', op: 'add', value: 30 }] },
     { id: 'wf_pack', name: '狼群狩猎', faction: 'wolf', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', duration: 5000, effects: [{ stat: 'wolfPackAttack', op: 'add', value: 0.15 }, { stat: 'speed', op: 'multiply', value: 0.15 }] },
     { id: 'wf_hunt', name: '猎杀时刻', faction: 'wolf', type: 'active', rarity: 'rare',
       cooldown: 20000, effects: [{ action: 'wolfHunt', damage: 40, count: 3, duration: 6000, targetLowHp: true }] },
-    // ============ NEW: Bear Faction Skills (3) ============
+    // ============ 新: 熊流派技能 (3) ============
     { id: 'br_roar', name: '熊吼', faction: 'bear', type: 'passive', rarity: 'common',
       effects: [{ stat: 'bearFortify', op: 'add', value: 0.06 }, { stat: 'attack', op: 'multiply', value: 0.08 }] },
     { id: 'br_hibernate', name: '冬眠', faction: 'bear', type: 'conditional', rarity: 'uncommon',
       trigger: 'onLowHp', cooldown: 30000, effects: [{ stat: 'hpRegen', op: 'multiply', value: 3.0, duration: 5000 }] },
     { id: 'br_maul', name: '熊掌拍击', faction: 'bear', type: 'active', rarity: 'rare',
       cooldown: 14000, effects: [{ action: 'maul', damage: 100, radius: 120, stunDuration: 1200 }] },
-    // ============ NEW: Eagle Faction Skills (3) ============
+    // ============ 新: 鹰流派技能 (3) ============
     { id: 'eg_dive', name: '俯冲', faction: 'eagle', type: 'passive', rarity: 'common',
       effects: [{ stat: 'eagleSwoopDamage', op: 'add', value: 0.2 }, { stat: 'eagleSwoopRange', op: 'add', value: 20 }] },
     { id: 'eg_keen', name: '鹰眼', faction: 'eagle', type: 'conditional', rarity: 'uncommon',
       trigger: 'onCrit', effects: [{ stat: 'critRate', op: 'add', value: 0.08, duration: 3000 }] },
     { id: 'eg_storm', name: '风暴之翼', faction: 'eagle', type: 'active', rarity: 'rare',
       cooldown: 16000, effects: [{ action: 'eagleStorm', damage: 30, duration: 4000, radius: 180, pushForce: 80 }] },
-    // ============ NEW: Snake Faction Skills (3) ============
+    // ============ 新: 蛇流派技能 (3) ============
     { id: 'sa_coil', name: '盘绕', faction: 'snake', type: 'passive', rarity: 'common',
       effects: [{ stat: 'snakeVenomDamage', op: 'add', value: 5 }, { stat: 'snakeVenomDuration', op: 'add', value: 500 }] },
     { id: 'sa_venomFang', name: '毒牙', faction: 'snake', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', effects: [{ action: 'venomBite', damage: 20, poisonDamage: 10, poisonDuration: 4000 }] },
     { id: 'sa_serpent', name: '巨蛇召唤', faction: 'snake', type: 'active', rarity: 'rare',
       cooldown: 22000, effects: [{ action: 'summonSerpent', damage: 25, duration: 6000, radius: 120, poisonAura: true }] },
-    // ============ NEW: Lion Faction Skills (3) ============
+    // ============ 新: 狮流派技能 (3) ============
     { id: 'li_majesty', name: '狮王威严', faction: 'lion', type: 'passive', rarity: 'common',
       effects: [{ stat: 'lionAuraDamage', op: 'add', value: 0.1 }, { stat: 'lionAuraRadius', op: 'add', value: 30 }] },
-    { id: 'li_pride', name: '狮群 pride', faction: 'lion', type: 'conditional', rarity: 'uncommon',
+    { id: 'li_pride', name: '狮群骄傲', faction: 'lion', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', duration: 5000, effects: [{ stat: 'lionAuraDamage', op: 'add', value: 0.15 }, { stat: 'attack', op: 'multiply', value: 0.15 }] },
     { id: 'li_territory', name: '领地宣言', faction: 'lion', type: 'active', rarity: 'rare',
       cooldown: 25000, effects: [{ action: 'territory', damage: 20, duration: 6000, radius: 250, allyBuff: 0.2 }] },
-    // ============ NEW: Tiger Faction Skills (3) ============
+    // ============ 新: 虎流派技能 (3) ============
     { id: 'ti_pounce', name: '猛扑', faction: 'tiger', type: 'passive', rarity: 'common',
       effects: [{ stat: 'tigerPounceDamage', op: 'add', value: 0.2 }, { stat: 'tigerPounceRange', op: 'add', value: 15 }] },
-    { id: 'ti_fury', name: '虎威 fury', faction: 'tiger', type: 'conditional', rarity: 'uncommon',
+    { id: 'ti_fury', name: '虎威狂怒', faction: 'tiger', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', duration: 3000, effects: [{ stat: 'attack', op: 'multiply', value: 0.3 }, { stat: 'speed', op: 'multiply', value: 0.2 }] },
     { id: 'ti_stalk', name: '潜行追踪', faction: 'tiger', type: 'active', rarity: 'rare',
       cooldown: 18000, effects: [{ action: 'stalk', duration: 4000, stealth: true, nextAttackBonus: 2.0 }] },
-    // ============ NEW: Fox Faction Skills (3) ============
-    { id: 'fx_trick', name: '狐火 trick', faction: 'fox', type: 'passive', rarity: 'common',
+    // ============ 新: 狐流派技能 (3) ============
+    { id: 'fx_trick', name: '狐火诡计', faction: 'fox', type: 'passive', rarity: 'common',
       effects: [{ stat: 'foxDodgeChance', op: 'add', value: 0.04 }, { stat: 'foxTrickDamage', op: 'add', value: 0.15 }] },
     { id: 'fx_evade', name: '灵巧闪避', faction: 'fox', type: 'conditional', rarity: 'uncommon',
       trigger: 'onDodge', effects: [{ action: 'foxFire', damage: 20, count: 3, homing: true }] },
     { id: 'fx_willowisp', name: '狐火鬼火', faction: 'fox', type: 'active', rarity: 'rare',
       cooldown: 14000, effects: [{ action: 'willOWisp', damage: 15, count: 5, duration: 5000, homing: true }] },
-    // ============ NEW: Crane Faction Skills (3) ============
+    // ============ 新: 鹤流派技能 (3) ============
     { id: 'cn_glide', name: '滑翔', faction: 'crane', type: 'passive', rarity: 'common',
       effects: [{ stat: 'craneDanceChance', op: 'add', value: 0.05 }, { stat: 'speed', op: 'multiply', value: 0.06 }] },
     { id: 'cn_wing', name: '鹤翼展翅', faction: 'crane', type: 'conditional', rarity: 'uncommon',
       trigger: 'onDodge', duration: 3000, effects: [{ stat: 'attack', op: 'multiply', value: 0.2 }, { stat: 'dodgeChance', op: 'add', value: 0.05 }] },
     { id: 'cn_tranquility', name: '宁静之境', faction: 'crane', type: 'active', rarity: 'rare',
       cooldown: 25000, effects: [{ action: 'tranquility', healPerSec: 10, duration: 5000, radius: 200, enemySlow: 0.3 }] },
-    // ============ NEW: Dragon Faction Skills (3) ============
+    // ============ 新: 龙流派技能 (3) ============
     { id: 'dr_breath', name: '龙息', faction: 'dragon', type: 'passive', rarity: 'common',
       effects: [{ stat: 'dragonBreathDamage', op: 'add', value: 8 }, { stat: 'dragonBreathRadius', op: 'add', value: 20 }] },
     { id: 'dr_scales', name: '龙鳞甲', faction: 'dragon', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', cooldown: 12000, effects: [{ stat: 'defense', op: 'add', value: 0.2, duration: 4000 }] },
     { id: 'dr_ascend', name: '龙神降临', faction: 'dragon', type: 'active', rarity: 'rare',
       cooldown: 30000, effects: [{ action: 'dragonAscend', damage: 50, duration: 5000, radius: 300, burnDamage: 15 }] },
-    // ============ NEW: Phoenix Faction Skills (3) ============
+    // ============ 新: 凤凰流派技能 (3) ============
     { id: 'px_flame', name: '凤凰火焰', faction: 'phoenix', type: 'passive', rarity: 'common',
       effects: [{ stat: 'phoenixFireDamage', op: 'add', value: 8 }, { stat: 'burnDamage', op: 'add', value: 3 }] },
     { id: 'px_rebirth', name: '涅槃重生', faction: 'phoenix', type: 'conditional', rarity: 'uncommon',
       trigger: 'onLethalDamage', cooldown: 90000, effects: [{ action: 'rebirth', healPercent: 0.5, radius: 300, damage: 80 }] },
     { id: 'px_inferno', name: '烈焰地狱', faction: 'phoenix', type: 'active', rarity: 'rare',
       cooldown: 24000, effects: [{ action: 'inferno', damage: 30, duration: 5000, radius: 250, burnDamage: 12 }] },
-    // ============ NEW: Dream Faction Skills (3) ============
+    // ============ 新: 梦流派技能 (3) ============
     { id: 'dm_sleep', name: '催眠', faction: 'dream', type: 'passive', rarity: 'common',
       effects: [{ stat: 'dreamConfuseChance', op: 'add', value: 0.06 }, { stat: 'dreamConfuseDuration', op: 'add', value: 500 }] },
     { id: 'dm_nightmare', name: '噩梦', faction: 'dream', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', effects: [{ action: 'nightmare', damage: 15, confuseDuration: 2000, fearChance: 0.3 }] },
     { id: 'dm_illusion', name: '幻象领域', faction: 'dream', type: 'active', rarity: 'rare',
       cooldown: 20000, effects: [{ action: 'illusionField', duration: 5000, radius: 200, confuseEnemies: true, decoyCount: 2 }] },
-    // ============ NEW: Nightmare Faction Skills (3) ============
-    { id: 'nm_terror', name: '恐惧 terror', faction: 'nightmare', type: 'passive', rarity: 'common',
+    // ============ 新: 梦魇流派技能 (3) ============
+    { id: 'nm_terror', name: '恐惧', faction: 'nightmare', type: 'passive', rarity: 'common',
       effects: [{ stat: 'nightmareFearChance', op: 'add', value: 0.05 }, { stat: 'nightmareFearDuration', op: 'add', value: 300 }] },
-    { id: 'nm_haunt', name: '萦绕 haunt', faction: 'nightmare', type: 'conditional', rarity: 'uncommon',
+    { id: 'nm_haunt', name: '萦绕', faction: 'nightmare', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', effects: [{ action: 'haunt', damage: 10, duration: 5000, radius: 100, fearChance: 0.2 }] },
     { id: 'nm_abyss', name: '深渊凝视', faction: 'nightmare', type: 'active', rarity: 'rare',
       cooldown: 22000, effects: [{ action: 'abyssGaze', damage: 40, duration: 3000, radius: 250, fearDuration: 2000 }] },
-    // ============ NEW: Fate Faction Skills (3) ============
+    // ============ 新: 命运流派技能 (3) ============
     { id: 'ft_weave', name: '命运编织', faction: 'fate', type: 'passive', rarity: 'common',
       effects: [{ stat: 'fateMarkChance', op: 'add', value: 0.12 }, { stat: 'fateMarkBonus', op: 'add', value: 0.1 }] },
     { id: 'ft_inevitable', name: '命中注定', faction: 'fate', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', effects: [{ action: 'fateMark', duration: 5000, bonusDamage: 0.3 }] },
     { id: 'ft_redemption', name: '命运救赎', faction: 'fate', type: 'active', rarity: 'rare',
       cooldown: 30000, effects: [{ action: 'fateRedemption', healPercent: 0.4, markedEnemyDamage: 100 }] },
-    // ============ NEW: Destiny Faction Skills (3) ============
+    // ============ 新: 宿命流派技能 (3) ============
     { id: 'dy_bless', name: '天命祝福', faction: 'destiny', type: 'passive', rarity: 'common',
       effects: [{ stat: 'destinyBuffChance', op: 'add', value: 0.1 }, { stat: 'destinyBuffAmount', op: 'add', value: 0.08 }] },
     { id: 'dy_vision', name: '天命预言', faction: 'destiny', type: 'conditional', rarity: 'uncommon',
       trigger: 'onLevelUp', effects: [{ stat: 'destinyBuffChance', op: 'add', value: 0.2, duration: 30000 }] },
     { id: 'dy_manifest', name: '天命显现', faction: 'destiny', type: 'active', rarity: 'rare',
       cooldown: 28000, effects: [{ action: 'destinyManifest', duration: 5000, allStatsBonus: 0.3, radius: 200 }] },
-    // ============ NEW: Karma Faction Skills (3) ============
+    // ============ 新: 业力流派技能 (3) ============
     { id: 'km_retribution', name: '报应', faction: 'karma', type: 'passive', rarity: 'common',
       effects: [{ stat: 'karmaReflect', op: 'add', value: 0.06 }, { stat: 'karmaStackBonus', op: 'add', value: 0.03 }] },
     { id: 'km_balance', name: '因果平衡', faction: 'karma', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', effects: [{ action: 'karmaBalance', damage: 30, healAmount: 15 }] },
     { id: 'km_cycle', name: '轮回', faction: 'karma', type: 'active', rarity: 'rare',
       cooldown: 35000, effects: [{ action: 'karmaCycle', damage: 60, radius: 250, stackConsume: true, bonusPerStack: 0.1 }] },
-    // ============ NEW: Order Faction Skills (3) ============
+    // ============ 新: 秩序流派技能 (3) ============
     { id: 'or_law', name: '秩序法则', faction: 'order', type: 'passive', rarity: 'common',
       effects: [{ stat: 'orderRuneCount', op: 'add', value: 1 }, { stat: 'orderRuneDamage', op: 'add', value: 8 }] },
     { id: 'or_discipline', name: '严明纪律', faction: 'order', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', effects: [{ action: 'orderStrike', damage: 30, radius: 100, slowAmount: 0.3 }] },
     { id: 'or_sanction', name: '秩序制裁', faction: 'order', type: 'active', rarity: 'rare',
       cooldown: 18000, effects: [{ action: 'orderSanction', damage: 80, radius: 180, enemySlow: 0.5, duration: 3000 }] },
-    // ============ NEW: Truth Faction Skills (3) ============
+    // ============ 新: 真理流派技能 (3) ============
     { id: 'tr_reveal', name: '真相揭露', faction: 'truth', type: 'passive', rarity: 'common',
       effects: [{ stat: 'trueSightChance', op: 'add', value: 0.08 }, { stat: 'trueDamageBonus', op: 'add', value: 0.1 }] },
     { id: 'tr_pierce', name: '真实穿透', faction: 'truth', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', effects: [{ action: 'truePierce', damage: 25, ignoreDefense: true }] },
     { id: 'tr_judgment', name: '真实裁决', faction: 'truth', type: 'active', rarity: 'rare',
       cooldown: 20000, effects: [{ action: 'trueJudgment', damage: 120, radius: 200, trueDamage: true }] },
-    // ============ NEW: Lies Faction Skills (3) ============
+    // ============ 新: 谎言流派技能 (3) ============
     { id: 'le_mirage', name: '海市蜃楼', faction: 'lies', type: 'passive', rarity: 'common',
       effects: [{ stat: 'liesDeceiveChance', op: 'add', value: 0.1 }, { stat: 'liesDeceiveDamage', op: 'add', value: 0.1 }] },
     { id: 'le_betray', name: '背叛', faction: 'lies', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', effects: [{ action: 'betray', damage: 35, confuseEnemy: true, duration: 2000 }] },
     { id: 'le_puppet', name: '傀儡操控', faction: 'lies', type: 'active', rarity: 'rare',
       cooldown: 25000, effects: [{ action: 'puppetMaster', duration: 4000, convertChance: 0.5, radius: 200 }] },
-    // ============ NEW: Forest Faction Skills (3) ============
+    // ============ 新: 森林流派技能 (3) ============
     { id: 'fo_growth', name: '生长', faction: 'forest', type: 'passive', rarity: 'common',
       effects: [{ stat: 'forestRegen', op: 'add', value: 0.003 }, { stat: 'forestThornDamage', op: 'add', value: 0.1 }] },
     { id: 'fo_bramble', name: '荆棘陷阱', faction: 'forest', type: 'conditional', rarity: 'uncommon',
       trigger: 'onHit', effects: [{ action: 'bramble', damage: 20, radius: 120, thornReturn: 0.2 }] },
     { id: 'fo_entangle', name: '自然缠绕', faction: 'forest', type: 'active', rarity: 'rare',
       cooldown: 15000, effects: [{ action: 'entangle', duration: 3000, radius: 200, slowAmount: 0.5, damagePerSec: 10 }] },
-    // ============ NEW: Mountain Faction Skills (3) ============
+    // ============ 新: 山流派技能 (3) ============
     { id: 'mo_stone', name: '石肤术', faction: 'mountain', type: 'passive', rarity: 'common',
       effects: [{ stat: 'mountainDefense', op: 'add', value: 0.1 }, { stat: 'maxHp', op: 'multiply', value: 0.08 }] },
     { id: 'mo_bulwark', name: '壁垒', faction: 'mountain', type: 'conditional', rarity: 'uncommon',
       trigger: 'onLowHp', cooldown: 20000, effects: [{ stat: 'defense', op: 'add', value: 0.3, duration: 5000 }] },
     { id: 'mo_landslide', name: '山崩地裂', faction: 'mountain', type: 'active', rarity: 'rare',
       cooldown: 25000, effects: [{ action: 'landslide', damage: 80, radius: 300, stunDuration: 1000, knockback: 200 }] },
-    // ============ NEW: River Faction Skills (3) ============
+    // ============ 新: 河流派技能 (3) ============
     { id: 'rv_current', name: '水流', faction: 'river', type: 'passive', rarity: 'common',
       effects: [{ stat: 'riverFlowStack', op: 'add', value: 1 }, { stat: 'speed', op: 'multiply', value: 0.05 }] },
     { id: 'rv_rapids', name: '急流', faction: 'river', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', duration: 3000, effects: [{ stat: 'riverFlowBonus', op: 'multiply', value: 0.5 }, { stat: 'speed', op: 'multiply', value: 0.2 }] },
     { id: 'rv_deluge', name: '洪水泛滥', faction: 'river', type: 'active', rarity: 'rare',
       cooldown: 18000, effects: [{ action: 'deluge', damage: 40, radius: 300, pushForce: 150, slowAmount: 0.3 }] },
-    // ============ NEW: Ocean Faction Skills (3) ============
+    // ============ 新: 海洋流派技能 (3) ============
     { id: 'oc_tide', name: '潮汐', faction: 'ocean', type: 'passive', rarity: 'common',
       effects: [{ stat: 'oceanDepthDamage', op: 'add', value: 5 }, { stat: 'oceanCurrentSlow', op: 'add', value: 0.05 }] },
     { id: 'oc_whirlpool', name: '漩涡', faction: 'ocean', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', effects: [{ action: 'whirlpool', damage: 15, duration: 4000, radius: 150, pullForce: 100 }] },
     { id: 'oc_tsunami', name: '海啸', faction: 'ocean', type: 'active', rarity: 'rare',
       cooldown: 28000, effects: [{ action: 'tsunami', damage: 60, radius: 400, pushForce: 300, slowAmount: 0.4 }] },
-    // ============ NEW: Desert Faction Skills (3) ============
+    // ============ 新: 沙漠流派技能 (3) ============
     { id: 'de_scorch', name: '炙烤', faction: 'desert', type: 'passive', rarity: 'common',
       effects: [{ stat: 'desertScorchDamage', op: 'add', value: 5 }, { stat: 'desertThirstSlow', op: 'add', value: 0.05 }] },
     { id: 'de_mirage', name: '沙漠幻影', faction: 'desert', type: 'conditional', rarity: 'uncommon',
       trigger: 'onDodge', effects: [{ action: 'createDecoy', count: 1, duration: 3000 }] },
     { id: 'de_sandstorm', name: '沙暴', faction: 'desert', type: 'active', rarity: 'rare',
       cooldown: 20000, effects: [{ action: 'sandstorm', damage: 20, duration: 5000, radius: 280, blindChance: 0.3 }] },
-    // ============ NEW: Tundra Faction Skills (3) ============
+    // ============ 新: 冻原流派技能 (3) ============
     { id: 'tn_blizzard', name: '暴风雪', faction: 'tundra', type: 'passive', rarity: 'common',
       effects: [{ stat: 'tundraFrostChance', op: 'add', value: 0.08 }, { stat: 'tundraFrostDuration', op: 'add', value: 500 }] },
     { id: 'tn_permfrost', name: '永冻', faction: 'tundra', type: 'conditional', rarity: 'uncommon',
@@ -1623,7 +1623,7 @@ const GAME_CONFIG = {
     { id: 'tn_glacier', name: '冰川崩裂', faction: 'tundra', type: 'active', rarity: 'rare',
       cooldown: 22000, effects: [{ action: 'glacierBreak', damage: 80, radius: 250, freezeDuration: 2000 }] },
 
-    // ---- Fused Skills (created via fusion system) ----
+    // ---- 融合技能(通过融合系统创建) ----
     { id: 'fusion_plagueBlizzard', name: '瘟疫冰暴', faction: 'any', type: 'active', rarity: 'legendary',
       fused: true, cooldown: 20000,
       effects: [{ action: 'plagueBlizzard', damage: 8, duration: 6000, radius: 380, poisonDamage: 10, poisonDuration: 4000, slowAmount: 0.5 }] },
@@ -1638,7 +1638,7 @@ const GAME_CONFIG = {
       effects: [{ action: 'voidSphere', damage: 30, duration: 4000, radius: 260, pullForce: 200 },
                 { action: 'execute', threshold: 0.25, damage: 60 }] },
 
-    // ---- Fused Skills: Generation 3 (5 new) ----
+    // ---- 融合技能: 第三代(5 个新) ----
     { id: 'fusion_shadowPoison', name: '暗影剧毒', faction: 'any', type: 'active', rarity: 'legendary',
       fused: true, cooldown: 18000,
       effects: [{ action: 'poisonCloud', damage: 12, duration: 5000, radius: 300, poisonDamage: 8, poisonDuration: 4000 }] },
@@ -1659,15 +1659,15 @@ const GAME_CONFIG = {
       effects: [{ action: 'timeSlow', amount: 0.5, duration: 5000 },
                 { action: 'shockwave', damage: 30, radius: 350 }] },
 
-    // ============ NEW: Phantom Faction Skills (3) ============
+    // ============ 新: 幽灵流派技能 (3) ============
     { id:'ph_ghostWalk', name:'幽魂漫步', faction:'phantom', type:'active', rarity:'rare',
-      cooldown:8, description:'短暂虚化无视弹幕', effects:[{stat:'dodgeChance',op:'add',value:0.5}] },
+      cooldown:8000, description:'短暂虚化无视弹幕', effects:[{stat:'dodgeChance',op:'add',value:0.5,duration:1500}] },
     { id:'ph_afterimage', name:'残影幻象', faction:'phantom', type:'passive', rarity:'uncommon',
       description:'闪避时留下残影', effects:[{stat:'dodgeChance',op:'add',value:0.05},{stat:'decoyDuration',op:'add',value:500}] },
     { id:'ph_phantomStrike', name:'幻影一击', faction:'phantom', type:'passive', rarity:'epic',
       description:'残影协同攻击', effects:[{stat:'attack',op:'multiply',value:0.15}] },
 
-    // ============ NEW: Chain Faction Skills (3) ============
+    // ============ 新: 连锁流派技能 (3) ============
     { id:'ch_arcJump', name:'电弧跳跃', faction:'chain', type:'passive', rarity:'rare',
       description:'连锁跳跃额外目标', effects:[{stat:'chainCount',op:'add',value:2}] },
     { id:'ch_conductive', name:'导能标记', faction:'chain', type:'passive', rarity:'uncommon',
@@ -1675,7 +1675,7 @@ const GAME_CONFIG = {
     { id:'ch_cascade', name:'级联增幅', faction:'chain', type:'passive', rarity:'epic',
       description:'连锁次数增加伤害递增', effects:[{stat:'chainCount',op:'add',value:2},{stat:'chainDamage',op:'multiply',value:0.25}] },
 
-    // ============ NEW: Decay Faction Skills (3) ============
+    // ============ 新: 腐朽流派技能 (3) ============
     { id:'dc_radioactive', name:'辐射尘埃', faction:'decay', type:'passive', rarity:'rare',
       description:'攻击附加衰变效果', effects:[{stat:'decayRate',op:'add',value:0.03}] },
     { id:'dc_contagious', name:'衰变传染', faction:'decay', type:'passive', rarity:'epic',
@@ -1683,7 +1683,7 @@ const GAME_CONFIG = {
     { id:'dc_criticalMass', name:'临界质量', faction:'decay', type:'passive', rarity:'rare',
       description:'衰变层数引爆', effects:[{stat:'attack',op:'multiply',value:0.2}] },
 
-    // ============ NEW: Crystal Faction Skills (3) ============
+    // ============ 新: 水晶流派技能 (3) ============
     { id:'cr_crystalGrowth', name:'结晶生长', faction:'crystal', type:'passive', rarity:'uncommon',
       description:'攻击生长水晶碎片', effects:[{stat:'crystalShards',op:'add',value:2}] },
     { id:'cr_shatterStorm', name:'碎晶风暴', faction:'crystal', type:'passive', rarity:'rare',
@@ -1691,7 +1691,7 @@ const GAME_CONFIG = {
     { id:'cr_prism', name:'棱镜折射', faction:'crystal', type:'passive', rarity:'epic',
       description:'碎片命中分裂', effects:[{stat:'crystalShards',op:'add',value:2},{stat:'shatterDamage',op:'multiply',value:0.3}] },
 
-    // ============ NEW: Momentum Faction Skills (3) ============
+    // ============ 新: 动量流派技能 (3) ============
     { id:'mm_inertial', name:'惯性打击', faction:'momentum', type:'passive', rarity:'uncommon',
       description:'势能转化攻击力', effects:[{stat:'momentumRate',op:'add',value:0.03}] },
     { id:'mm_wake', name:'尾迹冲击', faction:'momentum', type:'passive', rarity:'rare',
@@ -1699,7 +1699,7 @@ const GAME_CONFIG = {
     { id:'mm_terminal', name:'终极速度', faction:'momentum', type:'passive', rarity:'epic',
       description:'满势能获得额外增益', effects:[{stat:'speed',op:'multiply',value:0.15},{stat:'momentumRate',op:'add',value:0.04}] },
 
-    // ============ NEW: Pact Faction Skills (3) ============
+    // ============ 新: 契约流派技能 (3) ============
     { id:'pa_deathContract', name:'死亡契约', faction:'pact', type:'conditional', rarity:'rare',
       trigger:'onKill', description:'标记敌人死亡回复', effects:[{stat:'healOnKill',op:'add',value:8}] },
     { id:'pa_punishment', name:'惩罚条款', faction:'pact', type:'passive', rarity:'uncommon',
@@ -1707,7 +1707,7 @@ const GAME_CONFIG = {
     { id:'pa_network', name:'契约网络', faction:'pact', type:'passive', rarity:'epic',
       description:'契约连锁传播', effects:[{stat:'maxContracts',op:'add',value:2},{stat:'contractDamage',op:'add',value:0.2}] },
 
-    // ============ NEW: Dream Faction Skills (3) ============
+    // ============ 新: 梦流派技能 (3) ============
     { id:'dr_lullaby', name:'摇篮曲', faction:'dream', type:'passive', rarity:'uncommon',
       description:'攻击概率使敌人沉睡', effects:[{stat:'sleepChance',op:'add',value:0.08}] },
     { id:'dr_nightTerror', name:'梦魇侵袭', faction:'dream', type:'passive', rarity:'rare',
@@ -1715,7 +1715,7 @@ const GAME_CONFIG = {
     { id:'dr_confusion', name:'迷乱之雾', faction:'dream', type:'passive', rarity:'epic',
       description:'迷雾使敌人互相攻击', effects:[{stat:'confuseChance',op:'add',value:0.1},{stat:'sleepChance',op:'add',value:0.05}] },
 
-    // ============ NEW: Forge Faction Skills (3) ============
+    // ============ 新: 熔铸流派技能 (3) ============
     { id:'fg_battleTemper', name:'战斗淬炼', faction:'forge', type:'passive', rarity:'rare',
       description:'击杀积累锻炉层数', effects:[{stat:'attack',op:'multiply',value:0.1}] },
     { id:'fg_flameQuench', name:'烈焰淬火', faction:'forge', type:'passive', rarity:'rare',
@@ -1723,7 +1723,7 @@ const GAME_CONFIG = {
     { id:'fg_forgeMaster', name:'锻炉大师', faction:'forge', type:'passive', rarity:'epic',
       description:'加速锻炉积累', effects:[{stat:'forgeStacksMax',op:'add',value:2},{stat:'attack',op:'multiply',value:0.15}] },
 
-    // ============ NEW: Rebound Faction Skills (3) ============
+    // ============ 新: 反弹流派技能 (3) ============
     { id:'rb_ricochet', name:'弹射射击', faction:'rebound', type:'passive', rarity:'uncommon',
       description:'子弹弹射至附近敌人', effects:[{stat:'bounceCount',op:'add',value:2}] },
     { id:'rb_pinball', name:'弹球增幅', faction:'rebound', type:'passive', rarity:'rare',
@@ -1731,16 +1731,16 @@ const GAME_CONFIG = {
     { id:'rb_split', name:'分裂弹射', faction:'rebound', type:'passive', rarity:'epic',
       description:'弹射时分裂', effects:[{stat:'bounceCount',op:'add',value:2},{stat:'bounceRetention',op:'add',value:0.2}] },
 
-    // ============ NEW: Shroud Faction Skills (3) ============
+    // ============ 新: 迷雾流派技能 (3) ============
     { id:'sh_smokeScreen', name:'烟雾屏障', faction:'shroud', type:'active', rarity:'rare',
-      cooldown:12, description:'释放烟雾减速致盲', effects:[{stat:'blindChance',op:'add',value:0.3}] },
+      cooldown:12000, description:'释放烟雾减速致盲', effects:[{stat:'blindChance',op:'add',value:0.3,duration:3000}] },
     { id:'sh_ambush', name:'伏击猎手', faction:'shroud', type:'conditional', rarity:'epic',
       trigger:'onBlind', description:'致盲目标额外伤害', effects:[{stat:'attack',op:'multiply',value:0.25}] },
     { id:'sh_chokingHaze', name:'窒息迷雾', faction:'shroud', type:'passive', rarity:'rare',
       description:'烟雾持续伤害', effects:[{stat:'shroudRadius',op:'add',value:50}] },
 
     // ============ W3-31: 新增通用技能 20 (7 passive + 7 active + 6 conditional) ============
-    // --- Passive (7) ---
+    // --- 被动 (7) ---
     { id:'w3_p_firebrand', name:'焚天之力', faction:'any', type:'passive', rarity:'uncommon',
       description:'火焰亲和，武器附带灼烧，攻击力提升',
       effects:[{stat:'attack',op:'multiply',value:0.15},{stat:'burnDamage',op:'add',value:4}] },
@@ -1763,7 +1763,7 @@ const GAME_CONFIG = {
       description:'身经百战，技能冷却缩短且攻击力提升',
       effects:[{stat:'cooldownReduction',op:'add',value:0.15},{stat:'attack',op:'multiply',value:0.1}] },
 
-    // --- Active (7) ---
+    // --- 主动 (7) ---
     { id:'w3_a_skyburn', name:'焚天一击', faction:'any', type:'active', rarity:'uncommon',
       cooldown:9000, description:'引爆机体能量，释放大规模火焰爆炸',
       effects:[{action:'explosion',damage:55,radius:200}] },
@@ -1786,7 +1786,7 @@ const GAME_CONFIG = {
       cooldown:20000, description:'剑刃风暴环绕全身，撕裂周身一切敌人',
       effects:[{action:'bladeStorm',damage:35,duration:3000,radius:250,tickRate:150,pierce:2}] },
 
-    // --- Conditional (6) ---
+    // --- 条件 (6) ---
     { id:'w3_c_killblast', name:'亡者爆破', faction:'any', type:'conditional', rarity:'uncommon',
       trigger:'onKill', cooldown:5000, description:'击杀敌人时引发殉爆，波及附近敌群',
       effects:[{action:'explosion',damage:30,radius:160}] },
@@ -1807,7 +1807,7 @@ const GAME_CONFIG = {
       effects:[{action:'heal',amount:30},{stat:'attack',op:'multiply',value:0.4,duration:5000}] },
   ],
 
-  // ============ WEAPONS (20) ============
+  // ============ 武器 (20) ============
   // rarity: 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary'
   WEAPONS: {
     normal: {
@@ -1931,7 +1931,7 @@ const GAME_CONFIG = {
       beamWidth: 8, beamLength: 600, tickRate: 50, bulletColor: '#ffffff', trailColor: '#aaaaff',
     },
 
-    // ---- Fused Weapons (created via fusion system) ----
+    // ---- 融合武器(通过融合系统创建) ----
     plasmaGun: {
       id: 'plasmaGun', name: '等离子机枪', icon: '🔮', rarity: 'legendary', fused: true,
       description: '高射速穿透等离子弹',
@@ -1966,7 +1966,7 @@ const GAME_CONFIG = {
       bulletColor: '#44ffaa', trailColor: '#22cc66',
     },
 
-    // ============ NEW: 10 Special Weapons ============
+    // ============ 新: 10 种特殊武器 ============
     flameThrower: {
       id: 'flameThrower', name: '火焰喷射器', icon: '🔥', rarity: 'rare',
       description: '近程扇形火焰，附加燃烧',
@@ -2028,7 +2028,7 @@ const GAME_CONFIG = {
       wellRadius: 200, pullForce: 150, wellDamage: 15, executeThreshold: 0.15, bulletColor: '#6600aa', trailColor: '#440066',
     },
 
-    // ---- Fused Weapons: Generation 3 (5 new) ----
+    // ---- 融合武器: 第三代(5 个新) ----
     magmaCannon: {
       id: 'magmaCannon', name: '熔岩炮', icon: '🌋', rarity: 'legendary', fused: true,
       description: '火焰爆破弹附加持续灼烧',
@@ -2062,9 +2062,9 @@ const GAME_CONFIG = {
       missileCount: 3, bulletColor: '#88ddff', trailColor: '#4499cc',
     },
 
-    // ============ 25 New Weapons: Beam(5) / Projectile(5) / Area(5) / Special(5) / Hybrid(5) ============
+    // ============ 25 种新武器: 光束(5) / 投射(5) / 区域(5) / 特殊(5) / 混合(5) ============
 
-    // --- Beam Weapons (5) ---
+    // --- 光束武器 (5) ---
     beamRifle: {
       id: 'beamRifle', name: '光束步枪', icon: '🔫', rarity: 'rare',
       description: '聚焦光束穿透敌人',
@@ -2096,7 +2096,7 @@ const GAME_CONFIG = {
       beamCount: 5, bulletColor: '#88ddff', trailColor: '#4499cc',
     },
 
-    // --- Projectile/Melee Weapons (5) ---
+    // --- 投射/近战武器 (5) ---
     buckshot: {
       id: 'buckshot', name: '霰弹枪', icon: '💥', rarity: 'uncommon',
       description: '大范围霰弹散射',
@@ -2128,7 +2128,7 @@ const GAME_CONFIG = {
       sawCount: 5, sawAngle: 60, pierceCount: 3, spinSpeed: 15, bulletColor: '#cc8844', trailColor: '#885522',
     },
 
-    // --- Area/Summon Weapons (5) ---
+    // --- 区域/召唤武器 (5) ---
     teslaField: {
       id: 'teslaField', name: '特斯拉场', icon: '⚡', rarity: 'rare',
       description: '部署电场连锁伤害',
@@ -2160,7 +2160,7 @@ const GAME_CONFIG = {
       droneCount: 4, homingStrength: 0.06, homingRange: 350, bulletColor: '#44aa88', trailColor: '#226644',
     },
 
-    // --- Special/Unique Weapons (5) ---
+    // --- 特殊/独特武器 (5) ---
     bouncingBullet: {
       id: 'bouncingBullet', name: '弹射弹', icon: '🏓', rarity: 'uncommon',
       description: '墙壁弹射反弹攻击',
@@ -2192,7 +2192,7 @@ const GAME_CONFIG = {
       delayTime: 1.5, explosionRadius: 120, bulletColor: '#ff4444', trailColor: '#cc0000',
     },
 
-    // --- Hybrid/Fusion Weapons (5) ---
+    // --- 混合/融合武器 (5) ---
     iceFlame: {
       id: 'iceFlame', name: '冰焰双袭', icon: '❄️🔥', rarity: 'legendary',
       description: '冰火交替攻击',
@@ -2227,8 +2227,8 @@ const GAME_CONFIG = {
     },
   },
 
-  // ============ FACTION SIGNATURE WEAPONS ============
-  // Thematic weapons that appear more often in level-up for each faction
+  // ============ 流派签名武器 ============
+  // 每个流派在升级选项中更常出现的主题武器
   FACTION_SIGNATURE_WEAPONS: {
     attackSpeed: ['needle', 'laser', 'plasmaGun'],
     counter: ['boomerang', 'energyWhip', 'pierce'],
@@ -2320,11 +2320,11 @@ const GAME_CONFIG = {
     shroud: ['phaseBlade', 'phantomBlade', 'shuriken']
   },
 
-  // ============ WEAPON UPGRADES ============
-  // Per-level multipliers for weapon stats (level 1 = base, level 2-5 = upgrades)
-  // damageMult: multiplier applied to base damage per level
-  // fireRateMult: multiplier applied to base fire rate (lower = faster)
-  // specialMult: multiplier for weapon-specific stats (explosion radius, chain count, etc.)
+  // ============ 武器升级 ============
+  // 武器属性每级乘数(1 级 = 基础,2-5 级 = 升级)
+  // damageMult: 每级应用于基础伤害的乘数
+  // fireRateMult: 应用于基础射速的乘数(更低 = 更快)
+  // specialMult: 武器专属属性乘数(爆炸半径、连锁数等)
   WEAPON_UPGRADE: {
     maxLevel: 8,
     damageMult:  [1.0, 1.20, 1.42, 1.65, 1.90, 2.15, 2.40, 2.70, 3.0],
@@ -2336,9 +2336,9 @@ const GAME_CONFIG = {
     milestones: [3, 5, 8],
   },
 
-  // ============ FUSION RECIPES ============
-  // Weapon fusions: two max-level weapons → one fused weapon
-  // Skill fusions: two max-level skills → one fused skill
+  // ============ 融合配方 ============
+  // 武器融合: 两把满级武器 → 一把融合武器
+  // 技能融合: 两个满级技能 → 一个融合技能
   FUSION_RECIPES: {
     weapons: [
       { id: 'w_plasma', ingredientA: 'laser', ingredientB: 'normal', result: 'plasmaGun',
@@ -2489,29 +2489,29 @@ const GAME_CONFIG = {
         name: '幽灵剧毒', icon: '🕷️', description: '暗影伏击 + 虚空触碰 = 隐身施放毒云', catalyst: 'catalystVoid',
         colorA: '#7755aa', colorB: '#8844cc' },
     ],
-    // Both ingredients must reach this level to fuse
+    // 两种材料都必须达到此等级才能融合
     requiredLevel: 5,
   },
 
-  // ============ CHALLENGES (G5 - Challenge Modes) ============
+  // ============ 挑战 (G5 - 挑战模式) ============
   CHALLENGES: [
     { id: 'ch_no_weapons', name: '赤手空拳', icon: '✊', desc: '游戏开始时无武器', rules: { weaponSlots: 0 }, reward: 50 },
-    { id: 'ch_glass_cannon', name: '玻璃大炮', icon: '💔', desc: 'HP减半，攻击力3倍', rules: { hpMultiplier: 0.5, attackMultiplier: 3.0 }, reward: 40 },
+    { id: 'ch_glass_cannon', name: '玻璃大炮', icon: '💔', desc: '生命减半，攻击力3倍', rules: { hpMultiplier: 0.5, attackMultiplier: 3.0 }, reward: 40 },
     { id: 'ch_pacifist', name: '和平主义', icon: '☮️', desc: '攻击力-80%，移速+60%', rules: { attackMultiplier: 0.2, speedMultiplier: 1.6 }, reward: 35 },
     { id: 'ch_slow_motion', name: '慢动作', icon: '🐌', desc: '游戏速度-40%，经验+50%', rules: { timeScale: 0.6, xpMultiplier: 1.5 }, reward: 30 },
-    { id: 'ch_speedrun', name: '速通', icon: '⚡', desc: '游戏速度+40%，敌人HP-30%', rules: { timeScale: 1.4, enemyHpMultiplier: 0.7 }, reward: 35 },
+    { id: 'ch_speedrun', name: '速通', icon: '⚡', desc: '游戏速度+40%，敌人生命-30%', rules: { timeScale: 1.4, enemyHpMultiplier: 0.7 }, reward: 35 },
     { id: 'ch_magnet_only', name: '磁力大师', icon: '🧲', desc: '拾取范围+300%，攻击力-40%', rules: { pickupRangeBonus: 300, attackMultiplier: 0.6 }, reward: 25 },
     { id: 'ch_double_trouble', name: '双重麻烦', icon: '👥', desc: '敌人生成数量翻倍，掉落翻倍', rules: { enemyCountMultiplier: 2.0, dropRateMultiplier: 2.0 }, reward: 45 },
     { id: 'ch_fragile', name: '脆弱', icon: '💧', desc: '护甲归零，每3秒自动回血5%', rules: { defense: 0, regenPerSec: 0.0167 }, reward: 30 },
-    // D3/G5: New challenge modes
+    // D3/G5: 新挑战模式
     { id: 'one_weapon', name: '单武器大师', desc: '仅1个武器槽', icon: '🗡️', rules: { maxWeaponSlots: 1, skillEffectBonus: 0.5 } },
     { id: 'pacifist', name: '和平主义者', desc: '不能射击', icon: '☮️', rules: { noWeapons: true, passiveDamageBonus: 3.0 } },
-    { id: 'glass_cannon', name: '玻璃大炮', desc: '50%HP,200%伤害', icon: '💥', rules: { hpMult: 0.5, damageMult: 2.0 } },
+    { id: 'glass_cannon', name: '玻璃大炮', desc: '50%生命,200%伤害', icon: '💥', rules: { hpMult: 0.5, damageMult: 2.0 } },
     { id: 'bullet_hell', name: '弹幕地狱', desc: '3倍子弹', icon: '🔥', rules: { enemyBulletMult: 3.0, playerSpeedMult: 2.0 } },
     { id: 'chaos', name: '混沌模式', desc: '每60秒随机更换', icon: '🌀', rules: { randomizeEvery: 60 } },
   ],
 
-  // ============ ENDLESS MODE (G4) ============
+  // ============ 无尽模式 (G4) ============
   ENDLESS_MODE: {
     postWave30DiffScale: 1.1,   // 每波难度×1.1
     regenChance: 0.03,          // 敌人3%概率再生
@@ -2519,7 +2519,7 @@ const GAME_CONFIG = {
     regenAmount: 0.15,          // 再生回复15%HP
   },
 
-  // ============ DIFFICULTY MODES (3) ============
+  // ============ 难度模式 (3) ============
   DIFFICULTY_MODES: {
     normal: {
       id: 'normal', name: '普通', icon: '🟢', color: '#44ff44',
@@ -2533,13 +2533,13 @@ const GAME_CONFIG = {
     },
     hell: {
       id: 'hell', name: '地狱', icon: '🔴', color: '#ff0000',
-      description: '敌人强化150%，Boss强化200%，掉落翻倍',
+      description: '敌人强化150%，首领强化200%，掉落翻倍',
       multipliers: { enemyHp: 2.5, enemyDamage: 2.5, dropRate: 2.0, xpGain: 2.0, spawnRate: 1.8, bossHp: 3.0 },
     },
   },
 
-  // ============ PERMANENT_UPGRADES (5) ============
-  // Upgrades persist across runs, cost increases per level
+  // ============ 永久升级 (5) ============
+  // 升级跨局持久,费用随等级增加
   PERMANENT_UPGRADES: {
     damageBoost: {
       id: 'damageBoost', name: '永久攻击强化', icon: '⚔️',
@@ -2578,8 +2578,8 @@ const GAME_CONFIG = {
     },
   },
 
-  // ============ SHOP_ITEMS ============
-  // Items available in the between-run shop
+  // ============ 商店物品 ============
+  // 局间商店可用的物品
   SHOP_ITEMS: {
     reviveToken: {
       id: 'reviveToken', name: '复活币', icon: '💎',
@@ -2633,9 +2633,9 @@ const GAME_CONFIG = {
     },
   },
 
-  // ============ ITEMS (20) ============
+  // ============ 物品 (20) ============
   ITEMS: [
-    // --- Buffs (positive) ---
+    // --- 增益(正向) ---
     { id: 'health_small', name: '小血包', type: 'buff', effect: 'heal', value: 20, duration: 0,
       color: '#44ff44', shape: 'cross', size: 12, weight: 30, dropText: '+20 HP' },
     { id: 'health_large', name: '大血包', type: 'buff', effect: 'heal', value: 50, duration: 0,
@@ -2663,7 +2663,7 @@ const GAME_CONFIG = {
     { id: 'score_boost', name: '分数翻倍', type: 'buff', effect: 'scoreBoost', value: 2.0, duration: 15000,
       color: '#ffaa00', shape: 'star', size: 16, weight: 10, dropText: 'SCORE x2!' },
 
-    // --- Debuffs (negative, avoid) ---
+    // --- 减益(负向,避免) ---
     { id: 'poison_item', name: '毒药', type: 'debuff', effect: 'poison', value: 15, duration: 5000,
       color: '#44aa22', shape: 'cross', size: 12, weight: 15, dropText: 'POISON!' },
     { id: 'slow_debuff', name: '减速', type: 'debuff', effect: 'speedDown', value: 0.5, duration: 5000,
@@ -2678,7 +2678,7 @@ const GAME_CONFIG = {
       color: '#ff00ff', shape: 'circle', size: 14, weight: 8, dropText: 'REVERSE!' },
     { id: 'explosive_item', name: '炸弹', type: 'debuff', effect: 'explode', value: 25, duration: 0,
       color: '#ff2222', shape: 'circle', size: 16, weight: 20, dropText: 'BOOM!' },
-    // --- NEW: Buffs (15) ---
+    // --- 新: 增益 (15) ---
     { id: 'damage_reflect', name: '伤害反射', type: 'buff', effect: 'damageReflect', value: 0.3, duration: 10000,
       color: '#ff6644', shape: 'star', size: 14, weight: 14, dropText: 'REFLECT!' },
     { id: 'cooldown_reset', name: '冷却重置', type: 'buff', effect: 'cooldownReset', value: 1, duration: 0,
@@ -2710,7 +2710,7 @@ const GAME_CONFIG = {
     { id: 'invincible_short', name: '短暂无敌', type: 'buff', effect: 'invincible', value: 1, duration: 3000,
       color: '#ffdd00', shape: 'star', size: 14, weight: 8, dropText: 'BRIEF INVINCIBLE!' },
 
-    // --- NEW: Debuffs (5) ---
+    // --- 新: 减益 (5) ---
     { id: 'confusion', name: '混乱', type: 'debuff', effect: 'confusion', value: 1, duration: 5000,
       color: '#ff66ff', shape: 'circle', size: 14, weight: 12, dropText: 'CONFUSED!' },
     { id: 'shrink', name: '缩小', type: 'debuff', effect: 'shrink', value: 0.5, duration: 6000,
@@ -2780,7 +2780,7 @@ const GAME_CONFIG = {
       color: '#884488', shape: 'diamond', size: 14, weight: 14, dropText: 'WEAKENED!' },
   ],
 
-  // ============ ENEMY TYPES ============
+  // ============ 敌人类型 ============
   ENEMIES: {
     small: {
       type: 'small', name: '小兵',
@@ -2827,7 +2827,7 @@ const GAME_CONFIG = {
       ai: 'aimed', fireRate: 2000, bulletSpeed: 450, bulletDamage: 15, bulletColor: '#ffcc00',
       dropRate: 0.25,
     },
-    // --- New Enemy Types ---
+    // --- 新敌人类型 ---
     splitter: {
       type: 'splitter', name: '分裂者',
       hp: 40, speed: 90, damage: 12, score: 120, xp: 20,
@@ -2914,7 +2914,7 @@ const GAME_CONFIG = {
       size: 12, color: '#ff6600',
       ai: 'follow', fireRate: 3000, bulletSpeed: 200, bulletDamage: 8, bulletColor: '#ff8844',
       dropRate: 0.15,
-      // On death: delayed explosion that creates a dangerous area
+      // 死亡时: 延时爆炸并形成危险区域
       timeBombDelay: 2000,     // 2 second warning before explosion
       timeBombDamage: 25,      // damage per tick in the zone
       timeBombRadius: 100,     // explosion radius
@@ -3194,9 +3194,9 @@ const GAME_CONFIG = {
       dropRate: 0.26,
       chaosInterval: 3000,
     },
-    // --- Boss Types ---
+    // --- Boss 类型 ---
     boss: {
-      type: 'boss', name: 'BOSS',
+      type: 'boss', name: '首领',
       hp: 5000, speed: 40, damage: 50, score: 5000, xp: 500,
       size: 50, color: '#ff0000',
       ai: 'boss', fireRate: 500, bulletSpeed: 250, bulletDamage: 15, bulletColor: '#ff0000',
@@ -3259,27 +3259,27 @@ const GAME_CONFIG = {
     },
   },
 
-  // ============ WAVE DEFINITIONS ============
+  // ============ 波次定义 ============
   WAVES: {
-    // Waves are procedural based on score + time
-    // This defines the templates and scaling rules
+    // 波次基于分数 + 时间程序化生成
+    // 此定义模板与缩放规则
     spawnRules: {
       baseInterval: 4500,
       minInterval: 800,
       maxEnemiesOnScreen: 15,
       maxEnemiesOnScreenMobile: 8,
       groups: [
-        // Difficulty 0 (start): just small enemies
+        // 难度 0(开始): 仅小型敌人
         { minDifficulty: 0, templates: [
           { enemy: 'small', count: 2, spacing: 80, pattern: 'line' },
         ]},
-        // Difficulty 1: small + fast + obstacle chance
+        // 难度 1: 小型 + 快速 + 障碍几率
         { minDifficulty: 1, templates: [
           { enemy: 'small', count: 3, spacing: 70, pattern: 'v' },
           { enemy: 'fastSmall', count: 2, spacing: 80, pattern: 'random' },
           { enemy: 'obstacle', count: 1, spacing: 60, pattern: 'random' },
         ]},
-        // Difficulty 2: mediums + new types + obstacles
+        // 难度 2: 中型 + 新类型 + 障碍
         { minDifficulty: 2, templates: [
           { enemy: 'small', count: 4, spacing: 60, pattern: 'circle' },
           { enemy: 'fastSmall', count: 3, spacing: 60, pattern: 'random' },
@@ -3287,7 +3287,7 @@ const GAME_CONFIG = {
           { enemy: 'weaver', count: 1, spacing: 70, pattern: 'wave' },
           { enemy: 'obstacle', count: 2, spacing: 70, pattern: 'random' },
         ]},
-        // Difficulty 3: elites + more variety + obstacles
+        // 难度 3: 精英 + 更多种类 + 障碍
         { minDifficulty: 3, templates: [
           { enemy: 'small', count: 5, spacing: 50, pattern: 'wave' },
           { enemy: 'medium', count: 2, spacing: 70, pattern: 'v' },
@@ -3296,7 +3296,7 @@ const GAME_CONFIG = {
           { enemy: 'charger', count: 1, spacing: 90, pattern: 'random' },
           { enemy: 'obstacle', count: 2, spacing: 80, pattern: 'random' },
         ]},
-        // Difficulty 4+: heavy + all types
+        // 难度 4+: 重型 + 所有类型
         { minDifficulty: 4, templates: [
           { enemy: 'small', count: 10, spacing: 35, pattern: 'random' },
           { enemy: 'medium', count: 5, spacing: 60, pattern: 'circle' },
@@ -3308,7 +3308,7 @@ const GAME_CONFIG = {
           { enemy: 'tank', count: 1, spacing: 0, pattern: 'single' },
           { enemy: 'shielder', count: 3, spacing: 70, pattern: 'v' },
         ]},
-        // Difficulty 5+: extreme
+        // 难度 5+: 极端
         { minDifficulty: 5, templates: [
           { enemy: 'elite', count: 4, spacing: 120, pattern: 'circle' },
           { enemy: 'sniperElite', count: 3, spacing: 100, pattern: 'line' },
@@ -3321,44 +3321,44 @@ const GAME_CONFIG = {
     },
     bossTriggers: [5000, 25000, 50000, 80000, 120000, 170000, 230000, 300000],
 
-    // ============ ENEMY POOL (Random Spawn System) ============
-    // Each enemy has: weight (higher = more likely), minWave (earliest wave it can appear)
-    // The system randomly selects enemies from the pool based on weights
+    // ============ 敌人池(随机生成系统) ============
+    // 每个敌人具有: weight(越高越可能), minWave(最早出现的波次)
+    // 系统根据权重从池中随机选择敌人
     enemyPool: {
-      // Basic enemies (available from wave 1)
+      // 基础敌人(自第 1 波起可用)
       small:      { weight: 40, minWave: 1 },
       fastSmall:  { weight: 25, minWave: 1 },
-      // Medium enemies (wave 3+)
+      // 中型敌人(第 3 波+)
       medium:     { weight: 20, minWave: 3 },
       obstacle:   { weight: 10, minWave: 2 },
-      // Advanced enemies (wave 5+)
+      // 高级敌人(第 5 波+)
       splitter:   { weight: 15, minWave: 5 },
       shielder:   { weight: 12, minWave: 5 },
       charger:    { weight: 12, minWave: 5 },
       weaver:     { weight: 10, minWave: 6 },
       teleporter: { weight: 8, minWave: 7 },
-      // Elite enemies (wave 8+)
+      // 精英敌人(第 8 波+)
       elite:      { weight: 10, minWave: 8 },
       sniper:     { weight: 10, minWave: 8 },
-      // Heavy enemies (wave 12+)
+      // 重型敌人(第 12 波+)
       tank:       { weight: 8, minWave: 12 },
       sniperElite:{ weight: 6, minWave: 12 },
       spawner:    { weight: 5, minWave: 12 },
-      // Extreme enemies (wave 15+)
+      // 极端敌人(第 15 波+)
       kamikaze:   { weight: 8, minWave: 15 },
-      // Support enemies (wave 10+)
+      // 支援敌人(第 10 波+)
       healer:     { weight: 6, minWave: 10 },
-      // Hazard enemies (wave 18+)
+      // 危险敌人(第 18 波+)
       timeBomb:   { weight: 7, minWave: 18 },
     },
 
-    // Spawn count per wave: base + wave * multiplier, with random variance
+    // 每波生成数量: 基础 + 波次 × 乘数,带随机波动
     spawnCountBase: 5,
     spawnCountPerWave: 1.5,
     spawnCountVariance: 0.3, // ±30% random variance
   },
 
-  // ============ PARTICLES ============
+  // ============ 粒子 ============
   PARTICLE_PRESETS: {
     explosion: { count: 15, speed: 200, life: 500, colors: ['#ff4400', '#ff8800', '#ffcc00', '#ff0000'], size: 3 },
     smallExplosion: { count: 6, speed: 120, life: 300, colors: ['#ff6600', '#ffaa00'], size: 2 },
@@ -3369,7 +3369,7 @@ const GAME_CONFIG = {
     hit: { count: 4, speed: 50, life: 250, colors: ['#ffffff', '#ffcc00'], size: 2 },
   },
 
-  // ============ COLORS / THEME ============
+  // ============ 颜色 / 主题 ============
   COLORS: {
     background: '#0a0a1a',
     backgroundStars: ['#ffffff', '#aaaaee', '#8888cc', '#6666aa'],
@@ -3388,7 +3388,7 @@ const GAME_CONFIG = {
     rarityLegendary: '#ffaa00',
   },
 
-  // ============ UPGRADES (Permanent Progression) ============
+  // ============ 升级(永久成长) ============
   UPGRADES: {
     attackPower: {
       id: 'attackPower',
@@ -3404,7 +3404,7 @@ const GAME_CONFIG = {
       name: '生命强化',
       icon: '❤️',
       description: '永久提升最大生命值',
-      effectDesc: function(level) { return '最大HP +' + (level * 15); },
+      effectDesc: function(level) { return '最大生命 +' + (level * 15); },
       maxLevel: 10,
       statMod: function(level) { return { stat: 'hp', op: 'add', value: level * 15 }; }
     },
@@ -3422,7 +3422,7 @@ const GAME_CONFIG = {
       name: '初始武器等级',
       icon: '🔫',
       description: '提升游戏开始时的武器等级',
-      effectDesc: function(level) { return '初始武器 Lv.' + level; },
+      effectDesc: function(level) { return '初始武器 级' + level; },
       maxLevel: 3
     },
     xpMultiplier: {
@@ -3446,7 +3446,7 @@ const GAME_CONFIG = {
     },
   },
 
-  // ============ CHARACTERS (3) ============
+  // ============ 角色 (3) ============
   CHARACTERS: {
     vanguard: {
       id: 'vanguard', name: '先锋战机', icon: '🚀',
@@ -3471,7 +3471,7 @@ const GAME_CONFIG = {
     },
   },
 
-  // ============ DIFFICULTY (3 levels) ============
+  // ============ 难度 (3 级) ============
   DIFFICULTY: {
     normal: {
       id: 'normal', name: '普通', icon: '⭐',
@@ -3496,7 +3496,7 @@ const GAME_CONFIG = {
     },
   },
 
-  // ============ TALENTS (3 universal + 2 faction-specific branches) ============
+  // ============ 天赋(3 通用 + 2 流派专属分支) ============
   TALENTS: {
     branches: ['combat', 'survival', 'utility', 'faction_attack', 'faction_ultimate'],
     pointsPerRun: 5,
@@ -3512,7 +3512,7 @@ const GAME_CONFIG = {
         [
           { id: 'atk_2a', name: '暴风', description: '攻击力+20%', effect: { stat: 'attack', op: 'multiply', value: 0.20 } },
           { id: 'atk_2b', name: '致命', description: '暴击率+5%', effect: { stat: 'critRate', op: 'add', value: 0.05 } },
-          { id: 'atk_2c', name: '狂怒', description: 'HP低于50%时攻击力+30%', effect: { stat: 'attack', op: 'conditional', value: 0.30, condition: 'hpBelow50' } },
+          { id: 'atk_2c', name: '狂怒', description: '生命低于50%时攻击力+30%', effect: { stat: 'attack', op: 'conditional', value: 0.30, condition: 'hpBelow50' } },
           { id: 'atk_2d', name: '破甲', description: '无视敌人10%防御', effect: { stat: 'armorPen', op: 'add', value: 0.10 } },
         ],
         [
@@ -3523,13 +3523,13 @@ const GAME_CONFIG = {
         ],
         [
           { id: 'atk_4a', name: '毁灭', description: '攻击力+35%', effect: { stat: 'attack', op: 'multiply', value: 0.35 } },
-          { id: 'atk_4b', name: '处决', description: 'HP低于30%的敌人受到50%额外伤害', effect: { stat: 'executeDmg', op: 'add', value: 0.50 } },
+          { id: 'atk_4b', name: '处决', description: '生命低于30%的敌人受到50%额外伤害', effect: { stat: 'executeDmg', op: 'add', value: 0.50 } },
           { id: 'atk_4c', name: '连锁攻击', description: '攻击额外弹射2个敌人', effect: { stat: 'chainCount', op: 'add', value: 2 } },
           { id: 'atk_4d', name: '致命一击', description: '暴击率+15%，暴击伤害+30%', effect: { multi: [{ stat: 'critRate', op: 'add', value: 0.15 }, { stat: 'critMult', op: 'add', value: 0.30 }] } },
         ],
         [
           { id: 'atk_5a', name: '弑神', description: '攻击力+50%，暴击率+20%', effect: { multi: [{ stat: 'attack', op: 'multiply', value: 0.50 }, { stat: 'critRate', op: 'add', value: 0.20 }] } },
-          { id: 'atk_5b', name: '天诛', description: '对Boss伤害+80%', effect: { stat: 'bossDamageBonus', op: 'add', value: 0.80 } },
+          { id: 'atk_5b', name: '天诛', description: '对首领伤害+80%', effect: { stat: 'bossDamageBonus', op: 'add', value: 0.80 } },
           { id: 'atk_5c', name: '灭世', description: '暴击时有15%概率秒杀普通敌人', effect: { stat: 'critExecute', op: 'add', value: 0.15 } },
         ],
       ],
@@ -3538,32 +3538,32 @@ const GAME_CONFIG = {
       id: 'survival', name: '生存', icon: '🛡️', color: '#4488ff',
       layers: [
         [
-          { id: 'def_1a', name: '铁壁', description: '最大HP+15%', effect: { stat: 'hp', op: 'multiply', value: 0.15 } },
+          { id: 'def_1a', name: '铁壁', description: '最大生命+15%', effect: { stat: 'hp', op: 'multiply', value: 0.15 } },
           { id: 'def_1b', name: '护甲', description: '受到伤害-10%', effect: { stat: 'defense', op: 'add', value: 0.10 } },
           { id: 'def_1c', name: '闪避', description: '闪避率+5%', effect: { stat: 'dodgeChance', op: 'add', value: 0.05 } },
         ],
         [
-          { id: 'def_2a', name: '坚韧', description: '最大HP+25%', effect: { stat: 'hp', op: 'multiply', value: 0.25 } },
-          { id: 'def_2b', name: '再生', description: '每秒恢复1HP', effect: { stat: 'hpRegen', op: 'add', value: 1.0 } },
+          { id: 'def_2a', name: '坚韧', description: '最大生命+25%', effect: { stat: 'hp', op: 'multiply', value: 0.25 } },
+          { id: 'def_2b', name: '再生', description: '每秒恢复1生命', effect: { stat: 'hpRegen', op: 'add', value: 1.0 } },
           { id: 'def_2c', name: '反伤', description: '反弹10%受到的伤害', effect: { stat: 'reflectDamage', op: 'add', value: 0.10 } },
           { id: 'def_2d', name: '格挡', description: '10%概率完全格挡攻击', effect: { stat: 'blockChance', op: 'add', value: 0.10 } },
         ],
         [
-          { id: 'def_3a', name: '不屈', description: 'HP低于25%时防御+50%', effect: { stat: 'defense', op: 'conditional', value: 0.50, condition: 'hpBelow25' } },
-          { id: 'def_3b', name: '生命涌泉', description: '每秒恢复3HP', effect: { stat: 'hpRegen', op: 'add', value: 3.0 } },
+          { id: 'def_3a', name: '不屈', description: '生命低于25%时防御+50%', effect: { stat: 'defense', op: 'conditional', value: 0.50, condition: 'hpBelow25' } },
+          { id: 'def_3b', name: '生命涌泉', description: '每秒恢复3生命', effect: { stat: 'hpRegen', op: 'add', value: 3.0 } },
           { id: 'def_3c', name: '护盾', description: '获得30点护盾', effect: { stat: 'shieldAmount', op: 'add', value: 30 } },
           { id: 'def_3d', name: '韧性', description: '控制效果持续时间-30%', effect: { stat: 'ccReduction', op: 'add', value: 0.30 } },
         ],
         [
           { id: 'def_4a', name: '圣盾', description: '每60秒抵挡1次致命伤害', effect: { stat: 'lethalBlock', op: 'add', value: 1, cooldown: 60000 } },
-          { id: 'def_4b', name: '钢铁', description: '最大HP+40%', effect: { stat: 'hp', op: 'multiply', value: 0.40 } },
-          { id: 'def_4c', name: '吸血光环', description: '造成伤害的1%转化为HP', effect: { stat: 'lifesteal', op: 'add', value: 0.01 } },
+          { id: 'def_4b', name: '钢铁', description: '最大生命+40%', effect: { stat: 'hp', op: 'multiply', value: 0.40 } },
+          { id: 'def_4c', name: '吸血光环', description: '造成伤害的1%转化为生命', effect: { stat: 'lifesteal', op: 'add', value: 0.01 } },
           { id: 'def_4d', name: '荆棘之甲', description: '反弹25%受到的伤害', effect: { stat: 'reflectDamage', op: 'add', value: 0.25 } },
         ],
         [
-          { id: 'def_5a', name: '不灭', description: '最大HP+60%，死亡时复活1次并恢复全部HP', effect: { multi: [{ stat: 'hp', op: 'multiply', value: 0.60 }, { stat: 'revive', op: 'add', value: 1 }] } },
+          { id: 'def_5a', name: '不灭', description: '最大生命+60%，死亡时复活1次并恢复全部生命', effect: { multi: [{ stat: 'hp', op: 'multiply', value: 0.60 }, { stat: 'revive', op: 'add', value: 1 }] } },
           { id: 'def_5b', name: '金刚不坏', description: '受到致命伤害时，10%概率完全抵消', effect: { stat: 'lethalDodge', op: 'add', value: 0.10 } },
-          { id: 'def_5c', name: '生命洪流', description: '每秒恢复5HP，最大HP+30%', effect: { multi: [{ stat: 'hpRegen', op: 'add', value: 5.0 }, { stat: 'hp', op: 'multiply', value: 0.30 }] } },
+          { id: 'def_5c', name: '生命洪流', description: '每秒恢复5生命，最大生命+30%', effect: { multi: [{ stat: 'hpRegen', op: 'add', value: 5.0 }, { stat: 'hp', op: 'multiply', value: 0.30 }] } },
         ],
       ],
     },
@@ -3577,7 +3577,7 @@ const GAME_CONFIG = {
         ],
         [
           { id: 'utl_2a', name: '疾风', description: '移动速度+20%', effect: { stat: 'speed', op: 'multiply', value: 0.20 } },
-          { id: 'utl_2b', name: '磁铁', description: '拾取范围+50px', effect: { stat: 'pickupRange', op: 'add', value: 50 } },
+          { id: 'utl_2b', name: '磁铁', description: '拾取范围+50像素', effect: { stat: 'pickupRange', op: 'add', value: 50 } },
           { id: 'utl_2c', name: '猎手', description: '得分+20%', effect: { stat: 'scoreMultiplier', op: 'multiply', value: 0.20 } },
           { id: 'utl_2d', name: '侦察', description: '视野范围+25%', effect: { stat: 'viewRange', op: 'multiply', value: 0.25 } },
         ],
@@ -3590,13 +3590,13 @@ const GAME_CONFIG = {
         [
           { id: 'utl_4a', name: '时空扭曲', description: '技能冷却-20%', effect: { stat: 'cooldownReduction', op: 'add', value: 0.20 } },
           { id: 'utl_4b', name: '赏金猎人', description: '得分+40%', effect: { stat: 'scoreMultiplier', op: 'multiply', value: 0.40 } },
-          { id: 'utl_4c', name: '超级磁铁', description: '拾取范围+100px', effect: { stat: 'pickupRange', op: 'add', value: 100 } },
+          { id: 'utl_4c', name: '超级磁铁', description: '拾取范围+100像素', effect: { stat: 'pickupRange', op: 'add', value: 100 } },
           { id: 'utl_4d', name: '幸运星', description: '稀有掉落率+30%', effect: { stat: 'rareDropRate', op: 'multiply', value: 0.30 } },
         ],
         [
           { id: 'utl_5a', name: '超速', description: '移动速度+40%，经验获取+50%', effect: { multi: [{ stat: 'speed', op: 'multiply', value: 0.40 }, { stat: 'xpMultiplier', op: 'multiply', value: 0.50 }] } },
           { id: 'utl_5b', name: '聚宝盆', description: '掉落率+50%，得分+60%', effect: { multi: [{ stat: 'dropRate', op: 'multiply', value: 0.50 }, { stat: 'scoreMultiplier', op: 'multiply', value: 0.60 }] } },
-          { id: 'utl_5c', name: '时空旅者', description: '技能冷却-35%，拾取范围+150px', effect: { multi: [{ stat: 'cooldownReduction', op: 'add', value: 0.35 }, { stat: 'pickupRange', op: 'add', value: 150 }] } },
+          { id: 'utl_5c', name: '时空旅者', description: '技能冷却-35%，拾取范围+150像素', effect: { multi: [{ stat: 'cooldownReduction', op: 'add', value: 0.35 }, { stat: 'pickupRange', op: 'add', value: 150 }] } },
         ],
       ],
     },
@@ -3639,7 +3639,7 @@ const GAME_CONFIG = {
         ],
         [
           { id: 'fult_3a', name: '流派终极技', description: '学满3专属技能后，终极被动伤害+80%', effect: { stat: 'ultimateDamageBonus', op: 'add', value: 0.80 } },
-          { id: 'fult_3b', name: '不灭意志', description: '死亡时复活1次(50%HP)', effect: { stat: 'revive', op: 'add', value: 1 } },
+          { id: 'fult_3b', name: '不灭意志', description: '死亡时复活1次(50%生命)', effect: { stat: 'revive', op: 'add', value: 1 } },
         ],
         [
           { id: 'fult_4a', name: '流派主宰', description: '攻击力+35%，元素伤害+50%，暴击率+10%', effect: { multi: [{ stat: 'attack', op: 'multiply', value: 0.35 }, { stat: 'elementalBonus', op: 'multiply', value: 0.50 }, { stat: 'critRate', op: 'add', value: 0.10 }] } },
@@ -3648,7 +3648,7 @@ const GAME_CONFIG = {
     },
   },
 
-  // ============ ACHIEVEMENTS (20) ============
+  // ============ 成就 (20) ============
   ACHIEVEMENTS: [
     { id: 'firstKill', name: '初次战斗', description: '击杀第1个敌人', icon: '⚔️', condition: { type: 'kills', value: 1 }, reward: { starCoins: 10 } },
     { id: 'kill100', name: '百人斩', description: '单局击杀100个敌人', icon: '💯', condition: { type: 'kills', value: 100 }, reward: { starCoins: 50 } },
@@ -3657,8 +3657,8 @@ const GAME_CONFIG = {
     { id: 'survive5', name: '生存新手', description: '存活5分钟', icon: '⏱️', condition: { type: 'survive', value: 300 }, reward: { starCoins: 20 } },
     { id: 'survive10', name: '老兵', description: '存活10分钟', icon: '🕐', condition: { type: 'survive', value: 600 }, reward: { starCoins: 80 } },
     { id: 'survive20', name: '不死传说', description: '存活20分钟', icon: '🕑', condition: { type: 'survive', value: 1200 }, reward: { starCoins: 200 } },
-    { id: 'firstBoss', name: 'Boss猎手', description: '首次击败Boss', icon: '👹', condition: { type: 'bossKills', value: 1 }, reward: { starCoins: 100 } },
-    { id: 'bossSlayer', name: 'Boss屠杀者', description: '击败所有5种Boss', icon: '👑', condition: { type: 'uniqueBossKills', value: 5 }, reward: { starCoins: 500 } },
+    { id: 'firstBoss', name: '首领猎手', description: '首次击败首领', icon: '👹', condition: { type: 'bossKills', value: 1 }, reward: { starCoins: 100 } },
+    { id: 'bossSlayer', name: '首领屠杀者', description: '击败所有5种首领', icon: '👑', condition: { type: 'uniqueBossKills', value: 5 }, reward: { starCoins: 500 } },
     { id: 'firstElite', name: '精英猎人', description: '首次击杀精英怪', icon: '⭐', condition: { type: 'eliteKills', value: 1 }, reward: { starCoins: 30 } },
     { id: 'eliteHunter', name: '精英屠杀者', description: '累计击杀50个精英怪', icon: '🌟', condition: { type: 'eliteKills', value: 50 }, reward: { starCoins: 200 } },
     { id: 'firstFusion', name: '初次融合', description: '首次触发武器融合', icon: '🔮', condition: { type: 'fusions', value: 1 }, reward: { starCoins: 50 } },
@@ -3669,30 +3669,30 @@ const GAME_CONFIG = {
     { id: 'noHit5min', name: '完美闪避', description: '连续5分钟不受伤害', icon: '🛡️', condition: { type: 'noHitStreak', value: 300 }, reward: { starCoins: 150 } },
     { id: 'combo100', name: '连击达人', description: '连击数达到100', icon: '💥', condition: { type: 'maxCombo', value: 100 }, reward: { starCoins: 80 } },
     { id: 'score100k', name: '得分王', description: '单局得分达到100000', icon: '🏅', condition: { type: 'score', value: 100000 }, reward: { starCoins: 200 } },
-    { id: 'speedrunner', name: '速通达人', description: '15分钟内击败Boss', icon: '⚡', condition: { type: 'bossKillTime', value: 900 }, reward: { starCoins: 300 } },
+    { id: 'speedrunner', name: '速通达人', description: '15分钟内击败首领', icon: '⚡', condition: { type: 'bossKillTime', value: 900 }, reward: { starCoins: 300 } },
   ],
 
-  // ============ ELITE_AFFIXES (15) ============
-  // Elite enemies: 3x HP, 2x damage, random 2-4 affixes
+  // ============ 精英词缀 (15) ============
+  // 精英敌人: 3 倍 HP、2 倍伤害、随机 2-4 个词缀
   ELITE_AFFIXES: {
     berserk: { id: 'berserk', name: '狂暴', icon: '🔴', description: '攻击速度+50%，伤害+30%', effects: { attackSpeedMult: 0.5, damageMult: 0.3 }, visualEffect: 'redGlow', color: '#ff0000' },
     split: { id: 'split', name: '分裂', icon: '🔸', description: '死亡时分裂为2个小型敌人', effects: { splitOnDeath: 2 }, visualEffect: 'crackPattern', color: '#ffaa00' },
-    shield: { id: 'shield', name: '护盾', icon: '🔵', description: '获得等同于50%最大HP的护盾', effects: { shieldPercent: 0.50 }, visualEffect: 'shieldBubble', color: '#4488ff' },
+    shield: { id: 'shield', name: '护盾', icon: '🔵', description: '获得等同于50%最大生命的护盾', effects: { shieldPercent: 0.50 }, visualEffect: 'shieldBubble', color: '#4488ff' },
     teleport: { id: 'teleport', name: '瞬移', icon: '💜', description: '每5秒随机瞬移一次', effects: { teleportInterval: 5000 }, visualEffect: 'afterimage', color: '#aa44ff' },
-    lifesteal: { id: 'lifesteal', name: '吸血', icon: '🩸', description: '造成伤害的20%转化为HP', effects: { lifestealPercent: 0.20 }, visualEffect: 'redTrail', color: '#cc0000' },
-    plague: { id: 'plague', name: '瘟疫', icon: '☠️', description: '死亡时释放毒雾(半径150px，10伤害/秒)', effects: { deathPlagueRadius: 150, deathPlagueDps: 10 }, visualEffect: 'greenCloud', color: '#55cc44' },
+    lifesteal: { id: 'lifesteal', name: '吸血', icon: '🩸', description: '造成伤害的20%转化为生命', effects: { lifestealPercent: 0.20 }, visualEffect: 'redTrail', color: '#cc0000' },
+    plague: { id: 'plague', name: '瘟疫', icon: '☠️', description: '死亡时释放毒雾(半径150像素，10伤害/秒)', effects: { deathPlagueRadius: 150, deathPlagueDps: 10 }, visualEffect: 'greenCloud', color: '#55cc44' },
     reflect: { id: 'reflect', name: '反伤', icon: '🪞', description: '反弹15%受到的伤害', effects: { reflectPercent: 0.15 }, visualEffect: 'mirrorShield', color: '#aaccff' },
-    giant: { id: 'giant', name: '巨大化', icon: '🔺', description: '体型x2，HP+100%，伤害+50%', effects: { sizeMult: 2.0, hpMult: 1.0, damageMult: 0.5 }, visualEffect: 'sizeIncrease', color: '#ff4444' },
+    giant: { id: 'giant', name: '巨大化', icon: '🔺', description: '体型x2，生命+100%，伤害+50%', effects: { sizeMult: 2.0, hpMult: 1.0, damageMult: 0.5 }, visualEffect: 'sizeIncrease', color: '#ff4444' },
     haste: { id: 'haste', name: '急速', icon: '💨', description: '移动速度+80%', effects: { speedMult: 0.80 }, visualEffect: 'speedLines', color: '#44ddff' },
     lava: { id: 'lava', name: '熔岩', icon: '🌋', description: '留下火焰路径(15伤害/秒，持续3秒)', effects: { lavaTrailDps: 15, lavaTrailDuration: 3000 }, visualEffect: 'fireTrail', color: '#ff6600' },
-    frostAura: { id: 'frostAura', name: '冰冻光环', icon: '❄️', description: '周围150px内玩家减速40%', effects: { auraRadius: 150, slowAmount: 0.40 }, visualEffect: 'frostField', color: '#88ddff' },
+    frostAura: { id: 'frostAura', name: '冰冻光环', icon: '❄️', description: '周围150像素内玩家减速40%', effects: { auraRadius: 150, slowAmount: 0.40 }, visualEffect: 'frostField', color: '#88ddff' },
     thunderBody: { id: 'thunderBody', name: '雷电护体', icon: '⚡', description: '被击中时释放闪电(25伤害/弹射3次)', effects: { onHitLightningDamage: 25, chainCount: 3 }, visualEffect: 'electricField', color: '#ffff00' },
     multiShot: { id: 'multiShot', name: '多重射击', icon: '🎯', description: '攻击时额外发射2发子弹', effects: { extraBullets: 2 }, visualEffect: 'bulletRain', color: '#ff8800' },
     harden: { id: 'harden', name: '硬化', icon: '🪨', description: '受到伤害-40%，但移速-20%', effects: { damageReduction: 0.40, speedPenalty: 0.20 }, visualEffect: 'rockArmor', color: '#888888' },
-    regen: { id: 'regen', name: '再生', icon: '💚', description: '每秒恢复3%最大HP', effects: { hpRegenPercent: 0.03 }, visualEffect: 'greenHeal', color: '#44ff44' },
+    regen: { id: 'regen', name: '再生', icon: '💚', description: '每秒恢复3%最大生命', effects: { hpRegenPercent: 0.03 }, visualEffect: 'greenHeal', color: '#44ff44' },
   },
 
-  // ============ BOSSES (5) ============
+  // ============ Boss (5) ============
   BOSSES: {
     boss_tank: { id: 'boss_tank', name: '钢铁巨兽', icon: '🤖', color: '#8888cc', size: 55, baseHp: 5000, baseDamage: 25, baseSpeed: 20, score: 5000, xp: 500,
       phases: [
@@ -3756,20 +3756,20 @@ const GAME_CONFIG = {
       ], dropGuaranteed: ['weaponCrate', 'fusionCore', 'overloadCore', 'timeCrystal'] },
   },
 
-  // ============ WAVE_SHOP_CONFIG ============
-  // In-run (wave) shop settings — NOT the meta shop items (see SHOP_ITEMS above)
+  // ============ 波次商店配置 ============
+  // 局内(波次)商店设置 — 非元商店物品(见上方 SHOP_ITEMS)
   WAVE_SHOP_CONFIG: {
     refreshCost: 20, maxRefreshPerRun: 5, autoRefreshWaves: 5, bossDiscountDuration: 30000,
     items: [
       { id: 'weaponUpgrade', name: '武器强化', icon: '⬆️', price: 40, description: '当前武器提升1级', category: 'upgrade' },
       { id: 'skillUpgrade', name: '技能升级', icon: '📖', price: 60, description: '随机技能提升1级', category: 'upgrade' },
-      { id: 'healthSmall', name: '小血包', icon: '❤️', price: 30, description: '恢复30HP', category: 'consumable',
+      { id: 'healthSmall', name: '小血包', icon: '❤️', price: 30, description: '恢复30生命', category: 'consumable',
         useEffect: { heal: 30 } },
-      { id: 'healthMedium', name: '中血包', icon: '💗', price: 55, description: '恢复80HP', category: 'consumable',
+      { id: 'healthMedium', name: '中血包', icon: '💗', price: 55, description: '恢复80生命', category: 'consumable',
         useEffect: { heal: 80 } },
-      { id: 'healthLarge', name: '大血包', icon: '💖', price: 80, description: '恢复全部HP', category: 'consumable',
+      { id: 'healthLarge', name: '大血包', icon: '💖', price: 80, description: '恢复全部生命', category: 'consumable',
         useEffect: { healFull: true } },
-      { id: 'healthMega', name: '超级血包', icon: '💝', price: 200, description: '恢复全部HP并清除Debuff', category: 'consumable',
+      { id: 'healthMega', name: '超级血包', icon: '💝', price: 200, description: '恢复全部生命并清除减益', category: 'consumable',
         useEffect: { healFull: true, clearDebuffs: true } },
       { id: 'tempShield', name: '临时护盾', icon: '🛡️', price: 50, description: '获得50点护盾(持续60秒)', category: 'consumable',
         useEffect: { shield: 50, shieldDuration: 60000 } },
@@ -3786,7 +3786,7 @@ const GAME_CONFIG = {
     ],
   },
 
-  // ============ ENEMY_SCALING ============
+  // ============ 敌人缩放 ============
   // HP = base * (1 + wave * 0.06)^2
   // Damage = base * (1 + wave * 0.04)
   ENEMY_SCALING: {
@@ -3798,18 +3798,18 @@ const GAME_CONFIG = {
     calcScore: function(baseScore, wave) { return baseScore * (1 + wave * 0.03); },
   },
 
-  // ============ PERMANENT_UPGRADES (Star Coin System) ============
-  // Star coins = minutes * 10 + kills * 2 + bossKills * 100 + milestones + daily bonus
+  // ============ 永久升级(星币系统) ============
+  // 星币 = 分钟 × 10 + 击杀 × 2 + Boss击杀 × 100 + 里程碑 + 每日奖励
   PERMANENT_UPGRADES: {
     directions: ['attack', 'hp', 'speed', 'xp', 'dropRate'],
     starCoinFormula: function(minutes, kills, bossKills) { return Math.floor(minutes * 10 + kills * 2 + bossKills * 100); },
-    // Milestone bonuses for survival time (minutes)
+    // 生存时间(分钟)里程碑奖励
     starCoinMilestones: [
       { minutes: 10, bonus: 50,  label: '生存10分钟' },
       { minutes: 20, bonus: 150, label: '生存20分钟' },
       { minutes: 30, bonus: 300, label: '生存30分钟' },
     ],
-    // Daily first-clear bonus: 1.5x coins for first game each calendar day
+    // 每日首通奖励: 每个自然日首局 1.5 倍金币
     dailyFirstClearMultiplier: 1.5,
     resetRefundRate: 0.8,
     attack: { id: 'attack', name: '攻击强化', icon: '⚔️', description: '每级+3%攻击力', maxLevel: 20, effectPerLevel: { stat: 'attack', op: 'multiply', value: 0.03 }, costFormula: function(level) { return Math.floor(50 * Math.pow(1.5, level)); } },
@@ -3819,10 +3819,10 @@ const GAME_CONFIG = {
     dropRate: { id: 'dropRate', name: '掉落强化', icon: '💎', description: '每级+3%掉落率', maxLevel: 10, effectPerLevel: { stat: 'dropRate', op: 'multiply', value: 0.03 }, costFormula: function(level) { return Math.floor(100 * Math.pow(1.5, level)); } },
   },
 
-  // ============ META_SHOP (Between-Run Star Coin Shop) ============
-  // Weapons and upgrades purchasable with star coins between runs
+  // ============ 元商店(局间星币商店) ============
+  // 局间可用星币购买的武器与升级
   META_SHOP: {
-    // Weapon purchases: buy to unlock for loadout selection
+    // 武器购买: 购买以在配置选择中解锁
     weapons: {
       normal:   { id: 'normal',   weaponId: 'normal',   name: '标准弹', icon: '🔫', price: 0,   description: '标准直射弹幕（默认武器）' },
       homing:   { id: 'homing',   weaponId: 'homing',   name: '追踪弹', icon: '🎯', price: 80,  description: '自动追踪最近敌人' },
@@ -3847,7 +3847,7 @@ const GAME_CONFIG = {
       beamRifle: { id: 'beamRifle', weaponId: 'beamRifle', name: '光束步枪', icon: '🔫', price: 110, description: '聚焦光束穿透敌人' },
       photonBeam:{ id: 'photonBeam', weaponId: 'photonBeam', name: '光子束', icon: '✨', price: 200, description: '强力光子直线攻击' },
     },
-    // Permanent upgrades purchasable with star coins
+    // 可用星币购买的永久升级
     upgrades: {
       attackBoost:  { id: 'attackBoost',  name: '攻击强化', icon: '⚔️', price: 120, maxLevel: 5, description: '每级攻击力+5%', effect: { stat: 'attack', op: 'multiply', value: 0.05 } },
       hpBoost:      { id: 'hpBoost',      name: '生命强化', icon: '❤️', price: 100, maxLevel: 5, description: '每级最大生命+10%', effect: { stat: 'hp', op: 'multiply', value: 0.10 } },
@@ -3860,7 +3860,7 @@ const GAME_CONFIG = {
   },
 };
 
-// ============ RARITY WEIGHTS (for random selection) ============
+// ============ 稀有度权重(用于随机选择) ============
 GAME_CONFIG.RARITY_WEIGHTS = {
   common: 45,
   uncommon: 30,
@@ -3869,10 +3869,10 @@ GAME_CONFIG.RARITY_WEIGHTS = {
   legendary: 3,
 };
 
-// Export to global
+// 导出到全局
 if (typeof window !== 'undefined') {
   window.GAME_CONFIG = GAME_CONFIG;
 }
 
-// ============ D3: Seeded RNG (mulberry32) ============
+// ============ D3: 种子随机数 (mulberry32) ============
 function mulberry32(seed) { return function() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; } }

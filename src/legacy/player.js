@@ -1,21 +1,21 @@
 /**
- * STG Game - Player Entity
- * Handles input-driven movement, HP/shield, invincibility,
- * faction base stats, and skill stat modifiers.
- * Enhanced with 20 unique ship designs, shield visual, engine trails.
+ * STG 游戏 - 玩家实体
+ * 处理输入驱动的移动、HP/护盾、无敌,
+ * 流派基础属性与技能属性修正。
+ * 增强了 20 种独特飞船设计、护盾视觉、引擎拖尾。
  *
- * Category: 'player', DrawLayer: 5
- * Exported as window.Player
+ * 类别: 'player', 绘制层: 5
+ * 导出为 window.Player
  */
 
 // ================================================================
-//  SHIP DESIGN REGISTRY
-//  20 unique ship designs drawn with Canvas paths, one per faction
-//  Each function: drawShip_<factionId>(ctx, size, color, time)
-//  Called with ctx already translated to player.x, player.y
+//  飞船设计注册表
+//  20 种用 Canvas 路径绘制的独特飞船设计,每种流派一种
+//  每个函数: drawShip_<factionId>(ctx, size, color, time)
+//  调用时 ctx 已平移到 player.x, player.y
 // ================================================================
 var ShipDesigns = {
-  // 1. attackSpeed: Sharp arrow with wing streaks
+  // 1. attackSpeed: 带机翼拖痕的锐利箭形
   attackSpeed: function(ctx, s, color, time) {
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -29,7 +29,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.4, -s * 0.3);
     ctx.closePath();
     ctx.fill();
-    // Wing streaks
+    // 机翼拖痕
     ctx.strokeStyle = 'rgba(255,255,255,0.6)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -38,14 +38,14 @@ var ShipDesigns = {
     ctx.moveTo(s * 0.35, s * 0.25);
     ctx.lineTo(s * 1.1, s * 0.65);
     ctx.stroke();
-    // Nose glow
+    // 机头发光
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(0, -s * 0.6, s * 0.18, 0, Math.PI * 2);
     ctx.fill();
   },
 
-  // 2. counter: Wide shield-shaped hull
+  // 2. counter: 宽阔的盾形船体
   counter: function(ctx, s, color, time) {
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -59,24 +59,24 @@ var ShipDesigns = {
     ctx.lineTo(s * 1.2, -s * 0.1);
     ctx.closePath();
     ctx.fill();
-    // Shield plate pattern
+    // 盾板图案
     ctx.strokeStyle = 'rgba(255,255,255,0.4)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(0, s * 0.2, s * 0.7, Math.PI * 0.1, Math.PI * 0.9);
     ctx.stroke();
-    // Center emblem
+    // 中央徽章
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(0, s * 0.1, s * 0.22, 0, Math.PI * 2);
     ctx.fill();
   },
 
-  // 3. crit: Angular aggressive shape with spikes
+  // 3. crit: 带尖刺的棱角攻击形态
   crit: function(ctx, s, color, time) {
     ctx.fillStyle = color;
     ctx.beginPath();
-    // Spiky aggressive hull
+    // 尖刺攻击性船体
     ctx.moveTo(0, -s * 1.3);
     ctx.lineTo(-s * 0.2, -s * 0.5);
     ctx.lineTo(-s * 0.8, -s * 0.6);
@@ -93,7 +93,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.2, -s * 0.5);
     ctx.closePath();
     ctx.fill();
-    // Critical glow center
+    // 暴击发光中心
     var pulse = 0.8 + Math.sin(time * 8) * 0.2;
     ctx.fillStyle = 'rgba(255,255,255,' + pulse + ')';
     ctx.beginPath();
@@ -104,9 +104,9 @@ var ShipDesigns = {
     ctx.fill();
   },
 
-  // 4. summon: Floating ring with orbiting dots
+  // 4. summon: 带环绕光点的浮动光环
   summon: function(ctx, s, color, time) {
-    // Central diamond
+    // 中央菱形
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.6);
@@ -115,7 +115,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.35, 0);
     ctx.closePath();
     ctx.fill();
-    // Orbiting ring
+    // 环绕光环
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.5;
     ctx.setLineDash([3, 3]);
@@ -124,7 +124,7 @@ var ShipDesigns = {
     ctx.arc(0, 0, s * 0.8, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
-    // Orbiting dots
+    // 环绕光点
     for (var i = 0; i < 3; i++) {
       var ang = time * 3 + (i / 3) * Math.PI * 2;
       var dx = Math.cos(ang) * s * 0.8;
@@ -133,7 +133,7 @@ var ShipDesigns = {
       ctx.beginPath();
       ctx.arc(dx, dy, s * 0.12, 0, Math.PI * 2);
       ctx.fill();
-      // Dot glow
+      // 光点发光
       ctx.fillStyle = color;
       ctx.beginPath();
       ctx.arc(dx, dy, s * 0.2, 0, Math.PI * 2);
@@ -143,13 +143,13 @@ var ShipDesigns = {
     }
   },
 
-  // 5. elemental: Flame-shaped hull with flicker effect
+  // 5. elemental: 带闪烁效果的火焰形船体
   elemental: function(ctx, s, color, time) {
-    // Flickering flame hull
+    // 闪烁火焰船体
     var flicker = 0.85 + Math.sin(time * 15 + 0.5) * 0.08 + Math.sin(time * 23) * 0.07;
     ctx.fillStyle = color;
     ctx.beginPath();
-    // Flame-like wavy shape
+    // 火焰状波浪形
     ctx.moveTo(0, -s * 1.1);
     ctx.quadraticCurveTo(-s * 0.6, -s * 0.5, -s * 0.5, s * 0.1);
     ctx.quadraticCurveTo(-s * 0.8, s * 0.4, -s * 0.3, s * 0.8);
@@ -158,7 +158,7 @@ var ShipDesigns = {
     ctx.quadraticCurveTo(s * 0.8, s * 0.4, s * 0.5, s * 0.1);
     ctx.quadraticCurveTo(s * 0.6, -s * 0.5, 0, -s * 1.1);
     ctx.fill();
-    // Inner hot core
+    // 内部炽热核心
     ctx.fillStyle = 'rgba(255,200,50,' + (0.5 * flicker) + ')';
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.6);
@@ -168,10 +168,10 @@ var ShipDesigns = {
     ctx.fill();
   },
 
-  // 6. lifesteal: Curved organic shape with pulse
+  // 6. lifesteal: 带脉冲的弧形有机形态
   lifesteal: function(ctx, s, color, time) {
     var pulse = 1 + Math.sin(time * 4) * 0.15;
-    // Organic curved hull
+    // 有机弧形船体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 1.0 * pulse);
@@ -179,7 +179,7 @@ var ShipDesigns = {
     ctx.bezierCurveTo(-s * 0.05, s * 0.5, s * 0.05, s * 0.5, s * 0.2, s * 0.85);
     ctx.bezierCurveTo(s * 1.1, s * 0.3, s * 0.9, -s * 0.6, 0, -s * 1.0 * pulse);
     ctx.fill();
-    // Pulsing veins
+    // 脉冲血管
     ctx.strokeStyle = 'rgba(255,255,255,0.35)';
     ctx.lineWidth = 1;
     for (var i = 0; i < 3; i++) {
@@ -191,9 +191,9 @@ var ShipDesigns = {
     }
   },
 
-  // 7. shield: Diamond with barrier ring
+  // 7. shield: 带屏障环的菱形
   shield: function(ctx, s, color, time) {
-    // Diamond hull
+    // 菱形船体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.9);
@@ -202,7 +202,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.55, 0);
     ctx.closePath();
     ctx.fill();
-    // Inner facets
+    // 内部刻面
     ctx.fillStyle = 'rgba(255,255,255,0.2)';
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.45);
@@ -211,13 +211,13 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.25, 0);
     ctx.closePath();
     ctx.fill();
-    // Barrier ring (rotating)
+    // 屏障环(旋转)
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.95, 0, Math.PI * 2);
     ctx.stroke();
-    // Ring gaps (shield energy seams)
+    // 环缺口(护盾能量缝隙)
     ctx.strokeStyle = 'rgba(255,255,255,0.6)';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -228,9 +228,9 @@ var ShipDesigns = {
     ctx.stroke();
   },
 
-  // 8. poison: Jagged bio-organic shape
+  // 8. poison: 锯齿状生物有机形态
   poison: function(ctx, s, color, time) {
-    // Jagged bio hull
+    // 锯齿生物船体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 1.0);
@@ -249,7 +249,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.2, -s * 0.5);
     ctx.closePath();
     ctx.fill();
-    // Drip effect at bottom
+    // 底部滴落效果
     ctx.fillStyle = color;
     for (var i = 0; i < 3; i++) {
       var dx = (i - 1) * s * 0.3;
@@ -260,9 +260,9 @@ var ShipDesigns = {
     }
   },
 
-  // 9. ice: Crystalline angular shape with frost particles
+  // 9. ice: 带霜冻粒子的晶体棱角形态
   ice: function(ctx, s, color, time) {
-    // Angular crystal shape
+    // 棱角晶体形态
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 1.1);
@@ -279,7 +279,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.35, -s * 0.5);
     ctx.closePath();
     ctx.fill();
-    // Crystal facet lines
+    // 晶体刻面线
     ctx.strokeStyle = 'rgba(255,255,255,0.4)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -289,7 +289,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.2, s * 0.1);
     ctx.lineTo(0, -s * 0.6);
     ctx.stroke();
-    // Frost particles (small dots near edges)
+    // 霜冻粒子(边缘附近的小点)
     ctx.fillStyle = 'rgba(255,255,255,0.7)';
     for (var i = 0; i < 5; i++) {
       var fx = Math.sin(time * 2 + i * 1.3) * s * 0.7;
@@ -300,9 +300,9 @@ var ShipDesigns = {
     }
   },
 
-  // 10. barrage: Wide spread wings
+  // 10. barrage: 宽阔展开的机翼
   barrage: function(ctx, s, color, time) {
-    // Wide wing shape
+    // 宽阔机翼形态
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.7);
@@ -315,7 +315,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 1.3, s * 0.1);
     ctx.closePath();
     ctx.fill();
-    // Wing panel lines
+    // 机翼面板线
     ctx.strokeStyle = 'rgba(255,255,255,0.3)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -324,21 +324,21 @@ var ShipDesigns = {
     ctx.moveTo(0, -s * 0.2);
     ctx.lineTo(s * 1.0, s * 0.25);
     ctx.stroke();
-    // Nose
+    // 机头
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(0, -s * 0.35, s * 0.13, 0, Math.PI * 2);
     ctx.fill();
   },
 
-  // 11. gravity: Circular with distortion rings
+  // 11. gravity: 带扭曲环的圆形
   gravity: function(ctx, s, color, time) {
-    // Central orb
+    // 中央球体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.55, 0, Math.PI * 2);
     ctx.fill();
-    // Distortion rings (expanding and contracting)
+    // 扭曲环(扩张与收缩)
     for (var i = 0; i < 3; i++) {
       var ringPhase = time * 2 + i * 2.1;
       var ringRadius = s * 0.7 + Math.sin(ringPhase) * s * 0.2;
@@ -351,16 +351,16 @@ var ShipDesigns = {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    // Bright core
+    // 明亮核心
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.18, 0, Math.PI * 2);
     ctx.fill();
   },
 
-  // 12. void: Dark triangular with purple glow
+  // 12. void: 带紫色发光的暗色三角形
   void: function(ctx, s, color, time) {
-    // Dark triangular hull
+    // 暗色三角形船体
     ctx.fillStyle = '#1a0a2e';
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.9);
@@ -371,7 +371,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.7, s * 0.6);
     ctx.closePath();
     ctx.fill();
-    // Purple rune lines inside
+    // 内部紫色符文线
     ctx.strokeStyle = color;
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -380,13 +380,13 @@ var ShipDesigns = {
     ctx.moveTo(-s * 0.35, s * 0.05);
     ctx.lineTo(s * 0.35, s * 0.05);
     ctx.stroke();
-    // Pulsing void center
+    // 脉动虚空中心
     var voidPulse = 0.5 + Math.sin(time * 3) * 0.3;
     ctx.fillStyle = 'rgba(170,102,255,' + voidPulse + ')';
     ctx.beginPath();
     ctx.arc(0, -s * 0.1, s * 0.3, 0, Math.PI * 2);
     ctx.fill();
-    // Edge glow
+    // 边缘发光
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -397,9 +397,9 @@ var ShipDesigns = {
     ctx.stroke();
   },
 
-  // 13. thunder: Lightning bolt shaped
+  // 13. thunder: 闪电形
   thunder: function(ctx, s, color, time) {
-    // Lightning bolt shape
+    // 闪电形船体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(-s * 0.15, -s * 1.1);
@@ -416,7 +416,7 @@ var ShipDesigns = {
     ctx.lineTo(-s * 0.1, -s * 0.1);
     ctx.closePath();
     ctx.fill();
-    // Branch sparks
+    // 分叉火花
     var sparkTime = time * 5;
     ctx.strokeStyle = 'rgba(255,255,255,0.6)';
     ctx.lineWidth = 0.8;
@@ -431,9 +431,9 @@ var ShipDesigns = {
     }
   },
 
-  // 14. wind: Swept-back aerodynamic shape with trail lines
+  // 14. wind: 带拖线后掠的空气动力学形态
   wind: function(ctx, s, color, time) {
-    // Aerodynamic swept hull
+    // 空气动力学后掠船体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 1.0);
@@ -442,7 +442,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.35, s * 0.75);
     ctx.bezierCurveTo(s * 0.8, s * 0.15, s * 0.3, -s * 0.5, 0, -s * 1.0);
     ctx.fill();
-    // Wind trail lines
+    // 风流拖线
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.lineWidth = 1;
     for (var i = 0; i < 3; i++) {
@@ -455,12 +455,12 @@ var ShipDesigns = {
     }
   },
 
-  // 15. shadow: Semi-transparent flickering shape
+  // 15. shadow: 半透明闪烁形态
   shadow: function(ctx, s, color, time) {
     var flickerAlpha = 0.5 + Math.sin(time * 6) * 0.15 + Math.sin(time * 11) * 0.1;
-    // Ghostly hull - draws multiple times for flicker
+    // 幽灵船体 - 多次绘制以产生闪烁
     ctx.globalAlpha = flickerAlpha;
-    // Main shape
+    // 主体形态
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.85);
@@ -471,7 +471,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.6, s * 0.1);
     ctx.closePath();
     ctx.fill();
-    // Offset ghost copy
+    // 偏移的幽灵副本
     var ghostOffX = Math.sin(time * 5) * s * 0.2;
     var ghostOffY = Math.cos(time * 4) * s * 0.15;
     ctx.globalAlpha = flickerAlpha * 0.4;
@@ -488,32 +488,32 @@ var ShipDesigns = {
     ctx.globalAlpha = 1;
   },
 
-  // 16. holy: Cross/star shaped with radiant glow
+  // 16. holy: 带辐射光芒的十字/星形
   holy: function(ctx, s, color, time) {
-    // Star-cross hull (4-point star)
+    // 星十字船体(4 角星)
     var radPulse = 0.7 + Math.sin(time * 3) * 0.3;
     ctx.fillStyle = color;
     ctx.beginPath();
-    // Top point
+    // 顶部点
     ctx.moveTo(0, -s * 1.0);
     ctx.lineTo(s * 0.15, -s * 0.25);
-    // Right point
+    // 右侧点
     ctx.lineTo(s * 1.0, 0);
     ctx.lineTo(s * 0.15, s * 0.15);
-    // Bottom point
+    // 底部点
     ctx.lineTo(0, s * 0.8);
     ctx.lineTo(-s * 0.15, s * 0.15);
-    // Left point
+    // 左侧点
     ctx.lineTo(-s * 1.0, 0);
     ctx.lineTo(-s * 0.15, -s * 0.25);
     ctx.closePath();
     ctx.fill();
-    // Radiant center
+    // 辐射中心
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.25 * radPulse, 0, Math.PI * 2);
     ctx.fill();
-    // Radiant rays
+    // 辐射光线
     ctx.fillStyle = 'rgba(255,255,255,' + (0.15 * radPulse) + ')';
     for (var i = 0; i < 8; i++) {
       var rayAng = (i / 8) * Math.PI * 2;
@@ -526,9 +526,9 @@ var ShipDesigns = {
     }
   },
 
-  // 17. blood: Aggressive spiked shape with drip effect
+  // 17. blood: 带滴落效果的攻击性尖刺形态
   blood: function(ctx, s, color, time) {
-    // Aggressive spiked hull
+    // 攻击性尖刺船体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 1.1);
@@ -547,7 +547,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.25, -s * 0.4);
     ctx.closePath();
     ctx.fill();
-    // Blood drip drops
+    // 血滴效果
     for (var i = 0; i < 3; i++) {
       var bx = (i - 1) * s * 0.35;
       var by = s * 0.7 + i * s * 0.12;
@@ -560,15 +560,15 @@ var ShipDesigns = {
     }
   },
 
-  // 18. magnet: Ring with energy arcs
+  // 18. magnet: 带能量弧的光环
   magnet: function(ctx, s, color, time) {
-    // Magnetic ring core
+    // 磁性光环核心
     ctx.strokeStyle = color;
     ctx.lineWidth = 3;
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.7, 0, Math.PI * 2);
     ctx.stroke();
-    // Inner hub
+    // 内部毂
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.4);
@@ -577,7 +577,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.25, s * 0.1);
     ctx.closePath();
     ctx.fill();
-    // Energy arcs around the ring
+    // 环绕光环的能量弧
     for (var i = 0; i < 4; i++) {
       var arcAngle = time * 3 + (i / 4) * Math.PI * 2;
       var arcStart = arcAngle;
@@ -589,16 +589,16 @@ var ShipDesigns = {
       ctx.arc(0, 0, arcR, arcStart, arcEnd);
       ctx.stroke();
     }
-    // Center dot
+    // 中心点
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.1, 0, Math.PI * 2);
     ctx.fill();
   },
 
-  // 19. mirror: Two overlapping translucent shapes
+  // 19. mirror: 两个重叠的半透明形态
   mirror: function(ctx, s, color, time) {
-    // Left half - upper
+    // 左半部 - 上半
     ctx.globalAlpha = 0.7;
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -608,7 +608,7 @@ var ShipDesigns = {
     ctx.lineTo(0, s * 0.2);
     ctx.closePath();
     ctx.fill();
-    // Right half - lower (mirrored)
+    // 右半部 - 下半(镜像)
     ctx.fillStyle = '#ffffff';
     ctx.globalAlpha = 0.35;
     ctx.beginPath();
@@ -619,7 +619,7 @@ var ShipDesigns = {
     ctx.closePath();
     ctx.fill();
     ctx.globalAlpha = 1;
-    // Mirror line
+    // 镜像线
     var mirrorAngle = time * 1.5;
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.lineWidth = 1.5;
@@ -629,19 +629,19 @@ var ShipDesigns = {
     ctx.stroke();
   },
 
-  // 20. time: Hourglass-inspired shape with clock-hand rotation
+  // 20. time: 带指针旋转的沙漏形态
   time: function(ctx, s, color, time) {
-    // Hourglass shape
+    // 沙漏形态
     ctx.fillStyle = color;
     ctx.beginPath();
-    // Upper chamber
+    // 上部腔室
     ctx.moveTo(-s * 0.6, -s * 0.85);
     ctx.lineTo(s * 0.6, -s * 0.85);
     ctx.lineTo(s * 0.15, -s * 0.05);
     ctx.lineTo(-s * 0.15, -s * 0.05);
     ctx.closePath();
     ctx.fill();
-    // Lower chamber
+    // 下部腔室
     ctx.beginPath();
     ctx.moveTo(-s * 0.6, s * 0.85);
     ctx.lineTo(s * 0.6, s * 0.85);
@@ -649,7 +649,7 @@ var ShipDesigns = {
     ctx.lineTo(-s * 0.15, s * 0.05);
     ctx.closePath();
     ctx.fill();
-    // Center neck
+    // 中央颈部
     ctx.fillStyle = 'rgba(255,255,255,0.3)';
     ctx.beginPath();
     ctx.moveTo(-s * 0.2, -s * 0.1);
@@ -658,7 +658,7 @@ var ShipDesigns = {
     ctx.lineTo(-s * 0.25, s * 0.1);
     ctx.closePath();
     ctx.fill();
-    // Rotating clock hand
+    // 旋转指针
     var handAngle = time * 2.5;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 1.5;
@@ -666,23 +666,23 @@ var ShipDesigns = {
     ctx.moveTo(0, 0);
     ctx.lineTo(Math.cos(handAngle) * s * 0.5, Math.sin(handAngle) * s * 0.5);
     ctx.stroke();
-    // Shorter hour hand
+    // 较短的分针
     var shortAngle = time * 0.5;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, 0);
     ctx.lineTo(Math.cos(shortAngle) * s * 0.3, Math.sin(shortAngle) * s * 0.3);
     ctx.stroke();
-    // Center dot
+    // 中心点
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.1, 0, Math.PI * 2);
     ctx.fill();
   },
 
-  // 21. fury: Aggressive angular shape with rage flames
+  // 21. fury: 带怒火烈焰的攻击性棱角形态
   fury: function(ctx, s, color, time) {
-    // Aggressive angular hull
+    // 攻击性棱角船体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 1.2);
@@ -697,7 +697,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.3, -s * 0.4);
     ctx.closePath();
     ctx.fill();
-    // Rage flame effect at tips
+    // 尖端怒火火焰效果
     var flameFlicker = 0.6 + Math.sin(time * 12) * 0.2 + Math.sin(time * 18) * 0.15;
     ctx.fillStyle = 'rgba(255,0,68,' + flameFlicker + ')';
     for (var i = 0; i < 3; i++) {
@@ -708,7 +708,7 @@ var ShipDesigns = {
       ctx.quadraticCurveTo(fx, fy + s * 0.2, fx + s * 0.08, fy);
       ctx.fill();
     }
-    // Central rage core
+    // 中央怒火核心
     var corePulse = 0.7 + Math.sin(time * 6) * 0.3;
     ctx.fillStyle = 'rgba(255,255,255,' + corePulse + ')';
     ctx.beginPath();
@@ -716,9 +716,9 @@ var ShipDesigns = {
     ctx.fill();
   },
 
-  // 22. luck: Four-leaf clover shape with sparkle
+  // 22. luck: 带闪烁的四叶草形态
   luck: function(ctx, s, color, time) {
-    // Four-leaf clover shape
+    // 四叶草形态
     ctx.fillStyle = color;
     var leafSize = s * 0.55;
     for (var i = 0; i < 4; i++) {
@@ -729,18 +729,18 @@ var ShipDesigns = {
       ctx.arc(lx, ly, leafSize * 0.45, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Center connector
+    // 中央连接
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.2, 0, Math.PI * 2);
     ctx.fill();
-    // Stem
+    // 茎
     ctx.strokeStyle = color;
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, s * 0.2);
     ctx.quadraticCurveTo(s * 0.15, s * 0.6, 0, s * 0.9);
     ctx.stroke();
-    // Sparkle effect
+    // 闪烁效果
     ctx.fillStyle = '#ffffff';
     for (var j = 0; j < 5; j++) {
       var sparkAngle = time * 3 + j * 1.26;
@@ -752,28 +752,28 @@ var ShipDesigns = {
       ctx.arc(sx, sy, sparkSize, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Lucky star in center
+    // 中心的幸运星
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.1, 0, Math.PI * 2);
     ctx.fill();
   },
 
-  // 23. sonic: Sound wave emitter with concentric rings
+  // 23. sonic: 带同心声波环的声波发射器
   sonic: function(ctx, s, color, time) {
-    // Central speaker body
+    // 中央扬声器主体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.45, 0, Math.PI * 2);
     ctx.fill();
-    // Inner cone
+    // 内部锥体
     ctx.fillStyle = '#ffffff';
     ctx.globalAlpha = 0.4;
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.25, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
-    // Sound wave rings (expanding outward)
+    // 声波环(向外扩展)
     for (var i = 0; i < 3; i++) {
       var wavePhase = (time * 3 + i * 2.1) % (Math.PI * 2);
       var waveRadius = s * 0.5 + Math.sin(wavePhase) * s * 0.35;
@@ -786,7 +786,7 @@ var ShipDesigns = {
       ctx.stroke();
     }
     ctx.globalAlpha = 1;
-    // Wing fins (left and right)
+    // 机翼鳍(左右)
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(-s * 0.4, -s * 0.15);
@@ -802,7 +802,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.5, s * 0.3);
     ctx.closePath();
     ctx.fill();
-    // Nose tip
+    // 机头尖端
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.8);
@@ -812,9 +812,9 @@ var ShipDesigns = {
     ctx.fill();
   },
 
-  // 24. nature: Organic leaf shape with vine tendrils
+  // 24. nature: 带藤蔓卷须的有机叶片形态
   nature: function(ctx, s, color, time) {
-    // Main leaf body
+    // 主叶片主体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 1.1);
@@ -823,14 +823,14 @@ var ShipDesigns = {
     ctx.quadraticCurveTo(s * 0.2, s * 0.6, s * 0.5, s * 0.3);
     ctx.quadraticCurveTo(s * 0.8, -s * 0.3, 0, -s * 1.1);
     ctx.fill();
-    // Leaf vein (center line)
+    // 叶脉(中心线)
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.9);
     ctx.lineTo(0, s * 0.7);
     ctx.stroke();
-    // Side veins
+    // 侧叶脉
     for (var i = 0; i < 3; i++) {
       var vy = -s * 0.5 + i * s * 0.4;
       var vx = s * 0.3 + i * s * 0.05;
@@ -844,7 +844,7 @@ var ShipDesigns = {
       ctx.quadraticCurveTo(-vx * 0.5, vy - s * 0.1, -vx, vy - s * 0.15);
       ctx.stroke();
     }
-    // Vine tendrils (animated)
+    // 藤蔓卷须(动画)
     for (var j = 0; j < 2; j++) {
       var side = j === 0 ? -1 : 1;
       var tendrilPhase = time * 2 + j * 1.5;
@@ -857,7 +857,7 @@ var ShipDesigns = {
       ctx.quadraticCurveTo(tx, ty, tx + side * s * 0.2, ty + s * 0.15);
       ctx.stroke();
     }
-    // Life glow core
+    // 生命光芒核心
     var glowPulse = 0.6 + Math.sin(time * 3) * 0.3;
     ctx.fillStyle = 'rgba(255,255,255,' + glowPulse + ')';
     ctx.beginPath();
@@ -865,9 +865,9 @@ var ShipDesigns = {
     ctx.fill();
   },
 
-  // 25. psychic: Ethereal eye shape with orbiting marks
+  // 25. psychic: 带环绕符号的虚空之眼形态
   psychic: function(ctx, s, color, time) {
-    // Eye-shaped hull
+    // 眼睛形船体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.9);
@@ -876,19 +876,19 @@ var ShipDesigns = {
     ctx.quadraticCurveTo(s * 0.5, s * 0.6, s * 0.8, s * 0.1);
     ctx.quadraticCurveTo(s * 0.9, -s * 0.2, 0, -s * 0.9);
     ctx.fill();
-    // Inner iris
+    // 内部虹膜
     ctx.fillStyle = '#ffffff';
     ctx.globalAlpha = 0.4;
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.35, 0, Math.PI * 2);
     ctx.fill();
     ctx.globalAlpha = 1;
-    // Pupil
+    // 瞳孔
     ctx.fillStyle = '#220022';
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.18, 0, Math.PI * 2);
     ctx.fill();
-    // Psychic marks (orbiting symbols)
+    // 心灵符号(环绕标记)
     for (var i = 0; i < 4; i++) {
       var markAngle = time * 2 + (i / 4) * Math.PI * 2;
       var markR = s * 0.65 + Math.sin(time * 3 + i) * s * 0.1;
@@ -897,7 +897,7 @@ var ShipDesigns = {
       var markPulse = 0.5 + Math.sin(time * 5 + i * 1.5) * 0.3;
       ctx.fillStyle = 'rgba(255,68,255,' + markPulse + ')';
       ctx.beginPath();
-      // Small diamond marks
+      // 小菱形标记
       ctx.moveTo(mx, my - s * 0.1);
       ctx.lineTo(mx + s * 0.07, my);
       ctx.lineTo(mx, my + s * 0.1);
@@ -905,7 +905,7 @@ var ShipDesigns = {
       ctx.closePath();
       ctx.fill();
     }
-    // Psychic aura rings
+    // 心灵光环
     ctx.strokeStyle = color;
     ctx.globalAlpha = 0.3 + Math.sin(time * 4) * 0.15;
     ctx.lineWidth = 1;
@@ -915,9 +915,9 @@ var ShipDesigns = {
     ctx.globalAlpha = 1;
   },
 
-  // 27. minion: Demon horned shape with orbiting minions
+  // 27. minion: 带环绕魔仆的恶魔角形态
   minion: function(ctx, s, color, time) {
-    // Main demon body with horns
+    // 带角的恶魔主体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.5);
@@ -936,7 +936,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.35, -s * 0.2);
     ctx.closePath();
     ctx.fill();
-    // Demon horns
+    // 恶魔角
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.moveTo(-s * 0.3, -s * 0.4);
@@ -950,13 +950,13 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.15, -s * 0.5);
     ctx.closePath();
     ctx.fill();
-    // Blood orb glow
+    // 血球发光
     var orbPulse = 0.5 + Math.sin(time * 5) * 0.3;
     ctx.fillStyle = 'rgba(255,68,136,' + orbPulse + ')';
     ctx.beginPath();
     ctx.arc(0, -s * 0.05, s * 0.22, 0, Math.PI * 2);
     ctx.fill();
-    // Orbiting minion spirits
+    // 环绕的魔仆灵魂
     for (var i = 0; i < 3; i++) {
       var ang = time * 2.5 + (i / 3) * Math.PI * 2;
       var ox = Math.cos(ang) * s * 0.85;
@@ -970,9 +970,9 @@ var ShipDesigns = {
     }
   },
 
-  // 28. data: Hexagonal scanner with data streams
+  // 28. data: 带数据流的六边形扫描仪
   data: function(ctx, s, color, time) {
-    // Hexagonal body
+    // 六边形主体
     ctx.fillStyle = color;
     ctx.beginPath();
     for (var i = 0; i < 6; i++) {
@@ -984,7 +984,7 @@ var ShipDesigns = {
     }
     ctx.closePath();
     ctx.fill();
-    // Inner hexagon (darker)
+    // 内部六边形(更深色)
     ctx.fillStyle = 'rgba(0,0,0,0.3)';
     ctx.beginPath();
     for (var j = 0; j < 6; j++) {
@@ -996,7 +996,7 @@ var ShipDesigns = {
     }
     ctx.closePath();
     ctx.fill();
-    // Scanning line (rotating)
+    // 扫描线(旋转)
     var scanAngle = time * 4;
     ctx.strokeStyle = '#ffffff';
     ctx.lineWidth = 2;
@@ -1006,7 +1006,7 @@ var ShipDesigns = {
     ctx.lineTo(Math.cos(scanAngle) * s * 0.65, Math.sin(scanAngle) * s * 0.65);
     ctx.stroke();
     ctx.globalAlpha = 1;
-    // Data stream particles
+    // 数据流粒子
     for (var k = 0; k < 4; k++) {
       var streamAngle = time * 3 + (k / 4) * Math.PI * 2;
       var sr = s * 0.3 + Math.sin(time * 5 + k) * s * 0.15;
@@ -1019,16 +1019,16 @@ var ShipDesigns = {
       ctx.fill();
       ctx.globalAlpha = 1;
     }
-    // Center data core
+    // 中央数据核心
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.15, 0, Math.PI * 2);
     ctx.fill();
   },
 
-  // 24. rune: Mystical rune-carved hull with glowing symbols
+  // 24. rune: 带发光符文的玄奥符文雕刻船体
   rune: function(ctx, s, color, time) {
-    // Octagonal rune hull
+    // 八边形符文船体
     ctx.fillStyle = color;
     ctx.beginPath();
     for (var i = 0; i < 8; i++) {
@@ -1041,24 +1041,24 @@ var ShipDesigns = {
     }
     ctx.closePath();
     ctx.fill();
-    // Rune symbol lines
+    // 符文符号线
     ctx.strokeStyle = 'rgba(255,255,255,0.5)';
     ctx.lineWidth = 1.2;
-    // Inner triangle
+    // 内部三角形
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.45);
     ctx.lineTo(-s * 0.35, s * 0.2);
     ctx.lineTo(s * 0.35, s * 0.2);
     ctx.closePath();
     ctx.stroke();
-    // Cross bars
+    // 十字条
     ctx.beginPath();
     ctx.moveTo(-s * 0.25, -s * 0.1);
     ctx.lineTo(s * 0.25, -s * 0.1);
     ctx.moveTo(0, -s * 0.45);
     ctx.lineTo(0, s * 0.2);
     ctx.stroke();
-    // Pulsing rune glow
+    // 脉动符文光芒
     var runeGlow = 0.4 + Math.sin(time * 5) * 0.3;
     ctx.fillStyle = 'rgba(255,170,68,' + runeGlow + ')';
     ctx.beginPath();
@@ -1066,9 +1066,9 @@ var ShipDesigns = {
     ctx.fill();
   },
 
-  // 25. star: Star-shaped hull with radiating points
+  // 25. star: 带辐射尖角的星形船体
   star: function(ctx, s, color, time) {
-    // Five-pointed star shape
+    // 五角星形态
     ctx.fillStyle = color;
     ctx.beginPath();
     for (var i = 0; i < 10; i++) {
@@ -1081,7 +1081,7 @@ var ShipDesigns = {
     }
     ctx.closePath();
     ctx.fill();
-    // Inner star detail
+    // 内部星形细节
     ctx.fillStyle = 'rgba(255,255,255,0.3)';
     ctx.beginPath();
     for (var j = 0; j < 10; j++) {
@@ -1094,13 +1094,13 @@ var ShipDesigns = {
     }
     ctx.closePath();
     ctx.fill();
-    // Radiating glow
+    // 辐射光芒
     var starPulse = 0.5 + Math.sin(time * 4) * 0.3;
     ctx.fillStyle = 'rgba(255,255,170,' + starPulse + ')';
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.3, 0, Math.PI * 2);
     ctx.fill();
-    // Orbiting sparkle
+    // 环绕闪光
     var sparkAngle = time * 3;
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
@@ -1108,33 +1108,33 @@ var ShipDesigns = {
     ctx.fill();
   },
 
-  // 26. darkGold: Coin-shaped hull with golden shimmer
+  // 26. darkGold: 带金色微光的硬币形船体
   darkGold: function(ctx, s, color, time) {
-    // Circular coin body
+    // 圆形硬币主体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.9, 0, Math.PI * 2);
     ctx.fill();
-    // Inner ring
+    // 内环
     ctx.strokeStyle = 'rgba(255,255,255,0.4)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.65, 0, Math.PI * 2);
     ctx.stroke();
-    // Dollar sign / gold symbol
+    // 美元符号 / 金币符号
     ctx.fillStyle = 'rgba(255,255,255,0.6)';
     ctx.font = 'bold ' + Math.round(s * 0.9) + 'px Arial';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText('$', 0, 0);
-    // Rotating golden shimmer
+    // 旋转金色微光
     var shimmerAngle = time * 2;
     ctx.strokeStyle = 'rgba(255,255,255,0.3)';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.arc(0, 0, s * 1.05, shimmerAngle, shimmerAngle + Math.PI * 0.6);
     ctx.stroke();
-    // Wing fins for propulsion
+    // 推进用机翼鳍
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(-s * 0.7, s * 0.3);
@@ -1150,9 +1150,9 @@ var ShipDesigns = {
     ctx.fill();
   },
 
-  // 29. storm: Swirling spiral shape with wind trails
+  // 29. storm: 带风流拖线的漩涡螺旋形态
   storm: function(ctx, s, color, time) {
-    // Spiral wind hull
+    // 螺旋风流船体
     ctx.fillStyle = color;
     ctx.beginPath();
     var spiralPoints = 8;
@@ -1166,12 +1166,12 @@ var ShipDesigns = {
     }
     ctx.closePath();
     ctx.fill();
-    // Central vortex core
+    // 中央漩涡核心
     ctx.fillStyle = 'rgba(255,255,255,0.6)';
     ctx.beginPath();
     ctx.arc(0, -s * 0.2, s * 0.25, 0, Math.PI * 2);
     ctx.fill();
-    // Wind trail lines (animated)
+    // 风流拖线(动画)
     ctx.strokeStyle = 'rgba(255,255,255,0.4)';
     ctx.lineWidth = 1;
     for (var j = 0; j < 4; j++) {
@@ -1185,16 +1185,16 @@ var ShipDesigns = {
       ctx.quadraticCurveTo(tx + curve, ty + s * 0.2, tx, ty + s * 0.5);
       ctx.stroke();
     }
-    // Nose glow
+    // 机头发光
     ctx.fillStyle = '#ffffff';
     ctx.beginPath();
     ctx.arc(0, -s * 0.7, s * 0.12, 0, Math.PI * 2);
     ctx.fill();
   },
 
-  // 30. soul: Ghostly ethereal shape with floating soul orbs
+  // 30. soul: 带漂浮灵魂球体的幽灵形态
   soul: function(ctx, s, color, time) {
-    // Ghostly translucent hull
+    // 幽灵半透明船体
     var ghostAlpha = 0.6 + Math.sin(time * 3) * 0.15;
     ctx.globalAlpha = ghostAlpha;
     ctx.fillStyle = color;
@@ -1207,13 +1207,13 @@ var ShipDesigns = {
     ctx.quadraticCurveTo(s * 0.8, -s * 0.3, 0, -s * 0.9);
     ctx.fill();
     ctx.globalAlpha = 1;
-    // Soul core (glowing orb)
+    // 灵魂核心(发光球体)
     var corePulse = 0.6 + Math.sin(time * 4) * 0.3;
     ctx.fillStyle = 'rgba(255,255,255,' + corePulse + ')';
     ctx.beginPath();
     ctx.arc(0, -s * 0.1, s * 0.2, 0, Math.PI * 2);
     ctx.fill();
-    // Orbiting soul orbs
+    // 环绕的灵魂球体
     for (var i = 0; i < 5; i++) {
       var orbAngle = time * 2 + (i / 5) * Math.PI * 2;
       var orbR = s * 0.7 + Math.sin(time * 3 + i * 1.2) * s * 0.15;
@@ -1229,9 +1229,9 @@ var ShipDesigns = {
     }
   },
 
-  // 31. genesis: Cosmic nebula shape with random particle effects
+  // 31. genesis: 带随机粒子效果的宇宙星云形态
   genesis: function(ctx, s, color, time) {
-    // Nebula cloud body
+    // 星云云团主体
     ctx.fillStyle = color;
     ctx.globalAlpha = 0.7;
     ctx.beginPath();
@@ -1246,7 +1246,7 @@ var ShipDesigns = {
     ctx.closePath();
     ctx.fill();
     ctx.globalAlpha = 1;
-    // Inner cosmos layers
+    // 内部宇宙层
     for (var j = 0; j < 3; j++) {
       var layerAlpha = 0.3 - j * 0.08;
       var layerR = s * (0.5 - j * 0.12);
@@ -1258,7 +1258,7 @@ var ShipDesigns = {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    // Random sparkle particles
+    // 随机闪烁粒子
     for (var k = 0; k < 8; k++) {
       var sparkAngle = time * 3 + k * 0.8;
       var sparkR = s * 0.9 + Math.sin(time * 4 + k * 1.5) * s * 0.3;
@@ -1272,7 +1272,7 @@ var ShipDesigns = {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    // Central creation core
+    // 中央创生核心
     var coreGlow = 0.7 + Math.sin(time * 3) * 0.3;
     ctx.fillStyle = 'rgba(255,255,255,' + coreGlow + ')';
     ctx.beginPath();
@@ -1280,21 +1280,21 @@ var ShipDesigns = {
     ctx.fill();
   },
 
-  // 32. explosive: Bomb-shaped hull with fuse spark, explosion accents
+  // 32. explosive: 带引线火花与爆炸点缀的炸弹形船体
   explosive: function(ctx, s, color, time) {
-    // Round bomb body
+    // 圆形炸弹主体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.65, 0, Math.PI * 2);
     ctx.fill();
-    // Fuse stalk
+    // 引线柄
     ctx.strokeStyle = '#ccaa66';
     ctx.lineWidth = 2;
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.65);
     ctx.quadraticCurveTo(s * 0.15, -s * 0.85, s * 0.1, -s * 1.05);
     ctx.stroke();
-    // Fuse spark (animated)
+    // 引线火花(动画)
     var sparkPulse = 0.6 + Math.sin(time * 12) * 0.4;
     ctx.fillStyle = 'rgba(255,220,50,' + sparkPulse + ')';
     ctx.beginPath();
@@ -1304,7 +1304,7 @@ var ShipDesigns = {
     ctx.beginPath();
     ctx.arc(s * 0.1, -s * 1.1, s * 0.25 * sparkPulse, 0, Math.PI * 2);
     ctx.fill();
-    // Bottom fins
+    // 底部鳍
     ctx.fillStyle = '#cc6600';
     ctx.beginPath();
     ctx.moveTo(-s * 0.3, s * 0.5);
@@ -1318,7 +1318,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.15, s * 0.55);
     ctx.closePath();
     ctx.fill();
-    // Explosion crack arcs (animated)
+    // 爆炸裂纹弧(动画)
     var crackAlpha = 0.3 + Math.sin(time * 8) * 0.2;
     ctx.strokeStyle = 'rgba(255,255,100,' + crackAlpha + ')';
     ctx.lineWidth = 1.5;
@@ -1332,7 +1332,7 @@ var ShipDesigns = {
       ctx.lineTo(cx + Math.cos(crackAngle) * crackLen, cy + Math.sin(crackAngle) * crackLen);
       ctx.stroke();
     }
-    // Heat core
+    // 热核心
     var corePulse = 0.5 + Math.sin(time * 6) * 0.3;
     ctx.fillStyle = 'rgba(255,200,50,' + corePulse + ')';
     ctx.beginPath();
@@ -1340,9 +1340,9 @@ var ShipDesigns = {
     ctx.fill();
   },
 
-  // 33. mech: Robotic angular shape with gear details
+  // 33. mech: 带齿轮细节的机械棱角形态
   mech: function(ctx, s, color, time) {
-    // Angular mech body
+    // 棱角机甲主体
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.9);
@@ -1356,7 +1356,7 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.5, -s * 0.5);
     ctx.closePath();
     ctx.fill();
-    // Shoulder armor plates
+    // 肩部装甲板
     ctx.fillStyle = 'rgba(255,255,255,0.2)';
     ctx.beginPath();
     ctx.moveTo(-s * 0.45, -s * 0.1);
@@ -1372,11 +1372,11 @@ var ShipDesigns = {
     ctx.lineTo(s * 0.4, s * 0.05);
     ctx.closePath();
     ctx.fill();
-    // Visor eye slit (pulsing)
+    // 面罩视窗狭缝(脉冲)
     var visorPulse = 0.7 + Math.sin(time * 4) * 0.3;
     ctx.fillStyle = 'rgba(255,255,255,' + visorPulse + ')';
     ctx.fillRect(-s * 0.25, -s * 0.3, s * 0.5, s * 0.1);
-    // Mechanical joint circles
+    // 机械关节圆
     ctx.strokeStyle = 'rgba(255,255,255,0.4)';
     ctx.lineWidth = 1.5;
     ctx.beginPath();
@@ -1385,7 +1385,7 @@ var ShipDesigns = {
     ctx.beginPath();
     ctx.arc(s * 0.3, s * 0.6, s * 0.13, 0, Math.PI * 2);
     ctx.stroke();
-    // Rotating gear emblem
+    // 旋转齿轮徽章
     var gearAngle = time * 2;
     ctx.save();
     ctx.translate(0, s * 0.15);
@@ -1399,7 +1399,7 @@ var ShipDesigns = {
     ctx.arc(0, 0, s * 0.1, 0, Math.PI * 2);
     ctx.stroke();
     ctx.restore();
-    // Vent glow
+    // 散热口发光
     var ventAlpha = 0.3 + Math.sin(time * 5) * 0.2;
     ctx.fillStyle = 'rgba(200,220,255,' + ventAlpha + ')';
     ctx.beginPath();
@@ -1410,9 +1410,9 @@ var ShipDesigns = {
     ctx.fill();
   },
 
-  // 34. tech: Circuit-board hexagonal design with data streams
+  // 34. tech: 带数据流的电路板六边形设计
   tech: function(ctx, s, color, time) {
-    // Hexagonal hull
+    // 六边形船体
     ctx.fillStyle = color;
     ctx.beginPath();
     for (var i = 0; i < 6; i++) {
@@ -1424,7 +1424,7 @@ var ShipDesigns = {
     }
     ctx.closePath();
     ctx.fill();
-    // Inner hex circuit traces
+    // 内部六边形电路迹线
     ctx.strokeStyle = 'rgba(255,255,255,0.35)';
     ctx.lineWidth = 1;
     ctx.beginPath();
@@ -1437,7 +1437,7 @@ var ShipDesigns = {
     }
     ctx.closePath();
     ctx.stroke();
-    // Radial circuit lines
+    // 径向电路线
     for (var k = 0; k < 6; k++) {
       var ca = (k / 6) * Math.PI * 2 - Math.PI / 2;
       ctx.beginPath();
@@ -1445,7 +1445,7 @@ var ShipDesigns = {
       ctx.lineTo(Math.cos(ca) * s * 0.15, Math.sin(ca) * s * 0.15);
       ctx.stroke();
     }
-    // Scanning line (horizontal sweep)
+    // 扫描线(水平扫描)
     var scanY = Math.sin(time * 3) * s * 0.65;
     ctx.strokeStyle = 'rgba(100,220,255,0.6)';
     ctx.lineWidth = 1.5;
@@ -1453,7 +1453,7 @@ var ShipDesigns = {
     ctx.moveTo(-s * 0.65, scanY);
     ctx.lineTo(s * 0.65, scanY);
     ctx.stroke();
-    // Data node dots (rotating)
+    // 数据节点点(旋转)
     for (var n = 0; n < 4; n++) {
       var nodeAngle = time * 2.5 + (n / 4) * Math.PI * 2;
       var nx = Math.cos(nodeAngle) * s * 0.65;
@@ -1464,13 +1464,13 @@ var ShipDesigns = {
       ctx.arc(nx, ny, s * 0.06, 0, Math.PI * 2);
       ctx.fill();
     }
-    // Central data core
+    // 中央数据核心
     var corePulse = 0.6 + Math.sin(time * 5) * 0.3;
     ctx.fillStyle = 'rgba(255,255,255,' + corePulse + ')';
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.12, 0, Math.PI * 2);
     ctx.fill();
-    // Tech wing extenders
+    // 科技机翼扩展件
     ctx.fillStyle = 'rgba(255,255,255,0.15)';
     ctx.beginPath();
     ctx.moveTo(-s * 0.5, -s * 0.1);
@@ -1488,9 +1488,9 @@ var ShipDesigns = {
     ctx.fill();
   },
 
-  // 35. chaos: Shifting geometric shape with chaotic effects
+  // 35. chaos: 带混沌效果的动态几何形态
   chaos: function(ctx, s, color, time) {
-    // Unstable shifting hull - vertices oscillate
+    // 不稳定的变化船体 - 顶点振荡
     var numPoints = 8;
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -1505,7 +1505,7 @@ var ShipDesigns = {
     }
     ctx.closePath();
     ctx.fill();
-    // Chaotic inner shards (rotating fragments)
+    // 混沌内碎屑(旋转碎片)
     var shardAngle = time * 3.5;
     for (var j = 0; j < 4; j++) {
       var sa = shardAngle + (j / 4) * Math.PI * 2;
@@ -1521,7 +1521,7 @@ var ShipDesigns = {
       ctx.closePath();
       ctx.fill();
     }
-    // Disintegration particles (swirling outward)
+    // 瓦解粒子(向外旋转)
     for (var k = 0; k < 6; k++) {
       var pAngle = time * 5 + k * 1.05;
       var pR = s * 0.8 + Math.sin(time * 4 + k * 1.3) * s * 0.3;
@@ -1536,14 +1536,14 @@ var ShipDesigns = {
       ctx.fill();
     }
     ctx.globalAlpha = 1;
-    // Chaotic energy flash
+    // 混沌能量闪光
     var flashFreq = Math.sin(time * 11) * Math.sin(time * 13);
     var flashAlpha = Math.max(0, flashFreq * 0.35);
     ctx.fillStyle = 'rgba(255,255,255,' + flashAlpha + ')';
     ctx.beginPath();
     ctx.arc(0, 0, s * 0.25, 0, Math.PI * 2);
     ctx.fill();
-    // Unstable wandering core
+    // 不稳定的游走核心
     var coreShiftX = Math.sin(time * 5) * s * 0.08;
     var coreShiftY = Math.cos(time * 7) * s * 0.08;
     ctx.fillStyle = '#ff88cc';
@@ -1553,19 +1553,19 @@ var ShipDesigns = {
   }
 };
 
-// ============ Player Class ============
+// ============ Player 类 ============
 class Player {
   constructor(x, y) {
-    // Position
+    // 位置
     this.x = x != null ? x : GAME_CONFIG.BALANCE.CANVAS_WIDTH / 2;
     this.y = y != null ? y : GAME_CONFIG.BALANCE.CANVAS_HEIGHT * 0.8;
 
-    // Entity metadata (engine contract)
+    // 实体元数据(引擎契约)
     this.category = 'player';
     this.drawLayer = 5;
     this.active = true;
 
-    // Core stats (defaults, overridden by applyFaction)
+    // 核心属性(默认值,由 applyFaction 覆盖)
     this.hp = GAME_CONFIG.BALANCE.PLAYER_BASE_HP;
     this.maxHp = GAME_CONFIG.BALANCE.PLAYER_BASE_HP;
     this.shield = 0;
@@ -1574,38 +1574,38 @@ class Player {
     this.hitboxRadius = GAME_CONFIG.BALANCE.PLAYER_HITBOX_RADIUS;
     this.hitRadius = this.hitboxRadius;
 
-    // Invincibility frames (ms remaining)
+    // 无敌帧(剩余毫秒)
     this.invincibleTimer = 0;
 
-    // Faction identity
+    // 流派身份
     this.factionId = null;
     this.factionColor = '#00ddff';
 
-    // Stat system internals
+    // 属性系统内部
     this._baseStats = {};
     this._modifiers = {};   // { stat: [mod, ...] }
-    this.stats = {};        // Computed — readable by weapons/skills/UI
+    this.stats = {};        // 计算结果 — 供武器/技能/UI 读取
 
-    // Shield regen rate (per second, 0 unless faction grants it)
+    // 护盾回复率(每秒,除非流派授予否则为 0)
     this.shieldRegen = 0;
 
-    // Shield timer (护盾流 passive: new shield every N ms)
+    // 护盾计时器(护盾流 passive: 每 N 毫秒获得新护盾)
     this.shieldTimer = 0;
-    this.shieldTimerInterval = 15000; // 15 seconds default
-    this.shieldTimerAmount = 0; // shield amount granted per tick
+    this.shieldTimerInterval = 15000; // 默认 15 秒
+    this.shieldTimerAmount = 0; // 每次触发的护盾量
 
-    // Vampire aura (吸血光环) on-kill heal percent
+    // 吸血光环 on-kill 治疗百分比
     this.characterId = null;
     this.characterColor = null;
 
-    // Engine trail timer
+    // 引擎拖尾计时器
     this._engineTrailTimer = 0;
-    this._engineTrailInterval = 0.14; // seconds between trail particles
+    this._engineTrailInterval = 0.14; // 拖尾粒子的间隔秒数
 
-    // Visual time accumulator for ship animations
+    // 飞船动画的视觉时间累加器
     this._visualTime = 0;
 
-    // SkillManager reference (set via linkSkillManager)
+    // SkillManager 引用(通过 linkSkillManager 设置)
     this._skillManager = null;
 
     // --- 触摸/拖动跟随模式（按住即跟手，子弹直线向前） ---
@@ -1614,13 +1614,13 @@ class Player {
     this._touchY = 0;
     this._pointerFollowOffsetY = 35;
 
-    // Lifesteal per-second cap tracking (C8)
+    // 每秒吸血上限追踪 (C8)
     this._lifestealThisSecond = 0;
     this._lifestealSecondTimer = 0;
   }
 
   // ====================================================================
-  //  Core loop
+  //  核心循环
   // ====================================================================
 
   update(dt) {
@@ -1646,13 +1646,13 @@ class Player {
       this.x += (game.mouseX - this.x) * follow;
       this.y += (game.mouseY - this.y) * follow;
 
-      // Clamp inside canvas bounds (hitbox radius keeps ship fully visible)
+      // 限制在画布边界内(命中半径保证飞船完全可见)
       var r = this.hitboxRadius;
       this.x = Math.max(r, Math.min(game.width - r, this.x));
       this.y = Math.max(r, Math.min(game.height - r, this.y));
     }
 
-    // --- Engine trail particles (spawn when moving) ---
+    // --- 引擎拖尾粒子(移动时生成) ---
     var dx = this.x - prevX;
     var dy = this.y - prevY;
     var moved = Math.sqrt(dx * dx + dy * dy);
@@ -1660,7 +1660,7 @@ class Player {
       this._engineTrailTimer += dt;
       while (this._engineTrailTimer >= this._engineTrailInterval) {
         this._engineTrailTimer -= this._engineTrailInterval;
-        // Spawn trail behind ship (opposite to movement direction)
+        // 在飞船后方生成拖尾(与运动方向相反)
         var trailX = this.x - dx * 0.5 + (Math.random() - 0.5) * 6;
         var trailY = this.y - dy * 0.5 + (Math.random() - 0.5) * 6;
         ParticleSystem.engineTrail(trailX, trailY, this.factionColor);
@@ -1669,7 +1669,7 @@ class Player {
       this._engineTrailTimer = 0;
     }
 
-    // --- Invincibility countdown (dt is in seconds, timer in ms) ---
+    // --- 无敌倒计时(dt 为秒,计时器为毫秒) ---
     if (this.invincibleTimer > 0) {
       this.invincibleTimer -= dt * 1000;
       if (this.invincibleTimer < 0) {
@@ -1677,24 +1677,24 @@ class Player {
       }
     }
 
-    // --- Lifesteal per-second cap tracking (C8) ---
+    // --- 每秒吸血上限追踪 (C8) ---
     this._lifestealSecondTimer += dt;
     if (this._lifestealSecondTimer >= 1.0) {
       this._lifestealSecondTimer -= 1.0;
       this._lifestealThisSecond = 0;
     }
 
-    // --- Shield regeneration ---
+    // --- 护盾回复 ---
     if (this.shieldRegen > 0 && this.shield < this.maxShield) {
       this.shield = Math.min(this.maxShield, this.shield + this.shieldRegen * dt);
     }
 
-    // --- Shield timer (护盾流 passive: periodic shield grant) ---
+    // --- 护盾计时器(护盾流 passive: 周期性授予护盾) ---
     if (this.shieldTimerAmount > 0) {
       this.shieldTimer += dt * 1000;
       if (this.shieldTimer >= this.shieldTimerInterval) {
         this.shieldTimer -= this.shieldTimerInterval;
-        // Grant shield (stacks up to maxShield)
+        // 授予护盾(堆叠至 maxShield)
         var newShield = Math.min(this.maxShield, this.shield + this.shieldTimerAmount);
         if (newShield > this.shield) {
           this.shield = newShield;
@@ -1774,7 +1774,7 @@ class Player {
         if (this._stealthTimer <= 0) {
           this._stealthActive = false;
           this._stealthDamageMult = 1;
-          // Fire onStealthEnd conditional trigger
+          // 触发 onStealthEnd 条件触发器
           if (this._skillManager && typeof this._skillManager.onStealthEnd === 'function') {
             this._skillManager.onStealthEnd();
           }
@@ -1782,12 +1782,12 @@ class Player {
       }
     }
 
-    // --- Visual time accumulator ---
+    // --- 视觉时间累加器 ---
     this._visualTime += dt;
   }
 
   // ====================================================================
-  //  Rendering
+  //  渲染
   // ====================================================================
 
   draw(ctx) {
@@ -1801,18 +1801,18 @@ class Player {
     ctx.translate(this.x, this.y);
     ctx.globalAlpha = invAlpha;
 
-    // --- Shadow stealth visual (semi-transparent when stealthed) ---
+    // --- 暗影隐身视觉(隐身时半透明) ---
     if (this._stealthActive) {
       ctx.globalAlpha = 0.4 + Math.sin(this._visualTime * 6) * 0.1;
     }
 
-    // --- Shield visual (translucent circle behind ship) ---
+    // --- 护盾视觉(飞船后方半透明圆环) ---
     if (this.shield > 0) {
       var shieldRatio = this.shield / Math.max(this.maxShield, 1);
       var shieldRadius = this.hitboxRadius + 8;
       var shieldAlpha = 0.15 + shieldRatio * 0.2;
 
-      // Outer glow ring
+      // 外发光环
       ctx.strokeStyle = this.factionColor;
       ctx.globalAlpha = shieldAlpha;
       ctx.lineWidth = 3;
@@ -1820,14 +1820,14 @@ class Player {
       ctx.arc(0, 0, shieldRadius, 0, Math.PI * 2);
       ctx.stroke();
 
-      // Inner fill
+      // 内部填充
       ctx.fillStyle = this.factionColor;
       ctx.globalAlpha = shieldAlpha * 0.4;
       ctx.beginPath();
       ctx.arc(0, 0, shieldRadius, 0, Math.PI * 2);
       ctx.fill();
 
-      // Shield regen pulse effect
+      // 护盾回复脉冲效果
       if (this.shieldRegen > 0 && this.shield < this.maxShield) {
         var pulseR = shieldRadius + Math.sin(this._visualTime * 3) * 3;
         ctx.strokeStyle = 'rgba(255,255,255,' + (0.2 + Math.sin(this._visualTime * 3) * 0.1) + ')';
@@ -1840,7 +1840,7 @@ class Player {
       ctx.globalAlpha = 1;
     }
 
-    // --- Draw ship design ---
+    // --- 绘制飞船设计 ---
     {
       var s = 13;
       var design = ShipDesigns[this.factionId];
@@ -1857,7 +1857,7 @@ class Player {
       }
     }
 
-    // --- Invincibility ring (subtle) ---
+    // --- 无敌环(轻微) ---
     if (this.invincibleTimer > 0) {
       ctx.strokeStyle = 'rgba(255,255,255,0.35)';
       ctx.globalAlpha = 0.25 * invAlpha;
@@ -1872,7 +1872,7 @@ class Player {
   }
 
   // ====================================================================
-  //  Faction application
+  //  流派应用
   // ====================================================================
 
   applyFaction(factionId) {
@@ -1885,23 +1885,23 @@ class Player {
 
     this._recalculateStats();
 
-    // Apply faction core passive via SkillManager if available
+    // 通过 SkillManager 应用流派核心被动(若可用)
     if (this._skillManager && typeof this._skillManager.applyFactionPassive === 'function') {
       this._skillManager.applyFactionPassive();
     }
   }
 
   /**
-   * Link a SkillManager instance (called after SkillManager is created).
-   * Also triggers faction passive if not yet applied.
+   * 链接 SkillManager 实例(SkillManager 创建后调用)。
+   * 若流派被动尚未应用,也会触发应用。
    */
   linkSkillManager(sm) {
     this._skillManager = sm;
   }
 
   /**
-   * Apply character stat modifiers on top of faction base stats.
-   * Characters are selected before factions and modify base stats multiplicatively.
+   * 在流派基础属性之上应用角色属性修正。
+   * 角色在流派之前选择,并以乘法方式修正基础属性。
    * @param {string} characterId - 'vanguard' | 'ironWall' | 'agile'
    */
   applyCharacter(characterId) {
@@ -1911,7 +1911,7 @@ class Player {
     this.characterId = characterId;
     var mods = char.statModifiers;
 
-    // Apply multiplicative modifiers to base stats
+    // 对基础属性应用乘法修正
     if (mods.attack && mods.attack !== 1.0) {
       this._baseStats.attack = (this._baseStats.attack || 1.0) * mods.attack;
     }
@@ -1931,15 +1931,15 @@ class Player {
       this._baseStats.dodgeChance = (this._baseStats.dodgeChance || 0) + mods.dodgeChance;
     }
 
-    // Set character color tint
+    // 设置角色颜色色调
     this.characterColor = char.color;
 
     this._recalculateStats();
   }
 
   /**
-   * Apply permanent upgrades from UpgradeManager.
-   * Only applies stat-based upgrades (attackPower, maxHp, moveSpeed).
+   * 应用 UpgradeManager 的永久升级。
+   * 仅应用基于属性的升级(attackPower, maxHp, moveSpeed)。
    * @param {Object} upgradeLevels - { upgradeId: level, ... }
    */
   applyPermanentUpgrades(upgradeLevels) {
@@ -1948,17 +1948,17 @@ class Player {
     var upgrades = GAME_CONFIG.UPGRADES;
     var mods = [];
 
-    // Attack Power: +10% per level
+    // 攻击力: 每级 +10%
     if (upgradeLevels.attackPower > 0 && upgrades.attackPower.statMod) {
       mods.push(upgrades.attackPower.statMod(upgradeLevels.attackPower));
     }
 
-    // Max HP: +15 per level
+    // 最大 HP: 每级 +15
     if (upgradeLevels.maxHp > 0 && upgrades.maxHp.statMod) {
       mods.push(upgrades.maxHp.statMod(upgradeLevels.maxHp));
     }
 
-    // Move Speed: +5% per level
+    // 移动速度: 每级 +5%
     if (upgradeLevels.moveSpeed > 0 && upgrades.moveSpeed.statMod) {
       mods.push(upgrades.moveSpeed.statMod(upgradeLevels.moveSpeed));
     }
@@ -1969,8 +1969,8 @@ class Player {
   }
 
   // ====================================================================
-  //  Skill stat modifiers
-  //  mods: array of { stat, op: 'multiply'|'add', value }
+  //  技能属性修正
+  //  mods: { stat, op: 'multiply'|'add', value } 的数组
   // ====================================================================
 
   applyStatModifiers(mods) {
@@ -1988,7 +1988,7 @@ class Player {
   }
 
   /**
-   * Add a single modifier and recalculate stats.
+   * 添加单个修正并重新计算属性。
    * @param {Object} mod - { stat, op: 'multiply'|'add', value }
    */
   _addModifier(mod) {
@@ -2001,8 +2001,8 @@ class Player {
   }
 
   /**
-   * Remove a specific modifier and recalculate stats.
-   * @param {Object} mod - The exact mod object to remove
+   * 移除特定修正并重新计算属性。
+   * @param {Object} mod - 要移除的确切 mod 对象
    */
   _removeModifier(mod) {
     if (!mod || !this._modifiers[mod.stat]) return;
@@ -2015,13 +2015,13 @@ class Player {
   }
 
   /**
-   * Evaluate a modifier's condition against the current HP ratio.
-   * Supported conditions:
-   *   'lowHp'  — active while below 30% HP
-   *   'highHp' — active while at/above 70% HP
-   * Unknown conditions default to true for forward compatibility.
+   * 根据当前 HP 比例评估修正条件。
+   * 支持的条件:
+   *   'lowHp'  — HP 低于 30% 时激活
+   *   'highHp' — HP 达到/超过 70% 时激活
+   * 未知条件默认为 true 以向前兼容。
    * @param {string} condition
-   * @param {number} hpRatio - Current hp / maxHp
+   * @param {number} hpRatio - 当前 hp / maxHp
    * @returns {boolean}
    */
   _conditionMet(condition, hpRatio) {
@@ -2030,16 +2030,16 @@ class Player {
     return true;
   }
 
-  // Rebuild `this.stats` from base + modifiers, then update derived properties
+  // 从 base + 修正重建 `this.stats`,然后更新派生属性
   _recalculateStats() {
-    // Start with a clone of base stats
+    // 从基础属性的克隆开始
     var s = Object.assign({}, this._baseStats);
 
-    // Current HP ratio, used to evaluate conditional modifiers
-    // (e.g. 'lowHp' passives only apply while below 30% HP).
+    // 当前 HP 比例,用于评估条件修正
+    // (如 'lowHp' 被动仅在 HP 低于 30% 时生效)。
     var hpRatio = this.hp / Math.max(this.maxHp, 1);
 
-    // Apply each stat's accumulated modifiers
+    // 应用每个属性累积的修正
     for (var stat in this._modifiers) {
       if (!this._modifiers.hasOwnProperty(stat)) continue;
       var mods = this._modifiers[stat];
@@ -2050,7 +2050,7 @@ class Player {
       for (var i = 0; i < mods.length; i++) {
         var mod = mods[i];
 
-        // Skip modifiers whose condition is not currently met
+        // 跳过条件当前未满足的修正
         if (mod.condition && !this._conditionMet(mod.condition, hpRatio)) continue;
 
         if (mod.op === 'multiply') {
@@ -2058,18 +2058,19 @@ class Player {
         } else if (mod.op === 'add') {
           addSum += mod.value;
         } else if (mod.op === 'set') {
-          // 'set' replaces the base value; the last one wins
+          // 'set' 替换基础值;最后一个生效
           setVal = mod.value;
         }
       }
 
-      // Base value — fall back to 0 for stats not in baseStats
+      // 基础值 — 对 baseStats 中没有的属性回退为 0
       var base = (s[stat] !== undefined) ? s[stat] : 0;
 
       if (setVal !== undefined) {
-        // Flag stats (e.g. droneBlock/fireTrail) are assigned directly;
-        // numeric 'set' still accumulates multiply/add on top of the set value.
-        if (typeof setVal === 'boolean') {
+        // 标志类属性(如 droneBlock/fireTrail)直接赋值;
+        // 数字型 'set' 仍在 set 值之上累加乘/加。
+        // 对象值(如 dodgeShockwave {damage,radius})原样保留。
+        if (typeof setVal === 'boolean' || typeof setVal === 'object') {
           s[stat] = setVal;
         } else {
           s[stat] = setVal * (1 + multSum) + addSum;
@@ -2079,28 +2080,28 @@ class Player {
       }
     }
 
-    // Armor penetration stat (default 0 if not set by faction/talent)
+    // 护甲穿透属性(流派/天赋未设置时默认为 0)
     if (s.armorPenetration === undefined) {
       s.armorPenetration = 0;
     }
 
-    // Base lifesteal for sustain — always add global baseline on top of faction bonuses
+    // 基础吸血用于续航 — 始终在流派加成之上叠加全局基线
     var baseLs = GAME_CONFIG.BALANCE.PLAYER_BASE_LIFESTEAL || 0.05;
     s.lifesteal = (s.lifesteal || 0) + baseLs;
 
-    // Collision uses hitRadius (alias hitboxRadius)
+    // 碰撞使用 hitRadius(hitboxRadius 的别名)
     this.hitRadius = this.hitboxRadius;
 
-    // Publish computed stats for other systems (weapons, skills, UI)
+    // 发布计算后的属性供其他系统(武器、技能、UI)读取
     this.stats = s;
 
-    // --- Pull player-relevant values out of stats ---
+    // --- 从属性中抽取与玩家相关的数值 ---
 
-    // HP — clamp so talents cannot drive maxHp/hp negative
+    // HP — 钳制,使天赋不能将 maxHp/hp 变为负数
     var oldMaxHp = this.maxHp;
     var baseHp = GAME_CONFIG.BALANCE.PLAYER_BASE_HP;
     var rawHp = (s.hp !== undefined) ? s.hp : baseHp;
-    // Values <= 3 are treated as multipliers (e.g. 0.85 = 85% base HP)
+    // 值 <= 3 视为乘数(如 0.85 = 基础 HP 的 85%)
     if (rawHp > 0 && rawHp <= 3) {
       rawHp = Math.floor(baseHp * rawHp);
     }
@@ -2111,17 +2112,17 @@ class Player {
     } else {
       this.hp = Math.max(0, Math.min(this.hp, this.maxHp));
     }
-    // hp <= 0 is left untouched: a dead player must not be revived here.
-    // Reviving is exclusively handled by revive mechanics (reviveCount, revive token).
+    // hp <= 0 保持不动: 已死亡的玩家不能在这里复活。
+    // 复活完全由复活机制(reviveCount, revive token)处理。
 
-    // Speed
+    // 速度
     if (s.speed !== undefined) {
       this.speed = s.speed;
     } else {
       this.speed = GAME_CONFIG.BALANCE.PLAYER_BASE_SPEED;
     }
 
-    // Shield
+    // 护盾
     if (s.shieldAmount !== undefined) {
       this.maxShield = s.shieldAmount;
     } else {
@@ -2129,25 +2130,25 @@ class Player {
     }
     this.shield = Math.min(this.shield, this.maxShield);
 
-    // Shield regen
+    // 护盾回复
     this.shieldRegen = s.shieldRegen || 0;
 
-    // Shield timer (护盾流 passive)
+    // 护盾计时器(护盾流 passive)
     this.shieldTimerAmount = s.shieldTimerAmount || 0;
 
-    // Vampire aura on-kill heal percent (吸血光环)
-    // s.vampireAuraOnKill is read directly from stats in main.js handleEnemyKilled
+    // 吸血光环 on-kill 治疗百分比(吸血光环)
+    // s.vampireAuraOnKill 由 main.js handleEnemyKilled 直接从 stats 读取
   }
 
   // ====================================================================
-  //  Damage / Healing
+  //  伤害 / 治疗
   // ====================================================================
 
   /**
-   * Take damage. Shield absorbs first, then HP.
-   * Triggers invincibility frames when HP is reduced.
-   * @param {number} amount  Raw damage
-   * @returns {boolean}      true if still alive
+   * 受到伤害。护盾先吸收,然后 HP。
+   * 当 HP 减少时触发无敌帧。
+   * @param {number} amount  原始伤害
+   * @returns {boolean}      存活则为 true
    */
   takeDamage(amount) {
     if (this.invincibleTimer > 0) return true;
@@ -2159,22 +2160,22 @@ class Player {
     var afterCap = amount;
     var afterShield = amount;
 
-    // Counter: defense damage reduction
+    // 反击流派: 防御减伤
     if (this.stats.defense && this.stats.defense > 0) {
-      amount = Math.floor(amount * (1 - Math.min(this.stats.defense, 0.8))); // cap at 80%
+      amount = Math.floor(amount * (1 - Math.min(this.stats.defense, 0.8))); // 上限 80%
     }
     afterDefense = amount;
 
-    // Mirror: damage redirect - chance to redirect damage away
+    // 镜之流派: 伤害转移 - 几率将伤害转移走
     if (this.stats.damageRedirect && Math.random() < this.stats.damageRedirect) {
-      amount = Math.floor(amount * 0.5); // redirect halves damage
+      amount = Math.floor(amount * 0.5); // 转移使伤害减半
       if (window.ParticleSystem) {
         ParticleSystem.spark(this.x, this.y);
       }
     }
     afterRedirect = amount;
 
-    // Shadow: stealth trigger on hit (enter stealth when taking damage)
+    // 暗影流派: 受击触发隐身(受到伤害时进入隐身)
     if (this.stats.stealthDuration && this.stats.stealthCooldown) {
       if (!this._stealthActive && this._stealthCooldownTimer <= 0) {
         this._stealthActive = true;
@@ -2187,23 +2188,23 @@ class Player {
       }
     }
 
-    // Hard damage cap: no single hit should exceed 40% of max HP.
-    // Enemies that call takeDamage() directly (explosions, latch, boss
-    // reflection, etc.) bypass the per-enemy-type caps in playerTakeDamage()
-    // in main.js.  This safety net prevents huge one-shots from those paths.
+    // 硬伤害上限: 单次命中不应超过最大 HP 的 40%。
+    // 直接调用 takeDamage() 的敌人(爆炸、粘附、Boss
+    // 反射等)会绕过 main.js playerTakeDamage() 中按敌人
+    // 类型设的上限。此安全网防止这些路径造成巨额秒杀。
     var hardCap = Math.floor(this.maxHp * 0.4);
     if (amount > hardCap) amount = hardCap;
     afterCap = amount;
 
     var wasShieldActive = this.shield > 0;
 
-    // Shield absorbs damage first
+    // 护盾先吸收伤害
     if (this.shield > 0) {
       var absorbed = Math.min(this.shield, amount);
       this.shield -= absorbed;
       amount -= absorbed;
 
-      // Shield break effect
+      // 护盾破碎效果
       if (this.shield <= 0 && wasShieldActive) {
         ParticleSystem.screenFlash('rgba(100,180,255,0.2)', 150);
         ParticleSystem.shieldBreak(this.x, this.y, this.factionColor);
@@ -2211,23 +2212,23 @@ class Player {
     }
     afterShield = amount;
 
-    // Remaining damage hits HP
+    // 剩余伤害作用于 HP
     if (amount > 0) {
       this.hp -= amount;
       this.invincibleTimer = GAME_CONFIG.BALANCE.PLAYER_INVINCIBLE_MS;
 
-      // Damage feedback effects
+      // 伤害反馈效果
       ParticleSystem.damageNumber(this.x, this.y - 20, Math.round(amount), '#ff4444');
       ParticleSystem.screenFlash('rgba(255,50,50,0.15)', 120);
       game.addShake(3);
     } else if (rawAmount > 0 && wasShieldActive) {
-      // Shield-only hits still need brief i-frames — otherwise laser / reflect / blood
-      // can drain shield or HP one point per frame with no visible gap between hits.
+      // 仅护盾命中仍需短暂无敌帧 — 否则激光 / 反射 / 血
+      // 可能逐帧各扣 1 点护盾或 HP,命中之间无可见间隔。
       var shieldIFrame = GAME_CONFIG.BALANCE.PLAYER_SHIELD_INVINCIBLE_MS || 300;
       this.invincibleTimer = Math.max(this.invincibleTimer, shieldIFrame);
     }
 
-    // Debug logging: trace the full damage pipeline
+    // 调试日志: 追踪完整伤害管线
     if (window.DEBUG) {
       console.log('DAMAGE:', {
         raw: rawAmount,
@@ -2242,8 +2243,8 @@ class Player {
       });
     }
 
-    // HP changed — re-evaluate conditional (e.g. lowHp) stat modifiers.
-    // Only recompute while alive: _recalculateStats preserves hp (incl. 0 when dead).
+    // HP 变化 — 重新评估条件(如 lowHp)属性修正。
+    // 仅在存活时重算: _recalculateStats 保留 hp(死亡时含 0)。
     if (this.hp > 0) {
       this._recalculateStats();
     }
@@ -2252,7 +2253,7 @@ class Player {
   }
 
   /**
-   * Restore HP, capped at maxHp.
+   * 恢复 HP,上限为 maxHp。
    * @param {number} amount
    */
   heal(amount) {
@@ -2263,11 +2264,11 @@ class Player {
     if (actualHeal > 0) {
       ParticleSystem.damageNumber(this.x, this.y - 20, '+' + Math.round(actualHeal), '#44ff44');
       ParticleSystem.healEffect(this.x, this.y);
-      // HP changed — re-evaluate conditional (e.g. lowHp) stat modifiers
+      // HP 变化 — 重新评估条件(如 lowHp)属性修正
       this._recalculateStats();
     }
   }
 }
 
-// Expose globally for engine and other modules
+// 暴露到全局,供引擎与其他模块使用
 window.Player = Player;

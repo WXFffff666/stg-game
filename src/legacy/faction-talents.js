@@ -1,7 +1,7 @@
 /**
- * STG Game - Faction Talent Trees
- * Handcrafted unique talent branches per faction.
- * Global: window.FactionTalents
+ * STG 游戏 - 流派天赋树
+ * 为每个流派手工编写独特的天赋分支。
+ * 全局对象: window.FactionTalents
  */
 
 function t(id, name, description, icon, effect) {
@@ -292,7 +292,7 @@ var FACTION_TALENT_DATA = {
       ],
       [
         t('sh_u8', '绝对防御', '护盾值+60，反弹+20%', '🔮', { multi: [{ stat: 'shieldAmount', op: 'add', value: 60 }, { stat: 'shieldReflect', op: 'add', value: 0.2 }] }),
-        t('sh_u8b', '绝对防御·极', '护盾值+69，shieldReflect+23%', '🔮', { multi: [{ stat: 'shieldAmount', op: 'add', value: 69 }, { stat: 'shieldReflect', op: 'add', value: 0.23 }] })
+        t('sh_u8b', '绝对防御·极', '护盾值+69，护盾反弹+23%', '🔮', { multi: [{ stat: 'shieldAmount', op: 'add', value: 69 }, { stat: 'shieldReflect', op: 'add', value: 0.23 }] })
       ]
     ] }
   },
@@ -333,7 +333,7 @@ var FACTION_TALENT_DATA = {
       ],
       [
         t('po_u8', '瘟疫领主', '毒伤+10，蔓延+18%', '☠️', { multi: [{ stat: 'poisonDamage', op: 'add', value: 10 }, { stat: 'poisonSpread', op: 'add', value: 0.18 }] }),
-        t('po_u8b', '瘟疫领主·极', '毒伤+11.5，poisonSpread+21%', '☠️', { multi: [{ stat: 'poisonDamage', op: 'add', value: 11.5 }, { stat: 'poisonSpread', op: 'add', value: 0.207 }] })
+        t('po_u8b', '瘟疫领主·极', '毒伤+11.5，毒蔓延+21%', '☠️', { multi: [{ stat: 'poisonDamage', op: 'add', value: 11.5 }, { stat: 'poisonSpread', op: 'add', value: 0.207 }] })
       ]
     ] }
   },
@@ -374,7 +374,7 @@ var FACTION_TALENT_DATA = {
       ],
       [
         t('ic_u8', '冰封王座', '冰冻几率+10%，减速幅度+15%', '❄️', { multi: [{ stat: 'freezeChance', op: 'add', value: 0.1 }, { stat: 'slowAmount', op: 'add', value: 0.15 }] }),
-        t('ic_u8b', '冰封王座·极', 'freezeChance+12%，slowAmount+17%', '❄️', { multi: [{ stat: 'freezeChance', op: 'add', value: 0.115 }, { stat: 'slowAmount', op: 'add', value: 0.173 }] })
+        t('ic_u8b', '冰封王座·极', '冰冻几率+12%，减速幅度+17%', '❄️', { multi: [{ stat: 'freezeChance', op: 'add', value: 0.115 }, { stat: 'slowAmount', op: 'add', value: 0.173 }] })
       ]
     ] }
   },
@@ -415,7 +415,7 @@ var FACTION_TALENT_DATA = {
       ],
       [
         t('ba_u8', '弹幕地狱', '额外子弹+3，子弹大小+20%', '🌊', { multi: [{ stat: 'extraBullets', op: 'add', value: 3 }, { stat: 'bulletSize', op: 'multiply', value: 0.2 }] }),
-        t('ba_u8b', '弹幕地狱·极', 'extraBullets+3.45，bulletSize+23%', '🌊', { multi: [{ stat: 'extraBullets', op: 'add', value: 3.45 }, { stat: 'bulletSize', op: 'multiply', value: 0.23 }] })
+        t('ba_u8b', '弹幕地狱·极', '额外子弹+3.45，子弹大小+23%', '🌊', { multi: [{ stat: 'extraBullets', op: 'add', value: 3.45 }, { stat: 'bulletSize', op: 'multiply', value: 0.23 }] })
       ]
     ] }
   },
@@ -456,7 +456,7 @@ var FACTION_TALENT_DATA = {
       ],
       [
         t('gr_u8', '奇点坍缩', '重力场半径+100，减速+10%', '🌌', { multi: [{ stat: 'gravityRadius', op: 'add', value: 100 }, { stat: 'gravitySlow', op: 'add', value: 0.1 }] }),
-        t('gr_u8b', '奇点坍缩·极', 'gravityRadius+115，gravitySlow+12%', '🌌', { multi: [{ stat: 'gravityRadius', op: 'add', value: 115 }, { stat: 'gravitySlow', op: 'add', value: 0.115 }] })
+        t('gr_u8b', '奇点坍缩·极', '重力场半径+115，重力减速+12%', '🌌', { multi: [{ stat: 'gravityRadius', op: 'add', value: 115 }, { stat: 'gravitySlow', op: 'add', value: 0.115 }] })
       ]
     ] }
   },
@@ -497,7 +497,7 @@ var FACTION_TALENT_DATA = {
       ],
       [
         t('vo_u8', '深渊之门', '斩杀几率+15%，虚空伤害+10', '🕳️', { multi: [{ stat: 'voidExecuteChance', op: 'add', value: 0.15 }, { stat: 'voidDamage', op: 'add', value: 10 }] }),
-        t('vo_u8b', '深渊之门·极', 'voidExecuteChance+17%，voidDamage+11.5', '🕳️', { multi: [{ stat: 'voidExecuteChance', op: 'add', value: 0.173 }, { stat: 'voidDamage', op: 'add', value: 11.5 }] })
+        t('vo_u8b', '深渊之门·极', '斩杀几率+17%，虚空伤害+11.5', '🕳️', { multi: [{ stat: 'voidExecuteChance', op: 'add', value: 0.173 }, { stat: 'voidDamage', op: 'add', value: 11.5 }] })
       ]
     ] }
   },
@@ -1604,7 +1604,7 @@ var FACTION_TALENT_DATA = {
       ],
       [
         t('da_u4a', '永暗之夜', '闪避攻击几率+11%', '🌚', { stat: 'dodgeChance', op: 'add', value: 0.105 }),
-        t('da_u4b', '永暗之夜·极', 'dodgeChance+12%', '🌚', { stat: 'dodgeChance', op: 'add', value: 0.118 })
+        t('da_u4b', '永暗之夜·极', '闪避率+12%', '🌚', { stat: 'dodgeChance', op: 'add', value: 0.118 })
       ]
     ] }
   },
@@ -2219,7 +2219,7 @@ var FACTION_TALENT_DATA = {
       ],
       [
         t('da_u4a', '暗杀之星', '闪避攻击几率+11%', '🗡️', { stat: 'dodgeChance', op: 'add', value: 0.105 }),
-        t('da_u4b', '暗杀之星·极', 'dodgeChance+12%', '🗡️', { stat: 'dodgeChance', op: 'add', value: 0.118 })
+        t('da_u4b', '暗杀之星·极', '闪避率+12%', '🗡️', { stat: 'dodgeChance', op: 'add', value: 0.118 })
       ]
     ] }
   },
@@ -2260,7 +2260,7 @@ var FACTION_TALENT_DATA = {
       ],
       [
         t('st_u4a', '奥术洪流', '技能冷却缩减+13%', '🪄', { stat: 'cooldownReduction', op: 'add', value: 0.13 }),
-        t('st_u4b', '奥术洪流·极', 'cooldownReduction+15%', '🪄', { stat: 'cooldownReduction', op: 'add', value: 0.146 })
+        t('st_u4b', '奥术洪流·极', '技能冷却缩减+15%', '🪄', { stat: 'cooldownReduction', op: 'add', value: 0.146 })
       ]
     ] }
   },
@@ -2465,7 +2465,7 @@ var FACTION_TALENT_DATA = {
       ],
       [
         t('sn_u4a', '蛇影缠身', '毒素更易蔓延敌群+13%', '🐍', { stat: 'poisonSpread', op: 'add', value: 0.13 }),
-        t('sn_u4b', '蛇影缠身·极', 'poisonSpread+15%', '🐍', { stat: 'poisonSpread', op: 'add', value: 0.146 })
+        t('sn_u4b', '蛇影缠身·极', '毒蔓延+15%', '🐍', { stat: 'poisonSpread', op: 'add', value: 0.146 })
       ]
     ] }
   },
@@ -2793,7 +2793,7 @@ var FACTION_TALENT_DATA = {
       ],
       [
         t('ni_u4a', '永夜梦魇', '闪避攻击几率+11%', '🌘', { stat: 'dodgeChance', op: 'add', value: 0.105 }),
-        t('ni_u4b', '永夜梦魇·极', 'dodgeChance+12%', '🌘', { stat: 'dodgeChance', op: 'add', value: 0.118 })
+        t('ni_u4b', '永夜梦魇·极', '闪避率+12%', '🌘', { stat: 'dodgeChance', op: 'add', value: 0.118 })
       ]
     ] }
   },
@@ -2875,7 +2875,7 @@ var FACTION_TALENT_DATA = {
       ],
       [
         t('de_u4a', '天命所归', '幸运事件概率+13%', '✨', { stat: 'luckBonus', op: 'add', value: 0.13 }),
-        t('de_u4b', '天命所归·极', 'luckBonus+15%', '✨', { stat: 'luckBonus', op: 'add', value: 0.146 })
+        t('de_u4b', '天命所归·极', '幸运事件概率+15%', '✨', { stat: 'luckBonus', op: 'add', value: 0.146 })
       ]
     ] }
   },
@@ -3039,7 +3039,7 @@ var FACTION_TALENT_DATA = {
       ],
       [
         t('li_u4a', '谎言之网', '闪避攻击几率+11%', '🕸️', { stat: 'dodgeChance', op: 'add', value: 0.105 }),
-        t('li_u4b', '谎言之网·极', 'dodgeChance+12%', '🕸️', { stat: 'dodgeChance', op: 'add', value: 0.118 })
+        t('li_u4b', '谎言之网·极', '闪避率+12%', '🕸️', { stat: 'dodgeChance', op: 'add', value: 0.118 })
       ]
     ] }
   },
@@ -3374,36 +3374,36 @@ var FACTION_TALENT_DATA = {
   decay: {
     attack: { id: 'decay_attack', name: '衰变流·攻击', icon: '☢️', color: '#7fff00', layers: [
       [
-        t('de_a1a', '辐射侵蚀', 'decayRate+4%', '☢️', { stat: 'decayRate', op: 'add', value: 0.04 }),
-        t('de_a1b', '缓慢消亡', 'decayDuration+450ms', '☢️', { stat: 'decayDuration', op: 'add', value: 450 }),
+        t('de_a1a', '辐射侵蚀', '衰变速率+4%', '☢️', { stat: 'decayRate', op: 'add', value: 0.04 }),
+        t('de_a1b', '缓慢消亡', '衰变持续+450ms', '☢️', { stat: 'decayDuration', op: 'add', value: 450 }),
         t('de_a1c', '核子', '攻击力提升+9%', '☢️', { stat: 'attack', op: 'multiply', value: 0.09 })
       ],
       [
         t('de_a2a', '核子寒冬', '生命上限提升+9%', '☢️', { stat: 'hp', op: 'multiply', value: 0.09 }),
-        t('de_a2b', '衰刃', 'decayRate+9%', '☢️', { stat: 'decayRate', op: 'add', value: 0.09 }),
-        t('de_a2c', '辐射', 'decayDuration+850ms', '☢️', { stat: 'decayDuration', op: 'add', value: 850 })
+        t('de_a2b', '衰刃', '衰变速率+9%', '☢️', { stat: 'decayRate', op: 'add', value: 0.09 }),
+        t('de_a2c', '辐射', '衰变持续+850ms', '☢️', { stat: 'decayDuration', op: 'add', value: 850 })
       ],
       [
         t('de_a3a', '衰变阵', '攻击力提升+13%', '☢️', { stat: 'attack', op: 'multiply', value: 0.13 }),
-        t('de_a3b', '辐射风暴', '生命上限提升+15%，decayRate+14%', '☢️', { multi: [{ stat: 'hp', op: 'multiply', value: 0.15 }, { stat: 'decayRate', op: 'add', value: 0.14 }] })
+        t('de_a3b', '辐射风暴', '生命上限提升+15%，衰变速率+14%', '☢️', { multi: [{ stat: 'hp', op: 'multiply', value: 0.15 }, { stat: 'decayRate', op: 'add', value: 0.14 }] })
       ],
       [
-        t('de_a4a', '衰神', 'decayRate+13%', '☢️', { stat: 'decayRate', op: 'add', value: 0.13 }),
-        t('de_a4b', '衰之极', 'decayDuration+1200ms，攻击力提升+21%', '☢️', { multi: [{ stat: 'decayDuration', op: 'add', value: 1200 }, { stat: 'attack', op: 'multiply', value: 0.21 }] })
+        t('de_a4a', '衰神', '衰变速率+13%', '☢️', { stat: 'decayRate', op: 'add', value: 0.13 }),
+        t('de_a4b', '衰之极', '衰变持续+1200ms，攻击力提升+21%', '☢️', { multi: [{ stat: 'decayDuration', op: 'add', value: 1200 }, { stat: 'attack', op: 'multiply', value: 0.21 }] })
       ]
     ] },
     ultimate: { id: 'decay_ultimate', name: '衰变流·终极', icon: '☢️', color: '#7fff00', layers: [
       [
-        t('de_u1a', '衰变觉醒', 'decayRate+4%', '☢️', { stat: 'decayRate', op: 'add', value: 0.04 }),
-        t('de_u1b', '辐射共鸣', 'decayDuration+450ms', '☢️', { stat: 'decayDuration', op: 'add', value: 450 })
+        t('de_u1a', '衰变觉醒', '衰变速率+4%', '☢️', { stat: 'decayRate', op: 'add', value: 0.04 }),
+        t('de_u1b', '辐射共鸣', '衰变持续+450ms', '☢️', { stat: 'decayDuration', op: 'add', value: 450 })
       ],
       [
         t('de_u2a', '衰心', '攻击力提升+9%', '☢️', { stat: 'attack', op: 'multiply', value: 0.09 }),
         t('de_u2b', '寒冬域', '生命上限提升+11%', '☢️', { stat: 'hp', op: 'multiply', value: 0.11 }),
-        t('de_u2c', '衰刃', 'decayRate+11%', '☢️', { stat: 'decayRate', op: 'add', value: 0.11 })
+        t('de_u2c', '衰刃', '衰变速率+11%', '☢️', { stat: 'decayRate', op: 'add', value: 0.11 })
       ],
       [
-        t('de_u3a', '核子预备', 'decayDuration+800ms', '☢️', { stat: 'decayDuration', op: 'add', value: 800 }),
+        t('de_u3a', '核子预备', '衰变持续+800ms', '☢️', { stat: 'decayDuration', op: 'add', value: 800 }),
         t('de_u3b', '衰神核心', '攻击力提升+15%，生命上限提升+17%', '☢️', { multi: [{ stat: 'attack', op: 'multiply', value: 0.15 }, { stat: 'hp', op: 'multiply', value: 0.17 }] })
       ],
       [
