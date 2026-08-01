@@ -2700,6 +2700,8 @@ class Enemy {
       radius: radius,
       damage: damage,
       timer: duration,
+      // 总时长: 供警示圈按剩余时间占比闪烁(剩余越短描边越亮,提示即将结束)
+      total: duration,
       explodeDamage: 0,
       explodeRadius: 0,
       tick: 0,
@@ -2797,6 +2799,41 @@ class Enemy {
         }
         this._hazards.splice(i, 1);
       }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // BOSS 危险区域警示圈绘制: 为毒雾/虚空等静态区域绘制可见的
+  // 描边圆 + 半透明填充圆,让玩家能看清危险范围并及时躲避。
+  // 纯视觉叠加,不改动任何伤害/吸引/爆炸逻辑;由 Enemy.draw 每帧调用。
+  // ---------------------------------------------------------------------------
+  _drawHazards(ctx) {
+    if (!this._hazards || this._hazards.length === 0) return;
+    for (let i = 0; i < this._hazards.length; i++) {
+      const hz = this._hazards[i];
+      // 只画静态危险区域(毒雾/虚空);裂隙与黑洞保持原有视觉
+      if (hz.kind !== 'zone') continue;
+      const fill = hz.colors && hz.colors[0] ? hz.colors[0] : '#ff44ff';
+      const stroke = hz.colors && hz.colors[1] ? hz.colors[1] : '#44ff88';
+      // 剩余时间占比(1=刚生成,0=即将消失),驱动警示闪烁
+      const remain = Math.max(0, Math.min(1, hz.timer / (hz.total || hz.timer || 1)));
+      // 剩余时间越短描边越亮,提示玩家危险区域即将结束
+      const strokeAlpha = 0.55 + 0.45 * (1 - remain);
+      ctx.save();
+      // 半透明填充圆: 标示危险范围(与描边同圆心同半径)
+      ctx.globalAlpha = 0.3;
+      ctx.fillStyle = fill;
+      ctx.beginPath();
+      ctx.arc(hz.x, hz.y, hz.radius, 0, Math.PI * 2);
+      ctx.fill();
+      // 描边圆: 随剩余时间变亮,临近结束最醒目
+      ctx.globalAlpha = strokeAlpha;
+      ctx.strokeStyle = stroke;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(hz.x, hz.y, hz.radius, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
     }
   }
 
@@ -3189,6 +3226,14 @@ class Enemy {
     }
 
     this.hp -= amount;
+    // Boss 受击专属音效(节流 150ms,避免多武器连射瞬间刷屏)
+    if ((this.isBoss || this.isMidBoss) && window.audio && window.audio.playBossHit) {
+      const hitNow = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      if (!this._lastBossHitAt || hitNow - this._lastBossHitAt >= 150) {
+        this._lastBossHitAt = hitNow;
+        window.audio.playBossHit();
+      }
+    }
     this.flashTimer = 80;
     this.damaged = true;
 
@@ -3674,6 +3719,9 @@ class Enemy {
     }
 
     ctx.restore();
+
+    // --- BOSS 危险区域警示圈(毒雾/虚空): 世界坐标绘制,纯视觉,不进入实体坐标系 ---
+    this._drawHazards(ctx);
   }
 
   // ---------------------------------------------------------------------------
@@ -6445,6 +6493,8 @@ class WaveSpawner {
     };
     const enemy = new Enemy(opts, scaledTemplate, difficulty);
     enemy.bossName = template.name;
+    // Boss 实际生成时播放入场专属音效(按 Boss 类型区分)
+    if (window.audio) window.audio.playBossEntrance(bossType);
     game.addEntity(enemy);
 
     if (game.addMessage) {
@@ -6477,6 +6527,10 @@ class WaveSpawner {
       x: GAME_CONFIG.BALANCE.CANVAS_WIDTH * (0.25 + Math.random() * 0.5),
       y: -60,
     }, scaled, difficulty);
+    // 中Boss 显示血条需要名称(与 Boss 一致)
+    enemy.bossName = template.name;
+    // 中Boss 入场专属音效(ext_mid_* 走 playBossEntrance 通用分支)
+    if (window.audio) window.audio.playBossEntrance(midId);
     game.addEntity(enemy);
 
     if (game.addMessage) {

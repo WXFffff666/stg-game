@@ -388,10 +388,21 @@ let waveShopLastWave = 0;
   }
 
   function drawUIOverlay(ctx) {
-    // 致盲减益效果
+    // 致盲减益效果(弱化: 仅轻微压暗,保留战场与敌方弹幕可见性)
     if (buffManager && buffManager.hasBuff('blind')) {
-      ctx.fillStyle = 'rgba(0,0,0,0.5)';
+      ctx.fillStyle = 'rgba(0,0,0,0.32)';
       ctx.fillRect(0, 0, game.width, game.height);
+
+      // 屏幕中央中文提示,提醒玩家处于致盲状态
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 230, 150, 0.95)';
+      ctx.font = 'bold 22px "Microsoft YaHei", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(0, 0, 0, 0.8)';
+      ctx.shadowBlur = 8;
+      ctx.fillText('⚠️ 致盲中,敌方弹幕难以看清!', game.width / 2, 40);
+      ctx.restore();
     }
 
     // Boss 血条现在通过 DOM (#boss-bar)渲染,而非画布
@@ -1838,8 +1849,6 @@ let waveShopLastWave = 0;
     var actionRow = document.getElementById('shop-action-row');
     if (actionRow) actionRow.style.display = 'flex';
 
-    var inflated = getInflationMultiplier() > 1.001;
-
     container.innerHTML = '';
 
     for (var i = 0; i < state.items.length; i++) {
@@ -1875,7 +1884,8 @@ let waveShopLastWave = 0;
             : '') +
           (item.sold
             ? '<span class="shop-item-sold">✓ 已购买</span>'
-            : '<button class="shop-item-btn' + (inflated ? ' inflated' : '') + '" data-item-idx="' + i + '" ' + (canAfford ? '' : 'disabled') + '>💰 ' + item.price + '</button>'
+            // 红字语义: 买不起标红(可买性推导), 与通胀无关; 通胀仅由顶部提示展示
+            : '<button class="shop-item-btn' + (!canAfford ? ' unaffordable' : '') + '" data-item-idx="' + i + '" ' + (canAfford ? '' : 'disabled') + '>💰 ' + item.price + '</button>'
           ) +
         '</div>';
 

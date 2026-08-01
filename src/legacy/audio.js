@@ -736,6 +736,21 @@ class AudioManager {
     }
   }
 
+  // ─── SFX: Boss受击音效 ──────────────────────────────────────
+  /**
+   * 播放Boss受击音效(短促低频重击 + 金属噪声)。
+   * 调用方已在敌人侧做 150ms 节流,此处仅负责发声。
+   */
+  playBossHit() {
+    this._ensureContext();
+    if (this._muted) return;
+    // 若 AudioContext 创建失败,直接退出(M4)
+    if (!this._ctx) return;
+    // 低频重击 + 短促噪声(共享 bossHit 并发额度,防刷屏)
+    this._playTone('sawtooth', 180, 90, 0.08, 0.18, 'bossHit');
+    this._playNoise(0.06, 0.08, 1200, 'bossHit');
+  }
+
   // ─── 恢复(用户手势恢复) ─────────────────────────
   resume() {
     if (this._ctx && this._ctx.state === 'suspended') {

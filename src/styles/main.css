@@ -411,7 +411,11 @@ canvas {
 
 /* Faction Select */
 #char-select-screen {
+  /* 布局修正: 覆盖 .menu-screen 的居中(justify-content:center)与整屏滚动(overflow-y:auto),
+     强制 100vh 高度链占满视口 —— 滚动只发生在内层 .faction-scroll,不再整屏滚动/不满屏 */
   justify-content: flex-start;
+  height: 100%;
+  overflow: hidden;
   padding-top: 16px;
   padding-bottom: 16px;
 }
@@ -486,10 +490,16 @@ canvas {
   text-shadow: 0 0 8px rgb(from var(--gold) r g b / 0.4);
 }
 .faction-char-row {
-  display: flex; gap: 10px; justify-content: center; flex-wrap: wrap;
+  /* 响应式网格: auto-fill minmax() 自适应列数,卡片宽度由 grid track 决定,
+     彻底消除固定宽 flex 卡片在窄屏的挤压/重叠 */
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 10px;
+  width: 100%;
 }
 .faction-char-card {
-  width: 120px; padding: 10px; border: 2px solid rgba(255,255,255,0.2);
+  width: auto; min-width: 0;
+  padding: 10px; border: 2px solid rgba(255,255,255,0.2);
   border-radius: 10px; background: var(--surface);
   cursor: pointer; text-align: center; transition: all 0.2s;
 }
@@ -529,9 +539,9 @@ canvas {
   .faction-char-section { margin-bottom: 20px; }
   .faction-char-label { font-size: 18px; margin-bottom: 14px; }
   .faction-count-label { font-size: 14px; margin-bottom: 10px; }
-  .faction-char-row { gap: 16px; }
+  .faction-char-row { gap: 16px; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   .faction-char-card {
-    width: 160px;
+    width: auto; min-width: 0;
     padding: 14px 12px;
     min-height: 120px;
   }
@@ -559,6 +569,10 @@ canvas {
 /* 平板/小桌面: 流派卡不小于 110px,避免 5 列挤压 */
 @media (min-width: 481px) and (max-width: 1023px) {
   #char-select .faction-row {
+    grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
+  }
+  /* 角色卡同断点保持 ≥110px 列宽,与流派卡一致 */
+  .faction-char-row {
     grid-template-columns: repeat(auto-fill, minmax(110px, 1fr));
   }
 }
@@ -1629,7 +1643,7 @@ canvas {
   .char-card { width: 140px; padding: 14px; }
   .skill-card { width: 150px; padding: 16px 12px; }
   .character-card { width: 150px; padding: 16px 12px; }
-  .faction-char-card { width: 140px; padding: 12px; }
+  .faction-char-card { width: auto; min-width: 0; padding: 12px; }
 
   /* Codex: three-column grid */
   .codex-content {
@@ -1985,7 +1999,7 @@ canvas {
   cursor: default;
 }
 
-/* Shop — button classes / reroll disabled / lock ≥40px / inflated red (b11) */
+/* Shop — button classes / reroll disabled / lock ≥40px / unaffordable red (b11) */
 .shop-item-actions { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
 .shop-item-type { font-size: 10px; color: var(--muted); }
 .shop-item-sold { color: #44dd44; font-size: 12px; }
@@ -1998,9 +2012,13 @@ canvas {
 .shop-lock-btn.locked { color: #44aaff; }
 .shop-lock-btn.unlocked { color: #666; }
 .shop-lock-btn.unlocked:hover { color: var(--muted-light); }
-.shop-item-btn.inflated { border-color: #ff5555; color: #ff6666; background: rgba(255,85,85,0.12); }
-.shop-item-btn.inflated:hover:not(:disabled) { background: rgba(255,85,85,0.22); }
-.shop-item-btn.inflated:disabled { border-color: rgba(255,85,85,0.35); color: rgba(255,102,102,0.45); }
+/* 买不起: 红字语义(红=买不起,与通胀无关; 通胀仅由顶部提示展示)。
+   按钮同时带 disabled,此处以更高特异性覆盖 .shop-item-btn:disabled 的灰色 */
+.shop-item-btn.unaffordable,
+.shop-item-btn.unaffordable:disabled {
+  border-color: #ff5555; color: #ff6666; background: rgba(255,85,85,0.12);
+}
+.shop-item-btn.unaffordable:hover:not(:disabled) { background: rgba(255,85,85,0.22); }
 #shop-action-row { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 4px; }
 #shop-reroll-btn { width: auto; padding: 10px 20px; font-size: 13px; min-width: 160px; }
 #shop-reroll-btn:disabled {
@@ -2547,6 +2565,12 @@ canvas {
   .faction-char-card {
     min-height: 44px;
     min-width: 44px;
+  }
+  /* 窄屏: minmax 88px —— 320px 视口下 auto-fill 出 3 列,列宽约 95px 且 ≥44px 触控,
+     卡片不重叠(宽度由 track 决定) */
+  .faction-char-row {
+    grid-template-columns: repeat(auto-fill, minmax(88px, 1fr));
+    gap: 8px;
   }
 }
 

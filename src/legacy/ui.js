@@ -1760,7 +1760,7 @@ class UIManager {
     var boss = null;
     if (game.enemies) {
       for (var i = 0; i < game.enemies.length; i++) {
-        if (game.enemies[i].active && game.enemies[i].isBoss) {
+        if (game.enemies[i].active && (game.enemies[i].isBoss || game.enemies[i].isMidBoss)) {
           boss = game.enemies[i];
           break;
         }
