@@ -1,0 +1,200 @@
+/**
+ * 数据段 GAME_CONFIG.BALANCE — 机械迁移自 src/legacy/config.js(值零改动)。
+ */
+/**
+ * 数值平衡参数。
+ */
+interface BalanceConfig {
+  CANVAS_WIDTH: number;
+  CANVAS_HEIGHT: number;
+  PLAYER_BASE_HP: number;
+  PLAYER_BASE_LIFESTEAL: number;
+  PLAYER_BASE_SPEED: number;
+  PLAYER_POINTER_LERP: number;
+  PLAYER_POINTER_LERP_MOBILE: number;
+  PLAYER_BULLET_SPEED_DEFAULT: number;
+  PLAYER_INVINCIBLE_MS: number;
+  PLAYER_SHIELD_INVINCIBLE_MS: number;
+  PLAYER_HITBOX_RADIUS: number;
+  XP_PER_KILL_BASE: number;
+  XP_CURVE: number[];
+  DIFFICULTY_INTERVAL: number;
+  DIFFICULTY_MULTIPLIER: number;
+  MAX_DIFFICULTY: number;
+  DIFFICULTY_BULLET_SPEED: number;
+  DIFFICULTY_ENEMY_HP: number;
+  DIFFICULTY_SPAWN_RATE: number;
+  ENEMY_BULLET_DAMAGE: number;
+  COLLISION_DAMAGE: number;
+  EARLY_GAME_DURATION: number;
+  LOW_HP_THRESHOLD: number;
+  SCREEN_SHAKE_DECAY: number;
+  MAX_PARTICLES: number;
+  BOSS_SCORE_THRESHOLD: number;
+  BOSS_INTERVAL_SCORE: number;
+  MAX_BOSS_HP_MULTIPLIER: number;
+  COMBO_TIMEOUT: number;
+  COMBO_MULTIPLIER: number;
+  BOSS_SCALE_PER_KILL: number;
+  BOSS_DMG_PER_KILL: number;
+  FIRST_BOSS_HP_MULTIPLIER: number;
+  STAR_COIN_MILESTONES: Array<{ minutes: number; bonus: number }>;
+  MID_GAME_DURATION: number;
+  DIFFICULTY_EARLY_RATE: number;
+  DIFFICULTY_MID_RATE: number;
+  DIFFICULTY_LATE_RATE: number;
+  NORMAL_ENEMY_DAMAGE_CAP: number;
+  ELITE_ENEMY_DAMAGE_CAP: number;
+  BOSS_DAMAGE_CAP: number;
+  EARLY_PHASE_END: number;
+  EARLY_HP_MULTIPLIER: number;
+  EARLY_XP_MULTIPLIER: number;
+  EARLY_DROP_MULTIPLIER: number;
+  MID_PHASE_END: number;
+  LATE_DIFFICULTY_SCALE: number;
+  BOSS_FIRST_HP_SCALE: number;
+  BOSS_SCALING_PER_KILL: number;
+  POOL_BULLETS: number;
+  POOL_ENEMIES: number;
+  POOL_PARTICLES: number;
+  POOL_BULLETS_MOBILE: number;
+  POOL_ENEMIES_MOBILE: number;
+  POOL_PARTICLES_MOBILE: number;
+  COLLISION_GRID_COLS: number;
+  COLLISION_GRID_ROWS: number;
+  LOW_FPS_THRESHOLD: number;
+  LOW_FPS_DURATION: number;
+  LOW_FPS_CHECK_INTERVAL: number;
+  LOW_PERF_PARTICLE_REDUCTION: number;
+  LOW_PERF_MAX_ENEMIES: number;
+  LOW_PERF_MAX_BULLETS: number;
+  MAX_WEAPON_SLOTS: number;
+  MAX_PASSIVE_SLOTS: number;
+  WEAPON_SLOT_COST: number[];
+  PASSIVE_SLOT_COST: number[];
+  MAX_WEAPON_SLOT_TOTAL: number;
+  MAX_PASSIVE_SLOT_TOTAL: number;
+  MAX_DAMAGE_NUMBERS: number;
+  MAX_DAMAGE_NUMBERS_MOBILE: number;
+  DAMAGE_NUMBER_CELL_MS: number;
+  DAMAGE_NUMBER_MAX_LIFE: number;
+  [key: string]: unknown;
+}
+export const BALANCE = {
+
+    CANVAS_WIDTH: 600,
+    CANVAS_HEIGHT: 900,
+    PLAYER_BASE_HP: 150,
+  PLAYER_BASE_LIFESTEAL: 0.05,  // Base 5% lifesteal for sustain
+    PLAYER_BASE_SPEED: 280,
+    PLAYER_POINTER_LERP: 0.62,
+    PLAYER_POINTER_LERP_MOBILE: 0.72,
+    PLAYER_BULLET_SPEED_DEFAULT: 520,
+    PLAYER_INVINCIBLE_MS: 2000,
+    PLAYER_SHIELD_INVINCIBLE_MS: 300,
+    PLAYER_HITBOX_RADIUS: 8,
+    XP_PER_KILL_BASE: 10,
+    XP_CURVE: [0, 40, 90, 160, 250, 375, 525, 700, 925, 1200, 3050, 3800, 4700, 5750, 7000, 8500, 10200, 12200, 14600, 17500,
+      21000, 25000, 30000, 36000, 43000, 51000, 60000, 70000, 82000, 96000, 112000, 130000, 150000, 172000, 197000, 225000,
+      256000, 290000, 328000, 370000, 416000, 466000, 520000, 580000, 645000, 715000, 790000, 870000, 955000, 1045000,
+      // 扩展等级 51-100(从 50 级起连续: 每级 ×1.12)
+      1170400, 1310848, 1468150, 1644328, 1841647, 2062645, 2310162, 2587382, 2897867, 3245611,
+      3635085, 4071295, 4559850, 5107032, 5719876, 6406261, 7175013, 8036014, 9000336, 10080376,
+      11290021, 12644824, 14162203, 15861667, 17765067, 19896875, 22284500, 24958640, 27953677, 31308119,
+      35065093, 39272904, 43985652, 49263931, 55175602, 61796675, 69212276, 77517749, 86819879, 97238264,
+      108906856, 121975679, 136612760, 153006291, 171367046, 191931092, 214962823, 240758361, 269649365, 302007288
+    ],
+    DIFFICULTY_INTERVAL: 45000,
+    DIFFICULTY_MULTIPLIER: 0.05,
+    MAX_DIFFICULTY: 100,
+    DIFFICULTY_BULLET_SPEED: 0.02,
+    DIFFICULTY_ENEMY_HP: 0.04,
+    DIFFICULTY_SPAWN_RATE: 0.05,
+    ENEMY_BULLET_DAMAGE: 8,
+    COLLISION_DAMAGE: 12,
+    EARLY_GAME_DURATION: 300000, // 5分钟
+    LOW_HP_THRESHOLD: 0.3,       // 低血量阈值
+    SCREEN_SHAKE_DECAY: 0.9,
+    MAX_PARTICLES: 300,
+    BOSS_SCORE_THRESHOLD: 5000,
+    BOSS_INTERVAL_SCORE: 20000,
+    MAX_BOSS_HP_MULTIPLIER: 5.0,
+    COMBO_TIMEOUT: 3000,
+    COMBO_MULTIPLIER: 0.1,
+
+    // ============ D4: Boss 缩放 ============
+    BOSS_SCALE_PER_KILL: 0.12,
+    BOSS_DMG_PER_KILL: 0.08,
+    FIRST_BOSS_HP_MULTIPLIER: 0.7,
+    STAR_COIN_MILESTONES: [
+      { minutes: 10, bonus: 50 },
+      { minutes: 20, bonus: 150 },
+      { minutes: 30, bonus: 300 },
+    ],
+
+    // ============ D1: 基于时间的难度 ============
+    MID_GAME_DURATION: 900,
+    DIFFICULTY_EARLY_RATE: 0.002,
+    DIFFICULTY_MID_RATE: 0.003,
+    DIFFICULTY_LATE_RATE: 0.005,
+
+    // ============ 伤害上限(防秒杀) ============
+    // 单次命中可造成的玩家 HP 最大百分比(应用所有修正后)
+    NORMAL_ENEMY_DAMAGE_CAP: 0.30,   // Normal enemies: max 30% HP per hit
+    ELITE_ENEMY_DAMAGE_CAP: 0.50,    // Elite/sniper enemies: max 50% HP per hit
+    BOSS_DAMAGE_CAP: 1.0,            // Bosses can still one-shot with special attacks
+
+    // ============ 难度曲线配置 ============
+    // 前期(0-5分钟)：轻松上手
+    EARLY_PHASE_END: 300000,       // 前期结束时间(ms) = 5分钟
+    EARLY_HP_MULTIPLIER: 0.8,      // 前期敌人HP×0.8
+    EARLY_XP_MULTIPLIER: 1.2,      // 前期经验×1.2
+    EARLY_DROP_MULTIPLIER: 1.5,    // 前期掉率×1.5
+    // 中期(5-15分钟)：标准难度，无额外修正
+    MID_PHASE_END: 900000,         // 中期结束时间(ms) = 15分钟
+    // 后期(15分钟+)：难度逐渐提升
+    LATE_DIFFICULTY_SCALE: 0.08,   // 后期每分钟额外难度系数
+    // Boss难度递增
+    BOSS_FIRST_HP_SCALE: 0.7,      // 第一个Boss HP×0.7(简单)
+    BOSS_SCALING_PER_KILL: 0.12,   // 每击败一个Boss，后续Boss难度+12%
+
+    // ============ 性能优化配置 ============
+    // 对象池扩容
+  POOL_BULLETS: 400,
+  POOL_ENEMIES: 80,
+  POOL_PARTICLES: 250,
+  // 手机/平板缩小对象池(在 core.js init 中自动检测)
+  POOL_BULLETS_MOBILE: 150,
+  POOL_ENEMIES_MOBILE: 35,
+  POOL_PARTICLES_MOBILE: 80,
+
+    // 碰撞网格配置 (16x24空间网格, 每格约37x37px)
+    COLLISION_GRID_COLS: 16,
+    COLLISION_GRID_ROWS: 24,
+
+    // 低性能检测阈值
+    LOW_FPS_THRESHOLD: 30,         // 帧率阈值
+    LOW_FPS_DURATION: 3000,        // 持续时间(毫秒)
+    LOW_FPS_CHECK_INTERVAL: 500,   // 检测间隔(毫秒)
+
+    // 低性能模式限制
+    LOW_PERF_PARTICLE_REDUCTION: 0.3,  // 粒子减少70%
+    LOW_PERF_MAX_ENEMIES: 25,          // 敌人上限
+    LOW_PERF_MAX_BULLETS: 120,
+
+    // ============ 武器槽配置 ============
+    MAX_WEAPON_SLOTS: 6,
+    MAX_PASSIVE_SLOTS: 6,
+    // 槽位扩展费用(金币): 槽位索引 → 费用(免费/基础槽为 0)
+    WEAPON_SLOT_COST: [0, 0, 0, 0, 0, 0, 0, 300, 600],
+    PASSIVE_SLOT_COST: [0, 0, 0, 0, 0, 0, 0, 250, 500],
+    MAX_WEAPON_SLOT_TOTAL: 8,
+    MAX_PASSIVE_SLOT_TOTAL: 8,
+
+    // 飘字性能预算（不降低画质，只限制同屏数量）
+    MAX_DAMAGE_NUMBERS: 48,
+    MAX_DAMAGE_NUMBERS_MOBILE: 30,
+    DAMAGE_NUMBER_CELL_MS: 65,
+    DAMAGE_NUMBER_MAX_LIFE: 750,
+  
+} satisfies BalanceConfig;
