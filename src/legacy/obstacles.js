@@ -4,9 +4,11 @@
 // 新建文件(legacy 重构 2026-08): 障碍物作为独立实体,所有障碍逻辑集中于此文件。
 //
 // Obstacle 实体(engine 通用实体协议: category/active/drawLayer/update/draw):
-//   - 类型可配: asteroid(小/中/大, 半径 20/35/55)、crystal(阻挡型, 不可破坏)、
+//   - 类型可配: asteroid(小/中/大, 半径 20/35/55)、crystal(高血量阻挡型, 800hp)、
 //     debris(慢速漂移, 半径 15)
-//   - hp: 可破坏型 50/150/400; crystal 不可破坏(indestructible)
+//   - hp: 全部可破坏(50/150/400/800/50); 无不可破坏型(indestructible 恒 false)
+//   - speed: 全部带漂移速度(22/16/12/20/18), 场地内反弹
+//   - 波次换位: 每 5 波清场重刷(ObstacleSpawner.spawnField 检测波次, 障碍重新随机布置)
 //   - damageOnTouch: 触碰伤害, 默认 = GAME_CONFIG.BALANCE.COLLISION_DAMAGE (12)
 //   - touchCooldownMs: 触碰冷却 1000ms, 防止连续扣血
 //   - blocksBullets: true=阻挡玩家子弹(命中即消耗) / false=放行(仍受弹幕伤害)
@@ -23,6 +25,8 @@
 //   - 生成于 600×900 场地内, 避开底部玩家出生区(y>750 区域不生成), 与已有
 //     障碍保持间距
 //   - 无尽模式(__endlessMode)每 10 波 +3 个; 场上同时存在封顶 20 个
+//   - 波次换位: 每 5 波(waveNumber >= _lastRepositionWave + 5)先 _clearField()
+//     清场, 再按当前波重新生成, 障碍位置全部重新随机
 //
 // 挂载: enemies.js WaveSpawner._startNewWave 每波开始时调用
 //   window.ObstacleSpawner.spawnField(waveNumber) — 调用方带守卫,
@@ -31,10 +35,12 @@
 
 // ---- 障碍物类型定义(可配) ----
 var OBSTACLE_DEFS = {
-  asteroidSmall:  { radius: 20, hp: 50,  speed: 0,  blocksBullets: true,  color: '#8d8d8d', fill: '#5c5c5c', type: 'asteroid' },
-  asteroidMedium: { radius: 35, hp: 150, speed: 0,  blocksBullets: true,  color: '#7d7d7d', fill: '#505050', type: 'asteroid' },
-  asteroidLarge:  { radius: 55, hp: 400, speed: 0,  blocksBullets: true,  color: '#6d6d6d', fill: '#454545', type: 'asteroid' },
-  crystal:        { radius: 24, hp: null, speed: 0, blocksBullets: true,  color: '#aaddff', fill: '#4488ff', type: 'crystal' },
+  // 全部障碍可破坏(hp 恒为数值, 无 null/Infinity)且带漂移速度(漂移+bounce 块在
+  // Obstacle.update 内自包含, speed>0 自动生效)。
+  asteroidSmall:  { radius: 20, hp: 50,  speed: 22, blocksBullets: true,  color: '#8d8d8d', fill: '#5c5c5c', type: 'asteroid' },
+  asteroidMedium: { radius: 35, hp: 150, speed: 16, blocksBullets: true,  color: '#7d7d7d', fill: '#505050', type: 'asteroid' },
+  asteroidLarge:  { radius: 55, hp: 400, speed: 12, blocksBullets: true,  color: '#6d6d6d', fill: '#454545', type: 'asteroid' },
+  crystal:        { radius: 24, hp: 800, speed: 20, blocksBullets: true,  color: '#aaddff', fill: '#4488ff', type: 'crystal' },
   debris:         { radius: 15, hp: 50,  speed: 18, blocksBullets: false, color: '#a08a6a', fill: '#7a6a52', type: 'debris' },
 };
 
@@ -56,7 +62,7 @@ function Obstacle(opts, y, radius, hp) {
   this.x = opts.x || 0;
   this.y = opts.y || 0;
   this.radius = opts.radius || def.radius;
-  this.hp = (opts.hp !== undefined) ? opts.hp : def.hp;
+  this.hp = (opts.hp !== undefined && opts.hp !== null) ? opts.hp : (def.hp || 100); // 回退保证永不 null
   this.indestructible = (this.hp === null || this.hp === Infinity);
   this.maxHp = this.indestructible ? null : this.hp;
   this.speed = (opts.speed !== undefined) ? opts.speed : def.speed; // debris 慢速漂移
@@ -260,6 +266,8 @@ Obstacle.prototype.draw = function(ctx) {
 var ObstacleSpawner = {
   // 场上同时存在封顶
   MAX_ACTIVE: 20,
+  // 上次换位波次: 每 5 波清场重刷一次(障碍重新随机布置)
+  _lastRepositionWave: 0,
 
   /**
    * 按波次生成障碍场
@@ -271,6 +279,12 @@ var ObstacleSpawner = {
     var game = window.game;
     if (!game || game.scene !== GAME_CONFIG.SCENES.GAMEPLAY) return 0;
     waveNumber = waveNumber || 1;
+
+    // --- 波次换位: 每 5 波删除现有障碍并重新随机布置 ---
+    if (waveNumber >= this._lastRepositionWave + 5) {
+      this._clearField();
+      this._lastRepositionWave = waveNumber;
+    }
 
     if (typeof count !== 'number') {
       // 基础 3-8 个, 随波次递增
@@ -318,6 +332,20 @@ var ObstacleSpawner = {
       spawned++;
     }
     return spawned;
+  },
+
+  // 清场: 删除场上全部障碍实体(active=false + removeEntity), 供波次换位使用
+  _clearField: function() {
+    var game = window.game;
+    if (!game) return;
+    var obstacles = game.obstacles || [];
+    for (var i = obstacles.length - 1; i >= 0; i--) {
+      var o = obstacles[i];
+      if (o && o.active) {
+        o.active = false;
+        if (typeof game.removeEntity === 'function') game.removeEntity(o);
+      }
+    }
   },
 
   // 按波次选择障碍类型(重型/阻挡型权重随波次递增)
