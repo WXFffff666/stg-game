@@ -9,7 +9,7 @@
  *      三断点覆盖:≤480 / 481-1023 / ≥1024
  *   3. .faction-char-card 无固定像素宽(宽度完全由 grid track 决定 → 320px 不重叠)
  *   4. 数值模拟:320px 视口下列数 ≥2 且每列宽 ≥44px(触控目标,不重叠)
- *   5. .shop-item-btn.unaffordable 红色样式存在(红=买不起,替代 inflated 无条件红)
+ *   5. .shop-item-btn.unaffordable 红字样式已删除(T9 价格统一黄色,买不起走 .flash-red 爆红)
  *   6. .shop-item-btn.inflated 不再无条件标红(死代码,移除或中性化)
  */
 import { readFileSync } from 'node:fs';
@@ -139,11 +139,14 @@ if (m480 !== null) {
   assert(false, '320px 数值模拟需要 ≤480px 断点的 minmax 值');
 }
 
-// ---- 5. 商店买不起按钮: unaffordable 红 + inflated 不再无条件红 ----
+// ---- 5. 商店买不起按钮: unaffordable 红已删 + flash-red 爆红替代 + inflated 不再无条件红 ----
 console.log('\n[5] 商店买不起按钮样式');
 const unaff = rulesFor(mainCss, '.shop-item-btn.unaffordable');
-assert(unaff.length >= 1 && unaff.some((r) => /#ff5555|#ff6666/.test(r)),
-  `.shop-item-btn.unaffordable 红色样式存在 (红=买不起, 替代 inflated 无条件红)`);
+assert(unaff.length === 0,
+  `.shop-item-btn.unaffordable 红色样式已删除 (T9 价格统一黄色,买不起点击爆红提示)`);
+const flashRed = rulesFor(mainCss, '.shop-item-btn.flash-red');
+assert(flashRed.length >= 1 && /@keyframes flash-red/.test(mainCss),
+  `.shop-item-btn.flash-red 爆红样式与动画存在 (替代 unaffordable 红字)`);
 const inflated = rulesFor(mainCss, '.shop-item-btn.inflated');
 assert(inflated.every((r) => !/#ff5555|#ff6666/.test(r)),
   `.shop-item-btn.inflated 不再无条件标红 (死代码已移除或中性化; 现存 ${inflated.length} 条规则)`);

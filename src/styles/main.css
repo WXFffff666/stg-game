@@ -1995,11 +1995,11 @@ canvas {
   background: var(--surface); cursor: not-allowed;
 }
 .shop-item-btn.max-level {
-  border-color: #44dd44; color: #44dd44; background: rgba(68,221,68,0.1);
+  border-color: var(--gold); color: var(--gold); background: rgb(from var(--gold) r g b / 0.15);
   cursor: default;
 }
 
-/* Shop — button classes / reroll disabled / lock ≥40px / unaffordable red (b11) */
+/* Shop — button classes / reroll disabled / lock ≥40px (b11) */
 .shop-item-actions { display: flex; flex-direction: column; gap: 4px; align-items: flex-end; }
 .shop-item-type { font-size: 10px; color: var(--muted); }
 .shop-item-sold { color: #44dd44; font-size: 12px; }
@@ -2012,13 +2012,16 @@ canvas {
 .shop-lock-btn.locked { color: #44aaff; }
 .shop-lock-btn.unlocked { color: #666; }
 .shop-lock-btn.unlocked:hover { color: var(--muted-light); }
-/* 买不起: 红字语义(红=买不起,与通胀无关; 通胀仅由顶部提示展示)。
-   按钮同时带 disabled,此处以更高特异性覆盖 .shop-item-btn:disabled 的灰色 */
-.shop-item-btn.unaffordable,
-.shop-item-btn.unaffordable:disabled {
-  border-color: #ff5555; color: #ff6666; background: rgba(255,85,85,0.12);
+/* T9: 商店价格统一黄色(默认样式),不再使用红色 unaffordable 样式。
+   买不起时点击按钮触发 .flash-red 爆红闪烁 + toast 提示 */
+.shop-item-btn.flash-red {
+  border-color: #ff4444; color: #ff4444;
+  animation: flash-red 0.5s;
 }
-.shop-item-btn.unaffordable:hover:not(:disabled) { background: rgba(255,85,85,0.22); }
+@keyframes flash-red {
+  0%   { background: rgba(255,68,68,0.5); transform: scale(1.05); }
+  100% { background: rgb(from var(--gold) r g b / 0.15); transform: scale(1); }
+}
 #shop-action-row { display: flex; gap: 12px; align-items: center; justify-content: center; margin-top: 4px; }
 #shop-reroll-btn { width: auto; padding: 10px 20px; font-size: 13px; min-width: 160px; }
 #shop-reroll-btn:disabled {
