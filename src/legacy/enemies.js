@@ -74,6 +74,12 @@ class Enemy {
     this.startX = this.x;
     this.moveTimer = 0;
 
+    // T27: 多方向入场 — 入场漂移(从屏幕外边缘飞向竞技场中心附近)与时长(ms)。
+    // 由 WaveSpawner._spawnGroup 按 entryEdges 随机边计算并注入,入场期间
+    // 替代 AI 移动(见 _executeAI 顶部)。
+    this._entryDir = opts.entryDir || null;
+    this._entryTimer = opts.entryTimer || 0;
+
     // D2: 敌人等级系统 - 随玩家等级 ± 随机波动缩放
     var _skillManager = window.skillManager || (window.game ? window.game.skillManager : null);
     this.enemyLevel = Math.max(1, Math.floor((_skillManager ? _skillManager.level : 1) + Math.random() * 6 - 3));
@@ -812,6 +818,17 @@ class Enemy {
   _executeAI(dt, game) {
     const player = game.player;
     const cfg = GAME_CONFIG.BALANCE;
+
+    // --- T27: 多方向入场漂移 — 从屏幕外边缘飞入竞技场(入场期间替代 AI 移动)。
+    // 方向向量指向竞技场中心附近; 时长结束后交还 AI 正常行为。 ---
+    if (this._entryDir && this._entryTimer > 0) {
+      const entrySpeed = Math.max(this.speed || 100, 180) * 1.4;
+      this.x += this._entryDir.x * entrySpeed * dt;
+      this.y += this._entryDir.y * entrySpeed * dt;
+      this._entryTimer -= dt * 1000;
+      if (this._entryTimer <= 0) this._entryDir = null;
+      return;
+    }
 
     // --- AI 行为覆盖(策略行为) ---
     if (this.aiBehavior && player && player.active) {
@@ -6045,6 +6062,13 @@ class WaveSpawner {
     if (this.waveNumber % 5 === 0 && this.waveNumber % 10 !== 0) {
       this._triggerEnvironmentEvent(game);
     }
+
+    // T21: 固定障碍物 — 每波开始时生成障碍场(3-8 个,无尽模式每 10 波 +3,
+    // 封顶同时 20 个)。守卫存在: obstacles.js 未加载时波次系统照常运行。
+    if (typeof window.ObstacleSpawner === 'object' && window.ObstacleSpawner &&
+        typeof window.ObstacleSpawner.spawnField === 'function') {
+      window.ObstacleSpawner.spawnField(this.waveNumber);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -6233,6 +6257,91 @@ class WaveSpawner {
     return Math.min(baseMax + waveBonus, cap);
   }
 
+  // ---------------------------------------------------------------------------
+  // T27: 多怪种波次生成 — 组成配置解析
+  // 每波配置(WAVES.compositions[waveNumber])优先, 无则用默认
+  // (WAVES.compositionDefault), 再回退 enemyPool 全池。
+  // ---------------------------------------------------------------------------
+  _getWaveComposition() {
+    const w = GAME_CONFIG.WAVES;
+    if (!w) return null;
+    if (w.compositions && w.compositions[this.waveNumber] && w.compositions[this.waveNumber].length) {
+      return w.compositions[this.waveNumber];
+    }
+    if (w.compositionDefault && w.compositionDefault.length) {
+      return w.compositionDefault;
+    }
+    return null;
+  }
+
+  // 按权重混合挑选 2-3 种不同敌人类型(组成配置过滤 minWave 与池内存在性)
+  _pickMixedTypes(available) {
+    const comp = this._getWaveComposition();
+    let source = available;
+    if (comp && comp.length) {
+      const filtered = [];
+      const pool = GAME_CONFIG.WAVES.enemyPool || {};
+      for (const c of comp) {
+        if (!c || !c.type) continue;
+        if (c.minWave && this.waveNumber < c.minWave) continue;
+        if (!pool[c.type]) continue;
+        filtered.push({ id: c.type, weight: c.weight || 1 });
+      }
+      if (filtered.length > 0) source = filtered;
+    }
+
+    const numTypes = 2 + Math.floor(Math.random() * 2); // 2-3 种
+    const chosen = [];
+    const chosenIds = [];
+    for (let t = 0; t < numTypes; t++) {
+      const remaining = [];
+      let tw = 0;
+      for (const e of source) {
+        if (chosenIds.indexOf(e.id) >= 0) continue;
+        remaining.push(e);
+        tw += e.weight;
+      }
+      if (remaining.length === 0) break;
+      let roll = Math.random() * tw;
+      let picked = remaining[remaining.length - 1];
+      for (const e of remaining) {
+        roll -= e.weight;
+        if (roll <= 0) { picked = e; break; }
+      }
+      chosen.push(picked);
+      chosenIds.push(picked.id);
+    }
+    return chosen;
+  }
+
+  // T27: 随机选一个入场边缘(WAVES.entryEdges, 默认上方)
+  _pickEntryEdge() {
+    const edges = (GAME_CONFIG.WAVES && GAME_CONFIG.WAVES.entryEdges) || ['top'];
+    if (!edges.length) return 'top';
+    return edges[Math.floor(Math.random() * edges.length)];
+  }
+
+  // T27: 计算侧边/斜角入场的漂移信息(速度矢量指向竞技场中心附近)与
+  // 警告箭头的屏幕内显示位置。顶部入场返回空(保留原行为)。
+  _computeEntryInfo(pos, cfg, enemyConfig) {
+    if (!pos.edge || pos.edge === 'top') {
+      return { dir: null, timer: 0, warnX: undefined, warnY: undefined };
+    }
+    // 目标点: 竞技场中心附近(中上部)
+    const targetX = cfg.CANVAS_WIDTH * (0.35 + Math.random() * 0.3);
+    const targetY = cfg.CANVAS_HEIGHT * (0.3 + Math.random() * 0.25);
+    const dx = targetX - pos.x;
+    const dy = targetY - pos.y;
+    const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+    const dir = { x: dx / dist, y: dy / dist };
+    const entrySpeed = Math.max(enemyConfig.speed || 100, 180) * 1.4;
+    const timer = Math.max(400, Math.min(2500, (dist / entrySpeed) * 1000));
+    // 警告箭头显示在屏幕边缘内(实际生成点仍在屏幕外)
+    const warnX = pos.x < 0 ? 12 : (pos.x > cfg.CANVAS_WIDTH ? cfg.CANVAS_WIDTH - 12 : pos.x);
+    const warnY = pos.y < 0 ? 12 : (pos.y > cfg.CANVAS_HEIGHT ? cfg.CANVAS_HEIGHT - 12 : pos.y);
+    return { dir: dir, timer: timer, warnX: warnX, warnY: warnY };
+  }
+
   _spawnWaveGroup(game, difficulty, spawnRules) {
     let activeEnemies = 0;
     for (let i = 0; i < game.enemies.length; i++) {
@@ -6251,42 +6360,36 @@ class WaveSpawner {
 
     // 构建本波可用的敌人列表
     const available = [];
-    let totalWeight = 0;
     for (const [enemyId, config] of Object.entries(pool)) {
       if (this.waveNumber >= config.minWave) {
         available.push({ id: enemyId, weight: config.weight });
-        totalWeight += config.weight;
       }
     }
 
     if (available.length === 0) return;
 
-    // 随机选择敌人类型
-    let roll = Math.random() * totalWeight;
-    let selected = available[0];
-    for (const entry of available) {
-      roll -= entry.weight;
-      if (roll <= 0) {
-        selected = entry;
-        break;
-      }
-    }
+    // T27: 按组成配置按权重混合 2-3 种敌人类型(替换"每波单一种"逻辑)
+    const chosenTypes = this._pickMixedTypes(available);
 
-    // 确定带随机波动的生成数量
+    // 确定带随机波动的本波生成总数(拆分到多个类型)
     const baseCount = Math.ceil(GAME_CONFIG.WAVES.spawnCountBase + this.waveNumber * GAME_CONFIG.WAVES.spawnCountPerWave);
     const variance = GAME_CONFIG.WAVES.spawnCountVariance || 0.3;
-    const count = Math.max(1, Math.floor(baseCount * (1 + (Math.random() * 2 - 1) * variance)));
+    const total = Math.max(chosenTypes.length, Math.floor(baseCount * (1 + (Math.random() * 2 - 1) * variance)));
+    const perType = Math.max(1, Math.floor(total / chosenTypes.length));
 
-    // 创建生成模板
-    const template = {
-      enemy: selected.id,
-      count: Math.min(count, 5), // Cap at 5 per group
-      spacing: 60 + Math.random() * 40, // Random spacing 60-100
-      pattern: ['line', 'v', 'circle', 'random'][Math.floor(Math.random() * 4)], // Random pattern
-    };
-
-    const spawned = this._spawnGroup(game, template, difficulty);
-    this.waveEnemiesSpawned += spawned;
+    for (let t = 0; t < chosenTypes.length; t++) {
+      const entry = chosenTypes[t];
+      // 余数补给第一组,每组封顶 5
+      const groupCount = Math.min(perType + (t === 0 ? total - perType * chosenTypes.length : 0), 5);
+      // 创建生成模板
+      const template = {
+        enemy: entry.id,
+        count: groupCount,
+        spacing: 60 + Math.random() * 40, // Random spacing 60-100
+        pattern: ['line', 'v', 'circle', 'random'][Math.floor(Math.random() * 4)], // Random pattern
+      };
+      this.waveEnemiesSpawned += this._spawnGroup(game, template, difficulty);
+    }
   }
 
   // 旧版生成系统(兜底)
@@ -6395,38 +6498,33 @@ class WaveSpawner {
     }
 
     const available = [];
-    let totalWeight = 0;
     for (const [enemyId, config] of Object.entries(pool)) {
       if (this.waveNumber >= config.minWave) {
         available.push({ id: enemyId, weight: config.weight });
-        totalWeight += config.weight;
       }
     }
     if (available.length === 0) return;
 
-    let roll = Math.random() * totalWeight;
-    let selected = available[0];
-    for (const entry of available) {
-      roll -= entry.weight;
-      if (roll <= 0) {
-        selected = entry;
-        break;
-      }
-    }
+    // T27: 按组成配置按权重混合 2-3 种敌人类型(与普通波一致的多怪种)
+    const chosenTypes = this._pickMixedTypes(available);
 
     const baseCount = Math.ceil(GAME_CONFIG.WAVES.spawnCountBase + this.waveNumber * GAME_CONFIG.WAVES.spawnCountPerWave);
     const variance = GAME_CONFIG.WAVES.spawnCountVariance || 0.3;
-    const count = Math.max(1, Math.floor(baseCount * countScale * (1 + (Math.random() * 2 - 1) * variance)));
+    const total = Math.max(chosenTypes.length, Math.floor(baseCount * countScale * (1 + (Math.random() * 2 - 1) * variance)));
+    const perType = Math.max(1, Math.floor(total / chosenTypes.length));
 
-    const template = {
-      enemy: selected.id,
-      count: Math.min(count, 6),
-      spacing: 50 + Math.random() * 40,
-      pattern: ['line', 'v', 'circle', 'random', 'wave'][Math.floor(Math.random() * 5)],
-    };
-
-    const spawned = this._spawnGroup(game, template, difficulty);
-    this.waveEnemiesSpawned += spawned;
+    for (let t = 0; t < chosenTypes.length; t++) {
+      const entry = chosenTypes[t];
+      // 余数补给第一组,每组封顶 6(密集波放宽)
+      const groupCount = Math.min(perType + (t === 0 ? total - perType * chosenTypes.length : 0), 6);
+      const template = {
+        enemy: entry.id,
+        count: groupCount,
+        spacing: 50 + Math.random() * 40,
+        pattern: ['line', 'v', 'circle', 'random', 'wave'][Math.floor(Math.random() * 5)],
+      };
+      this.waveEnemiesSpawned += this._spawnGroup(game, template, difficulty);
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -6587,13 +6685,19 @@ class WaveSpawner {
 
     for (const pos of positions) {
       // 排队入场警告: 生成前 0.5 秒红色箭头
+      // T27: 侧边/斜角入场的警告箭头显示在屏幕边缘内,实际生成点仍在屏幕外
+      const entry = this._computeEntryInfo(pos, cfg, enemyConfig);
       this._spawnWarnings.push({
-        x: pos.x,
-        y: pos.y,
+        x: (entry.warnX !== undefined) ? entry.warnX : pos.x,
+        y: (entry.warnY !== undefined) ? entry.warnY : pos.y,
+        spawnX: pos.x,
+        spawnY: pos.y,
         timer: 0,
         duration: this.WARNING_DURATION,
         config: enemyConfig,
         difficulty: difficulty,
+        entryDir: entry.dir,
+        entryTimer: entry.timer,
       });
     }
     return count;
@@ -6692,6 +6796,30 @@ class WaveSpawner {
       }
     }
 
+    // T27: 多方向入场 — 为每只敌人随机分配入场边缘(顶部入场保留原行为)。
+    // topLeft/topRight 起点在屏幕外左上/右上角,速度矢量由 _computeEntryInfo
+    // 指向竞技场中心附近; left/right 从屏幕外左右侧飞入。
+    for (let i = 0; i < positions.length; i++) {
+      const edge = this._pickEntryEdge();
+      if (edge === 'top') continue; // 保留原有上方进入(向下)
+      const pos = positions[i];
+      const margin = 25 + Math.random() * 35;
+      if (edge === 'left') {
+        pos.x = -margin;
+        pos.y = 100 + Math.random() * (cfg.CANVAS_HEIGHT * 0.55);
+      } else if (edge === 'right') {
+        pos.x = cfg.CANVAS_WIDTH + margin;
+        pos.y = 100 + Math.random() * (cfg.CANVAS_HEIGHT * 0.55);
+      } else if (edge === 'topLeft') {
+        pos.x = -margin;
+        pos.y = -margin;
+      } else if (edge === 'topRight') {
+        pos.x = cfg.CANVAS_WIDTH + margin;
+        pos.y = -margin;
+      }
+      pos.edge = edge;
+    }
+
     return positions;
   }
 
@@ -6727,7 +6855,15 @@ class WaveSpawner {
 
       if (w.timer >= w.duration) {
         // 警告过期: 生成敌人(特殊波次类型在此应用 hp/speed/弹幕修正)
-        const opts = { x: w.x, y: w.y };
+        // T27: 侧边/斜角入场使用屏幕外生成点(spawnX/spawnY)并注入入场漂移
+        const opts = {
+          x: (w.spawnX !== undefined) ? w.spawnX : w.x,
+          y: (w.spawnY !== undefined) ? w.spawnY : w.y,
+        };
+        if (w.entryDir) {
+          opts.entryDir = w.entryDir;
+          opts.entryTimer = w.entryTimer || 0;
+        }
         const config = this._applyWaveTypeMods(w.config);
         const enemy = createEnemy(opts, config, w.difficulty);
         game.addEntity(enemy);
@@ -6804,76 +6940,6 @@ class WaveSpawner {
   }
 }
 
-
-// =============================================================================
-// F1: 障碍物类
-// =============================================================================
-var Obstacle = function(x, y, radius, hp) {
-  this.x = x; this.y = y;
-  this.radius = radius || (25 + Math.random() * 25);
-  this.hp = hp || (80 + Math.floor(Math.random() * 120));
-  this.maxHp = this.hp;
-  this.active = true;
-  this.category = 'obstacle';
-  this.drawLayer = 3;
-  this.hitRadius = this.radius;
-  this._hitFlash = 0;
-};
-Obstacle.prototype = {
-  update: function(dt) {
-    if (!this.active) return;
-    if (this._hitFlash > 0) this._hitFlash -= dt;
-    if (this.hp <= 0) {
-      this.active = false;
-      if (window.ParticleSystem) ParticleSystem.explosion(this.x, this.y, 'small');
-    }
-  },
-  draw: function(ctx) {
-    if (!this.active) return;
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    var r = this.radius;
-    var points = 10;
-    var flash = this._hitFlash > 0;
-    ctx.beginPath();
-    for (var i = 0; i < points; i++) {
-      var angle = (Math.PI * 2 / points) * i;
-      var jitter = 0.65 + Math.random() * 0.35;
-      var px = Math.cos(angle) * r * jitter;
-      var py = Math.sin(angle) * r * jitter;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fillStyle = flash ? '#999' : '#666666';
-    ctx.fill();
-    ctx.strokeStyle = flash ? '#bbb' : '#888888';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    // 陨石坑
-    ctx.fillStyle = 'rgba(80,80,80,0.5)';
-    ctx.beginPath(); ctx.arc(-r * 0.2, -r * 0.15, r * 0.18, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(r * 0.25, r * 0.1, r * 0.13, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.arc(0, r * 0.3, r * 0.1, 0, Math.PI * 2); ctx.fill();
-    // 高光边缘
-    ctx.strokeStyle = 'rgba(255,255,255,0.15)';
-    ctx.lineWidth = 0.5;
-    ctx.beginPath();
-    ctx.arc(0, 0, r * 0.85, -Math.PI * 0.4, Math.PI * 0.2);
-    ctx.stroke();
-    // HP 条
-    if (this.hp < this.maxHp) {
-      var barW = r * 1.5, barH = 4;
-      var barX = -barW / 2, barY = -r - 10;
-      ctx.fillStyle = '#ff0000';
-      ctx.fillRect(barX, barY, barW, barH);
-      ctx.fillStyle = '#00ff00';
-      ctx.fillRect(barX, barY, barW * (this.hp / this.maxHp), barH);
-    }
-    ctx.restore();
-  },
-  onHit: function(dmg) { this.hp -= dmg; this._hitFlash = 0.1; }
-};
 
 // =============================================================================
 // F2: 伤害区域类
@@ -7194,8 +7260,7 @@ var EventManager = {
 if (typeof window !== 'undefined') {
   window.Enemy = Enemy;
   window.WaveSpawner = WaveSpawner;
-  // F1-F4 新实体类
-  window.Obstacle = Obstacle;
+  // F2-F4 新实体类(Obstacle 已移至 obstacles.js,由该文件导出)
   window.DamageZone = DamageZone;
   window.Destructible = Destructible;
   window.EventManager = EventManager;

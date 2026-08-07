@@ -20,6 +20,7 @@ import './legacy/player.js';
 import './legacy/bullets.js';
 import './legacy/weapons.js';
 import './legacy/enemies.js';
+import './legacy/obstacles.js'; // T21: 固定障碍物系统(Obstacle + ObstacleSpawner)
 import './legacy/items.js';
 import './legacy/skills.js';
 import './legacy/ui.js';

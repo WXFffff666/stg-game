@@ -3456,6 +3456,22 @@ const GAME_CONFIG = {
       timeBomb:   { weight: 7, minWave: 18 },
     },
 
+    // ============ 多怪种波次生成默认组成 (T27) ============
+    // 每波生成时按权重混合 2-3 种敌人类型(替换"每波单一种"逻辑)。
+    // 条目使用 config.js ENEMIES 中已存在的敌人 id; minWave 控制解锁波次。
+    // 优先取 WAVES.compositions[waveNumber](每波配置, 可扩展), 否则用本默认。
+    compositionDefault: [
+      { type: 'small', weight: 5, minWave: 1 },
+      { type: 'fastSmall', weight: 3, minWave: 1 },
+      { type: 'medium', weight: 2, minWave: 3 },
+      { type: 'tank', weight: 2, minWave: 12 },
+    ],
+
+    // ============ 敌人入场边缘 (T27) ============
+    // top(上方进入向下, 原行为)、topLeft/topRight(屏幕外左上/右上角斜向入场,
+    // 速度矢量指向竞技场中心附近)、left(左进右向)、right(右进左向)
+    entryEdges: ['top', 'topLeft', 'topRight', 'left', 'right'],
+
     // 每波生成数量: 基础 + 波次 × 乘数,带随机波动
     spawnCountBase: 5,
     spawnCountPerWave: 1.5,

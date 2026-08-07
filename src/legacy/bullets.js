@@ -44,6 +44,10 @@ class Bullet {
     this.pierceCount    = typeof props.pierceCount === 'number' ? props.pierceCount : 0;
     this.homingTarget   = props.homingTarget   || null;
     this.homingStrength = props.homingStrength || 0;
+
+    // T18 seek-field: 预分配读向量 scratch 与全扫回退节流(零每帧分配)
+    this._seekVec       = { x: 0, y: 0 };
+    this._retargetTimer = 0;
     this.drawLayer      = typeof props.drawLayer === 'number'
       ? props.drawLayer
       : (this.category === 'enemyBullet' ? 5 : 4);
@@ -122,12 +126,26 @@ class Bullet {
       else this._hitTargets.clear();
     }
 
-    // --- 追踪: 共享全局目标 + 网格兜底(无逐子弹敌人扫描) ---
+    // --- 追踪: 共享全局目标 + 反向寻敌场 O(1) 读 + 网格兜底(无逐子弹每帧扫描) ---
     if (this.homingStrength > 0) {
       if (!this.homingTarget || !this.homingTarget.active) {
         var htm = window.homingTargets;
         if (htm) {
-          this.homingTarget = htm.getTarget() || htm.findNearestTo(this.x, this.y, 400);
+          this.homingTarget = htm.getTarget();
+          if (!this.homingTarget) {
+            // 反向寻敌场(T18): O(1) 读格,按场向量转向,不逐弹每帧全扫
+            var sv = htm.fieldVectorAt(this.x, this.y, this._seekVec);
+            if (sv.x !== 0 || sv.y !== 0) {
+              const fx = sv.x * this.speed;
+              const fy = sv.y * this.speed;
+              this.vx += (fx - this.vx) * this.homingStrength;
+              this.vy += (fy - this.vy) * this.homingStrength;
+            } else if (--this._retargetTimer <= 0) {
+              // 场空/全灭: 降频全扫回退(≤ 1 次/15 帧/弹)
+              this._retargetTimer = 15;
+              this.homingTarget = htm.findNearestTo(this.x, this.y, 400);
+            }
+          }
         }
       }
       if (this.homingTarget && this.homingTarget.active) {

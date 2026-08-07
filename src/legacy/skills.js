@@ -967,6 +967,10 @@ var _condScratchAll = [];
 // 空列表共享常量(只读,调用方仅迭代不修改)
 var _COND_EMPTY_LIST = [];
 
+// T22: 火焰技能效果实体每帧半径查询独立 out buffer(顺序使用,调用间无嵌套覆盖)
+var _fireNovaNearbyBuf = [];
+var _firePillarNearbyBuf = [];
+
 class SkillManager {
   constructor(player) {
     this.player = player;
@@ -3573,13 +3577,14 @@ class SkillManager {
           window.game.removeEntity(this);
           return;
         }
-        var enemies = window.game.enemies;
-        for (var i = enemies.length - 1; i >= 0; i--) {
-          var e = enemies[i];
+        // T22: 半径网格查询(替代全量扫敌;查询半径=当前扩展半径,与伤害判定一致)
+        var nearby = window.game._getNearbyInRadius(this.x, this.y, this.radius, 'enemy', _fireNovaNearbyBuf);
+        for (var i = 0; i < nearby.length; i++) {
+          var e = nearby[i];
           if (!e.active || this._hitEnemies[e._id]) continue;
           var dx = e.x - this.x;
           var dy = e.y - this.y;
-          if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+          if (dx * dx + dy * dy < this.radius * this.radius) {
             this._hitEnemies[e._id] = true;
             e.takeDamage(this.damage);
             // 应用灼烧
@@ -4582,12 +4587,13 @@ class SkillManager {
             update: function(dt) {
               this._age += dt;
               if (this._age >= this.lifetime) game.removeEntity(this);
-              var enemies = game.enemies;
-              for (var j = 0; j < enemies.length; j++) {
-                var e = enemies[j];
+              // T22: 半径网格查询(替代全量扫敌;保留每帧持续伤害语义)
+              var nearby = game._getNearbyInRadius(this.x, this.y, radius, 'enemy', _firePillarNearbyBuf);
+              for (var j = 0; j < nearby.length; j++) {
+                var e = nearby[j];
                 if (!e.active) continue;
                 var dx = e.x - this.x, dy = e.y - this.y;
-                if (Math.sqrt(dx * dx + dy * dy) < radius) {
+                if (dx * dx + dy * dy < radius * radius) {
                   e.takeDamage(damage);
                 }
               }

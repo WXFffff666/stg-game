@@ -635,6 +635,18 @@ class Game {
       if (bRow >= this.gridRows) bRow = this.gridRows - 1;
       this.collisionGrid[bRow * this.gridCols + bCol].push(bullet);
     }
+    // 敌人子弹也纳入网格（用于敌弹vs玩家碰撞）
+    for (var ebi = 0; ebi < this.enemyBullets.length; ebi++) {
+      var eBullet = this.enemyBullets[ebi];
+      if (!eBullet.active) continue;
+      var ebCol = Math.floor(eBullet.x / this.gridCellW);
+      var ebRow = Math.floor(eBullet.y / this.gridCellH);
+      if (ebCol < 0) ebCol = 0;
+      if (ebCol >= this.gridCols) ebCol = this.gridCols - 1;
+      if (ebRow < 0) ebRow = 0;
+      if (ebRow >= this.gridRows) ebRow = this.gridRows - 1;
+      this.collisionGrid[ebRow * this.gridCols + ebCol].push(eBullet);
+    }
     // 重力井范围也纳入网格（挂在阵亡敌人上，位置固定）
     for (var wi = 0; wi < this.enemies.length; wi++) {
       var well = this.enemies[wi]._gravityWell;

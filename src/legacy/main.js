@@ -36,6 +36,11 @@ let waveShopLastWave = 0;
   let _chainCandidates = [];
   let _gravityPullCandidates = [];
 
+  // T22: 敌弹×玩家/敌身×玩家 半径查询独立 out buffer + 兜底线性扫描帧计数
+  let _enemyBulletNearbyBuf = [];
+  let _enemyNearbyBuf = [];
+  let _enemyBulletFallbackFrame = 0;
+
   // T16: 暂停覆盖层元素引用缓存(避免每帧 getElementById)
   let _pauseOverlayEl = null;
   let _pauseSeedEl = null;
@@ -3275,43 +3280,30 @@ let waveShopLastWave = 0;
       }
     }
 
-    // 碰撞: 敌人子弹 vs 玩家(每帧最多检查 50 个)
+    // 碰撞: 敌人子弹 vs 玩家(空间网格查询;每 30 帧线性兜底防高速弹漏判)
     if (playerEntity.invincibleTimer <= 0 && game.enemyBullets.length > 0) {
-      const maxCheck = Math.min(game.enemyBullets.length, 50);
-      for (let bi = 0; bi < maxCheck; bi++) {
-        const bullet = game.enemyBullets[bi];
-        if (!bullet.active) continue;
-        // 屏幕外敌弹不参与碰撞，避免莫名扣血
-        if (bullet.y < -60 || bullet.y > game.height + 60 ||
-            bullet.x < -60 || bullet.x > game.width + 60) continue;
-        // 磁力子弹排斥 — 子弹进入排斥半径时每发掷一次
-        var repelChance = playerEntity.stats.bulletRepelChance || 0;
-        if (repelChance > 0 && !bullet._repelRolled) {
-          var _repelRadius = playerEntity.stats.bulletRepelRadius || 120;
-          var _bdx = bullet.x - playerEntity.x;
-          var _bdy = bullet.y - playerEntity.y;
-          if (_bdx * _bdx + _bdy * _bdy < _repelRadius * _repelRadius) {
-            bullet._repelRolled = true;
-            if (Math.random() < Math.min(repelChance, 0.85)) {
-              if (typeof bullet._deactivate === 'function') bullet._deactivate();
-              else { bullet.active = false; game.removeEntity(bullet); }
-              if (window.ParticleSystem) window.ParticleSystem.spark(bullet.x, bullet.y);
-              continue;
-            }
-          }
+      _enemyBulletFallbackFrame++;
+      if (_enemyBulletFallbackFrame >= 30) {
+        // 兜底: 全量线性扫描(保留原前 50 上限语义)
+        _enemyBulletFallbackFrame = 0;
+        const maxCheck = Math.min(game.enemyBullets.length, 50);
+        for (let bi = 0; bi < maxCheck; bi++) {
+          if (tryEnemyBulletHitPlayer(game.enemyBullets[bi])) break;
         }
-        if (game.checkCollision(bullet, playerEntity)) {
-          handleEnemyBulletHitPlayer(bullet);
-          break;
+      } else {
+        // 网格查询: 玩家周围 200px 内敌弹(覆盖常规弹幕碰撞)
+        const nearby = game._getNearbyInRadius(playerEntity.x, playerEntity.y, 200, 'enemyBullet', _enemyBulletNearbyBuf);
+        for (let bi = 0; bi < nearby.length; bi++) {
+          if (tryEnemyBulletHitPlayer(nearby[bi])) break;
         }
       }
     }
 
-    // 碰撞: 敌人 vs 玩家本体(每帧最多检查 30 个)
+    // 碰撞: 敌人 vs 玩家本体(空间网格查询)
     if (playerEntity.invincibleTimer <= 0 && game.enemies.length > 0) {
-      const maxCheck = Math.min(game.enemies.length, 30);
-      for (let ei = 0; ei < maxCheck; ei++) {
-        const enemy = game.enemies[ei];
+      const nearby = game._getNearbyInRadius(playerEntity.x, playerEntity.y, 200, 'enemy', _enemyNearbyBuf);
+      for (let ei = 0; ei < nearby.length; ei++) {
+        const enemy = nearby[ei];
         if (!enemy.active) continue;
         // 屏幕外敌人不参与贴身碰撞
         if (enemy.y < -80 || enemy.y > game.height + 80 ||
@@ -3993,6 +3985,35 @@ let waveShopLastWave = 0;
     // 触发玩家受击事件（供流派效果系统使用）
     if (window.eventBus) window.eventBus.emit('playerHit', {damage: bullet.damage || cfg.BALANCE.ENEMY_BULLET_DAMAGE, source: 'bullet'});
     playerTakeDamage(bullet.damage || cfg.BALANCE.ENEMY_BULLET_DAMAGE, bullet.sourceCategory || 'normal');
+  }
+
+  // T22: 单颗敌弹 vs 玩家 — 屏幕外过滤 + 磁力排斥 + 碰撞,命中返回 true
+  function tryEnemyBulletHitPlayer(bullet) {
+    if (!bullet.active) return false;
+    // 屏幕外敌弹不参与碰撞，避免莫名扣血
+    if (bullet.y < -60 || bullet.y > game.height + 60 ||
+        bullet.x < -60 || bullet.x > game.width + 60) return false;
+    // 磁力子弹排斥 — 子弹进入排斥半径时每发掷一次
+    var repelChance = playerEntity.stats.bulletRepelChance || 0;
+    if (repelChance > 0 && !bullet._repelRolled) {
+      var _repelRadius = playerEntity.stats.bulletRepelRadius || 120;
+      var _bdx = bullet.x - playerEntity.x;
+      var _bdy = bullet.y - playerEntity.y;
+      if (_bdx * _bdx + _bdy * _bdy < _repelRadius * _repelRadius) {
+        bullet._repelRolled = true;
+        if (Math.random() < Math.min(repelChance, 0.85)) {
+          if (typeof bullet._deactivate === 'function') bullet._deactivate();
+          else { bullet.active = false; game.removeEntity(bullet); }
+          if (window.ParticleSystem) window.ParticleSystem.spark(bullet.x, bullet.y);
+          return false;
+        }
+      }
+    }
+    if (game.checkCollision(bullet, playerEntity)) {
+      handleEnemyBulletHitPlayer(bullet);
+      return true;
+    }
+    return false;
   }
 
   function handleEnemyBodyHitPlayer(enemy) {
