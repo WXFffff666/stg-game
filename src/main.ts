@@ -4,6 +4,7 @@ import { startLoadingScreen } from './loading';
 import { bootstrapEngine } from './engine/bootstrap';
 import { initSeasonPass } from './features/season-pass';
 import { deviceProfile } from './core/DeviceProfile';
+import { poolRegistry } from './pools/PoolRegistry';
 
 // Legacy modules — config MUST be first (sets window.GAME_CONFIG)
 import './legacy/config.js';
@@ -14,6 +15,7 @@ import './legacy/faction-weapon-mods.js';
 import './legacy/homing.js';
 import './legacy/upgrade-track.js';
 import './legacy/core.js';
+import './legacy/pool-adapters.js'; // T40: legacy 池 -> 新架构 poolRegistry 的桥接(依赖 core.js 的 window.game)
 import './legacy/storage.js';
 import './legacy/audio.js';
 import './legacy/particles.js';
@@ -63,8 +65,33 @@ try {
     g.isMobile = deviceProfile.tier !== 'pc';
     g.effectsQuality = deviceProfile.effectsQuality;
   }
+  // T38-fix: core.js 的 new Game() 在 import 期执行, 早于本处 detect(),
+  // 首次 _onResize() 按默认 pc 档(DPR 上限 3)背衬, 手机端画布被错误放大。
+  // detect() 后强制重算画布尺寸, 使 effectiveDpr() 生效(phone<=1.5)。
+  // 守卫兜底: 方法缺失/异常不崩溃。
+  if (g && typeof g._onResize === 'function') {
+    try {
+      g._onResize();
+    } catch (e2) {
+      console.warn('[STG] deviceProfile re-resize failed:', e2);
+    }
+  }
 } catch (e) {
   console.warn('[STG] deviceProfile init failed, falling back to legacy detect:', e);
+}
+
+// T40: 新架构对象池注册表接线 —— 挂载全局 poolRegistry(性能面板 main.js:3061
+// 的 poolRegistry 分支依赖 window 全局), 并把 legacy 对象池桥接注册进去,
+// 使面板池统计从旧回退变为注册表真实数据。失败不崩溃(面板自动回退旧逻辑)。
+try {
+  (window as StgWindow).poolRegistry = poolRegistry;
+} catch (e) {
+  console.warn('[STG] poolRegistry mount failed:', e);
+}
+try {
+  (window as StgWindow).registerLegacyPoolAdapters?.();
+} catch (e) {
+  console.warn('[STG] legacy pool adapters init failed:', e);
 }
 
 bootstrapEngine();
@@ -78,8 +105,10 @@ document.getElementById('btn-close-status')?.addEventListener('click', () => {
 
 interface StgWindow extends Window {
   ui?: { closeStatusPanel?: () => void };
-  game?: { isMobile?: boolean; effectsQuality?: string };
+  game?: { isMobile?: boolean; effectsQuality?: string; _onResize?: () => void };
   deviceProfile?: { tier: string; effectsQuality: string };
+  poolRegistry?: typeof poolRegistry;
+  registerLegacyPoolAdapters?: () => boolean;
 }
 
 declare const window: StgWindow;
