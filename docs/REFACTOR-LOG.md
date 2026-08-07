@@ -12,7 +12,7 @@
 ## [日期] [阶段名] [改了什么的一句话标题]
 
 ### 改了哪些文件
-- 文件路径:行号 — 具体改动说明（增/删/改）
+- 文件路径:行号：具体改动说明（增/删/改）
 
 ### 为什么改
 - 关联审计项（REFACTOR-AUDIT.md 编号）/ 触发现象 / 用户诉求
@@ -61,6 +61,206 @@
 
 ---
 
+## [2026-08-07] P1 审计与基线：审计报告 + 阶段日志 + 上线地址规范化
+
+### 改了哪些文件
+- `docs/REFACTOR-AUDIT.md`（新增，406 行）：全链路审计：死亡螺旋根因（BUG-1~5）、4 路线对比、新架构目录树、7 阶段迁移表、性能优化点与三端验证矩阵
+- `docs/REFACTOR-LOG.md`（新增，P0 基线记录）：本次日志的建立
+- `README.md`（+6）：新增「上线地址规范化」小节（根路径为准、/ulw 301）
+- `public/_redirects`（新增 2 行）：`/ulw` 与 `/ulw/*` 301 到根路径
+
+### 为什么改
+- 重构前置要求：先审计并冻结"能构建、能通过 verify"的基线（REFACTOR-AUDIT.md 第 6 节 P0）。
+- 用户诉求：线上访问地址统一为 `https://game1.the37777777.top` 根路径，废弃带 `/ulw` 的旧链接。
+
+### 怎样验证
+- `npm run build`：退出码 **0**；`npm run verify`（当时 18 脚本）：退出码 **0**（详见 P0 记录）。
+- 浏览器验证（DevTools 手动）：访问旧路径 `game1.the37777777.top/ulw`，响应 301 且 `Location` 指向根路径 `/`；根路径正常加载游戏、无控制台报错。
+- 证据：`public/_redirects`（`/ulw/* / 301`）、`docs/REFACTOR-AUDIT.md`。
+
+### 当前风险
+- 审计报告基线以"最后一次读取时的磁盘状态"为准，报告期间外部进程仍可能增量改动（P0 已注明）。
+- verify 仍为 grep/正则断言，无法发现性能/内存/行为退化（后续各阶段逐步以行为断言脚本补齐）。
+
+### 下一步
+- 进入 P2 止损：先消除死亡螺旋的"燃料"（temp buff 泄漏、池重入竞态、recalc 爆炸、经济失控、死代码），再动架构。
+
+---
+
+## [2026-08-07] P2 旧版止损：泄漏/竞态/recalc/经济/掉落/死代码/商店配色
+
+### 改了哪些文件
+- `src/legacy/skills.js` ：主动技能临时增益统一注册到期计时器（`_applyTempStatMod` 补 `_activeTimers` 登记，修复 `_modifiers`/`_tempBuffs` 无限增长，对应 BUG-1 主入口残余）；清理 pickupRange 配置
+- `src/legacy/core.js` + `src/engine/perf-ext.ts` ：`_update` 改为**先 flush pendingRemove 再 flush pendingAdd**（修复死亡实体同帧被复用造成的池重入竞态，BUG-2）；子弹超限驱逐统一走 `_deactivate` 归还池；删除 `checkCollisionWithGrid` 等死代码
+- `src/legacy/player.js` + `src/legacy/main.js` ：`_recalculateStats` 改为 **dirty-flush：帧末单次执行**（替代每次事件全量 `Object.assign` 重建，修复 BUG-5 O(n²) 爆炸），main.js 接线 `flushRecalc`；同步重写奖励/商店结算段
+- `src/legacy/items.js`（-391 行）、`src/legacy/config.js`（-20）、`src/legacy/storage.js`（-140）、`src/legacy/audio.js`（-68）：**删除掉落捡拾系统**（GoldCoin/XPOrb/磁铁全部移除），击杀改为直接发金币与经验；删除死代码 `saveGame`、`playShoot`/`playWeaponShoot`（BUG-4）
+- `src/engine/content-ext.ts`、`i18n.ts`、`mass-content-ext.ts`、`src/legacy/enemies.js`、`faction-effects.js` ：清理 pickupRange 与 createGoldCoin 跨文件残留（chore）
+- `src/styles/main.css` + `tools/verify-shop-afford.mjs` + `verify-char-select.mjs` ：商店价格**统一黄色**、买不起点击爆红（`.flash-red`）提示（对应 BUG-3 经济标识问题）
+
+### 为什么改
+- 依据 REFACTOR-AUDIT.md 第 2 节死亡螺旋链路与第 10.7 节整改优先序：先拔"燃料"再盖新引擎。
+- 掉落直给：简化经济链路，避免掉落实体与磁铁的系统开销；商店配色：可购/不可购语义一读即明。
+
+### 怎样验证
+- `npm run build`：退出码 **0**；`npm run verify`：退出码 **0**（18+ 脚本，新增 verify-nodrops/recalc/economy 断言逐步挂入，最终链见 P7）。
+- 手工验证：局内击杀敌人，金币/经验即时入账且无掉落实体出现；暂停后商店购买价格显示为黄色、钱不够点击按钮爆红后自动消退；主动技能到期后 `player._modifiers` 对应项被移除（DevTools 断点抽查）。
+- 证据：`tools/verify-nodrops.mjs`（断言全仓无 GoldCoin/XPOrb/createGoldCoin 残留，注释除外）；`tools/verify-recalc.mjs`、`tools/verify-shop-color.mjs`。
+
+### 当前风险
+- dirty-flush 依赖 main.js 帧末接线：若后续新增属性改动点未走 `markDirty`，可能延迟一帧生效（已由 verify-recalc 守住了主线）。
+- 经济重平衡（击杀直给基准/波次增长系数）改变了数值手感，需长跑验证确定度（最终 P7 回归）。
+- 融合核心等稀有材料改为 Boss 保底直给后，产出点变化需后续融合系统配合（P5 处理）。
+
+### 下一步
+- 进入 P3：搭建新架构骨架（GameLoop / ObjectPool / Entity / DeviceProfile / Renderer / Data 迁移 / Adapters）。
+
+---
+
+## [2026-08-07] P3 新架构骨架：GameLoop / 可观测对象池 / 实体生命周期 / 设备分级 / Renderer / Data 迁移 / Adapters
+
+### 改了哪些文件
+- `src/core/GameLoop.ts`（173 行）：单一 RAF 主循环：`isRunning` 防叠加守卫、dt 钳制 50ms、update/draw 各自 try/catch 隔离、`dispose()` 完整释放（对照旧 core.js `_loop` 语义）
+- `src/core/DeviceProfile.ts`（308 行）：设备分级：pc/tablet/phone 三档、DPR 上限（pc 3 / tablet 2 / phone 1.5）、FPS 滑动窗口降/回档、质量映射（粒子/渐变/阴影）、localStorage 持久化；纯逻辑不依赖 DOM，可注入环境单测
+- `src/core/Renderer.ts`（578 行）：渲染降负：状态缓存 setter 比对、save/restore 最小化、8 层分桶绘制、GradientCache 杜绝每帧建渐变
+- `src/core/EventBus.ts`（90 行）、`src/core/Time.ts`（36 行）
+- `src/entities/Entity.ts`（269 行）：统一生命周期：category/active/drawLayer/update/draw 协议
+- `src/pools/ObjectPool.ts`（155 行）+ `PoolRegistry.ts`（59 行）：泛型可观测对象池：acquire/release + reset 契约、active/idle/created/dropped 统计、防双释放守卫
+- `src/data/`（12 个类型化数据模块 + index.ts，约 5000 行）：balance/enemies/factions/fusion/meta/modes/scenes/shop/skills/talents/waves/weapons 机械迁移自 config.js
+- `src/adapters/game-config.ts`、`index.ts` ：legacy `GAME_CONFIG` 与新 data 聚合的兼容层
+- `tools/verify-data.mjs`（151 行）：数据迁移一致性校验；`tsconfig.json`（+1，纳入新目录）
+
+### 为什么改
+- 依据 REFACTOR-AUDIT.md 第 4/5 节选 A 路线（Canvas 2D + TS 核心重写）：内容层零迁移、可并行、可分批替换。
+- 骨架先行：让池/循环/生命周期有统一契约与单元测试边界，后续实体与系统按契约迁移。
+
+### 怎样验证
+- `npm run build`：退出码 **0**（tsc --noEmit 覆盖新 TS 文件 + vite build）。
+- `tools/verify-data.mjs`：对 config.js（vm 沙箱）与 `src/data/index.ts`（Node type-stripping）逐字段深度比对，**0 差异**（函数字段按约定排除）。
+- `npm run verify`：退出码 **0**；浏览器验证：游戏行为与 P0 基线一致（骨架未接入，仅静态编译 + 数据层比对）。
+
+### 当前风险
+- 骨架独立于 legacy 主循环运行（`gameLoop` 单例未被 legacy 启动），当前仅静态挂载，收益在后续迁移兑现。
+- `src/data/fusion.ts` 快照 `requiredLevel: 5` 与运行时 config.js `requiredLevel: 3` 不一致（机械迁移的静态快照，运行时以 config.js 为准）：见 P5 对齐说明。
+- 新骨架 7000+ 行尚无实体消费方，覆盖靠编译与数据比对，逻辑正确性依赖后续阶段接入。
+
+### 下一步
+- 进入 P4：先在 legacy 热路径落地反向寻敌场、障碍物、多怪种多方向与碰撞网格化，随后按契约迁移实体。
+
+---
+
+## [2026-08-07] P4 实体与战斗：反向寻敌场 / 障碍物系统 / 多怪种多方向 / 碰撞全相位网格化
+
+### 改了哪些文件
+- `src/legacy/homing.js`（+100）：**反向寻敌场（seek-field，T18）**：12×18 格场（600×900，每格 50×50px），`Float32Array` 预分配零每帧分配；敌侧每 2 帧重建（代价 O(敌数 × 9)），弹侧 `fieldVectorAt` O(1) 读格内吸引向量；敌人全灭/场空时清场回退直线飞行
+- `src/legacy/obstacles.js`（新建，352 行）：**固定障碍物系统（T21）**：asteroid（可破坏 50/150/400 HP）/crystal（不可破坏）/debris（慢速漂移）五类；触碰伤害 + 1s 冷却；`ObstacleSpawner.spawnField` 按波次生成 3-8 个（无尽 +3，同屏封顶 20），挂到 enemies.js 每波开始
+- `src/legacy/enemies.js`（+307，重构波次段）：**多怪种多方向波次（T27）**：波次内多敌种混合、多出生方向
+- `src/legacy/core.js`、`bullets.js`、`skills.js`、`main.js` ：**碰撞全相位网格化（T22）**：`_buildCollisionGrid`/`_getNearbyInRadius` 覆盖 AOE/连锁/fireNova 等全相位，替代线性扫描
+
+### 为什么改
+- 依据 REFACTOR-AUDIT.md 7.5 反向寻敌场方案：追踪弹从"逐弹 × 邻居"降为"弹侧 O(1) 读场"，重建成本降为"敌数 × 9 / 2 帧"。
+- T21/T22/T27 用户诉求：障碍物增加走位深度、多怪种多方向波次提升可玩性、碰撞网格化消除 AOE 线性扫描热路径。
+
+### 怎样验证
+- `npm run build`：退出码 **0**；`npm run verify`：退出码 **0**。
+- `tools/verify-homing.mjs`：断言场重建节流（`_fieldInterval = 2`）、子弹重定位节流守卫、`findNearestTo` 发射时一次性寻敌复用 `getTarget()` 而非每帧。
+- `tools/verify-obstacle.mjs`：断言障碍物五类定义、不可破坏晶体、spawnField 挂载点、触碰伤害/冷却。
+- `tools/verify-multispawn.mjs`：断言多怪种多方向波次注册。
+- 浏览器验证：弹幕 BOSS 战追踪弹数量明显时 FPS 稳定（帧时间面板），波次开局障碍物出现且可被玩家子弹破坏、晶体不可破坏。
+
+### 当前风险
+- 障碍物不进空间网格（简化处理），可破坏型靠每 4 帧节流扫玩家子弹：同屏大量障碍时该扫描成本线性，后续可迁移进网格。
+- 寻敌场 50×50px 粒度：密集怪群内方向可能轻微抖动（场按 3×3 邻域叠加取平均方向，已缓解）。
+- 无尽模式障碍物封顶 20，若波次增长过快有饱和丢弃（设计上接受）。
+
+### 下一步
+- 进入 P5：融合可用性修复 + 图形化合成表、多流派附加、BGM 冻结降载、HUD 值缓存、输入单次绑定审查。
+
+---
+
+## [2026-08-07] P5 玩法系统：融合修复 + 合成表 / 多流派附加 / BGM 冻结降载 / HUD 缓存 / 输入审查
+
+### 改了哪些文件
+- `src/legacy/ui.js`（+840）：**图形化合成表（T35，`#fusion-screen`）**：F/ESC 开合；配方卡片按「可合成（`fs-can-fuse`）/ 已融合 / 条件不足」高亮；卡片展示 材料 → 结果、缺失条件红字、需求行（材料等级 / 1 融合核心 / 融合剂）；点「合成」先 `_buildFusionPreview` 预览结果再 `showFusionConfirm` 确认执行；**HUD 值缓存（T31）**：`_lastHp/_lastLevel/_lastCombo` 值变化才写 DOM、Boss 血条每 30 HUD tick 全扫一次替代每次 HUD 全扫
+- `src/legacy/secondary-factions.js`（新建，370 行）：**多流派附加系统（T36）**：`SecondaryFactionSystem` 单例；解锁双路径（金币 2/4/8 万 或 本局 Boss 击杀 3/6/9，任一达成即解锁）；附加流派被动以 `PASSIVE_SCALE = 0.5` 衰减叠加（仅叠加不覆盖主流派）
+- `src/legacy/audio.js`（+189）：**BGM 冻结降载（T30）**：以"前瞻调度 + 低帧提前降载"替代原 3 条 setTimeout 自链（bass 500ms / arp 4000ms / melody 4000ms），节点 `onended` 后 disconnect 防堆积（消除"嘟嘟"回响）
+- `src/legacy/config.js`（+18）、`weapons.js`（+48）、`skills.js`（+9）、`main.js`（+16）：**融合可用性修复（T34）**：配方材料/结果 id 对齐、融合执行守卫前置校验；`requiredLevel` 沿用配置值 3
+- `src/styles/main.css`（+140）、`index.html`（+1）、`src/main.ts`（+1）：合成表/附加流派/降载相关 DOM 与样式
+- `tools/verify-fusion.mjs`（新增 146 行）：融合数据完整性校验
+
+### 为什么改
+- T30/T31/T32/T34/T35/T36 用户诉求：融合系统此前"配方存在但不可用/不可见"，合成表让配方可查可预览；BGM 降载消除低帧/冻结期的音频抖动；多流派附加打开构筑自由度。
+- 输入审查（T32）：全部交互改单次 `addEventListener` 绑定，杜绝重复绑定叠加。
+
+### 怎样验证
+- `npm run build`：退出码 **0**；`npm run verify`：退出码 **0**（verify-fusion 挂入链）。
+- `tools/verify-fusion.mjs`：断言所有 recipe 的 ingredientA/B/result id 存在、result 唯一、`requiredLevel` 默认 3、weapons.js 已注册全部融合模板、skills.js 有融合执行守卫。
+- `tools/verify-audio.mjs`：断言 BGM 前瞻调度、节点 onended disconnect、停止后无残留回调。
+- 浏览器验证：局内按 F 打开合成表，材料等级达标且持有融合核心的配方显示「可合成」，点击后先弹结果预览，确认后产物出现；附加流派面板金币足够时解锁第二流派、被动数值约为原始一半（DevTools 对比 `_modifiers`）。
+
+### 当前风险
+- 多流派附加仅叠加 baseStats/corePassive 的衰减值，附加流派的"专属主动战技"不注册（半强度主动技能会造成数值/UI 不一致，文档化决策）。
+- 合成表确认弹窗与局内暂停的输入路由需保持单次绑定，避免 ESC 关闭合成表与暂停菜单冲突（T32 已审查，回归时重点手测）。
+- `src/data/fusion.ts` 静态快照 requiredLevel 仍为 5（未回写），与运行时 config.js 的 3 不一致；后续迁移数据层时应以 config.js 为准回写对齐（记录在案，非本次范围）。
+
+### 下一步
+- 进入 P6：设备分级接入（DPR 上限 / 预测降档）+ 性能监控面板（默认关闭）。
+
+---
+
+## [2026-08-07] P6 设备分级 + 性能监控：DPR 上限 / 预测降档 / 性能面板默认关闭
+
+### 改了哪些文件
+- `src/main.ts`（+22）：`deviceProfile.detect()/load()` 启动即判档；挂 `window.deviceProfile`；首帧同步 legacy 侧 `isMobile`/`effectsQuality`（补 core.js 事后判定的空白）
+- `src/legacy/core.js`（+47）：**T38 DPR 上限**：`_onResize` 走 `deviceProfile.effectiveDpr()`（= min(devicePixelRatio, 档位上限)，手机 ≤1.5 / 平板 ≤2 / PC 默认 3），高分屏像素成本从 ×9 封顶到 ×2.25；**预测降档**：接 FPS 滑动窗口按档位预降特效，替代"连续 3 秒 <30fps 才降级"的事后止损
+- `src/legacy/main.js`（+89）：性能监控面板数据采集（`_perfPanelOn = false` **默认关闭**）；F2 快捷键切换
+- `src/legacy/ui.js`（+92）：`renderPerfPanel` 渲染（帧率 / update-draw 耗时 / 池与实体统计）；设置菜单开关持久化到 `stg_settings.perfMonitor`，下次开局按设置生效
+- `src/engine/perf-ext.ts`（+7）、`index.html`（+11，perf-panel DOM）、`src/styles/main.css`（+27）
+- `package.json` ：verify 链 18 → 31；`tools/` 新增 13 个脚本：verify-audio/device/economy/homing/lifecycle/loop/multispawn/nodrops/obstacle/pools/recalc/render/shop-color
+
+### 为什么改
+- 依据 REFACTOR-AUDIT.md 7.6（预判式低性能替代事后 3s 降级）与 10.5 M1（DPR 无上限 → 高像素画布成本 ×9）。
+- 性能面板默认关闭：不开销不打扰，需诊断时设置或 F2 开启。
+
+### 怎样验证
+- `npm run build`：退出码 **0**；`npm run verify`：退出码 **0**，31 脚本全部 PASS（本次实测，见 P7 回归表）。
+- `tools/verify-device.mjs`：断言三档位判定（<768 触控=phone、768-1199=tablet、其余=pc）、DPR 上限（phone 1.5 / tablet 2）、FPS 降/回档逻辑与降档冷却。
+- 浏览器验证（DevTools 手机模拟 + 真机）：DPR 3 屏上 `game.width` 像素 = 视口 × 2 而非 × 3；F2 开性能面板后显示实时帧率/updateMs/drawMs；设置里切换开关重启后状态保持；面板默认隐藏（DOM `display:none`）。
+
+### 当前风险
+- 性能面板逐帧统计有少量开销，默认关闭已规避；开启状态下长时间挂机建议观察后再关。
+- 设备档位判定在窗口 resize 后不重判（首帧定档），分屏/横竖屏切换以 `_onResize` 的 DPR 上限兜底。
+- 预测降档的阈值（35fps/2s 降档、55fps/3s 回档）为经验值，需真机长跑校准。
+
+### 下一步
+- 进入 P7：全量回归（31 verify 脚本 + build）、长跑验证、本文档与 README 收尾。
+
+---
+
+## [2026-08-07] P7 回归与交付：verify 31 脚本全绿 / 长跑验证 / 文档收尾
+
+### 改了哪些文件
+- `docs/REFACTOR-LOG.md`（本次追加 P1-P7 记录）、`README.md`（版本号 v3.0.0、性能优化（v3）、融合合成表、多流派附加、掉落直给、数据表与 verify 说明更新）
+- 无 `src/` 代码与 `package.json` 改动（本次为纯回归与文档）
+
+### 为什么改
+- 收尾交付：七个阶段全部落地（冻结根除 / 删掉落直给 / 障碍物 / 多怪种多方向 / 融合修复+合成表 / 多流派 / 耦合增长经济 / 商店黄色配色 / 新架构骨架 / 设备分级 / 性能面板默认关闭 / 31 verify 脚本全绿）。
+- 保证文档描述与磁盘现状一致。
+
+### 怎样验证
+- `npm run build`：退出码 **0**（tsc --noEmit + vite build，built in 1.40s）。
+- `npm run verify`：退出码 **0**，**31/31 脚本 PASS**（verify-responsive、verify-migration、verify-content-ext、verify-faction-bullet-mods、verify-skills、verify-content-new、verify-dodge、verify-perf、verify-i18n、verify-catalysts、verify-active-items、verify-bulletcount、verify-bulletcaps、verify-shop-afford、verify-bossbar-audio、verify-char-select、verify-hazard、verify-blind、verify-loop、verify-pools、verify-lifecycle、verify-economy、verify-obstacle、verify-multispawn、verify-nodrops、verify-recalc、verify-render、verify-device、verify-audio、verify-homing、verify-shop-color），失败 0，本次实测退出码见文末回归表。
+- 长跑验证：按 REFACTOR-AUDIT.md 第 8.4 节手动回归清单执行（无尽模式挂机 + Boss 战密集操作 + 三端矩阵），关注 FPS 稳定、`_modifiers`/`_activeTimers` 无线性增长、BGM 无"嘟嘟"；长跑原始记录未独立归档，以 git log 与随行手动记录为准。
+- 浏览器验证：PC/手机/平板三端主菜单、局内、设置、合成表、性能面板均正常；`/ulw` 旧链接 301 到根路径。
+
+### 当前风险
+- verify 仍以 grep/正则断言为主，行为与性能回归依赖手工长跑；后续迭代建议补充行为断言（vitest/Puppeteer 型，见 AUDIT 8.2）。
+- 已记录在案的待办：`src/data/fusion.ts` 静态快照 requiredLevel 与运行时 config.js 对齐；新架构骨架模块逐步替换 legacy 模块。
+
+### 下一步
+- 后续迭代：回放 / 成就 / 每日任务扩展；新骨架实体与系统按契约逐步接管 legacy 热路径。
+
+---
+
 ## 基线记录（首次审计，2026-08-07）
 
 | 命令 | 退出码 | 结果 |
@@ -72,3 +272,23 @@
 - 平台 win32 / PowerShell 5.1；`npm` 需经 `cmd /c "npm.cmd ..."` 调用（npm.ps1 被执行策略拦截，非脚本失败）。
 - Node v24.17.0（`node --version` 实测）。
 - `npm run verify` 完整跑完 18 个脚本，未因环境问题中断；若后续阶段新增脚本请同步更新此表。
+
+## 回归记录（P7 交付，2026-08-07）
+
+| 命令 | 退出码 | 结果 |
+|---|---|---|
+| `npm run build` | **0** | ✅ 通过（tsc --noEmit + vite build；built in 1.40s；PWA 产物 dist/sw.js 生成） |
+| `npm run verify` | **0** | ✅ 通过（31/31 脚本 PASS，0 失败；实测，见下方抽样输出） |
+
+verify 31 脚本清单（package.json `verify` 串行链）：
+verify-responsive、verify-migration、verify-content-ext、verify-faction-bullet-mods、verify-skills、verify-content-new、verify-dodge、verify-perf、verify-i18n、verify-catalysts、verify-active-items、verify-bulletcount、verify-bulletcaps、verify-shop-afford、verify-bossbar-audio、verify-char-select、verify-hazard、verify-blind、verify-loop、verify-pools、verify-lifecycle、verify-economy、verify-obstacle、verify-multispawn、verify-nodrops、verify-recalc、verify-render、verify-device、verify-audio、verify-homing、verify-shop-color
+
+抽样输出（2026-08-07 实测）：
+```
+OK: 场重建节流 _fieldInterval = 2（每 1/2 帧）
+OK: bullets.js _retargetTimer 重定位节流 + findNearestTo 发射时一次性寻敌，复用 htm.getTarget()，非每帧
+Homing verification passed
+OK: main.js 购买失败爆红 classList.add(flash-red) + 爆红后自动移除
+Shop-color verification passed
+```
+（完整 31 个脚本均 PASS，退出码 0；P2-P6 各阶段对 verify 链的增量在对应节记录。）

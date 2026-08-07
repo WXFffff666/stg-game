@@ -7,7 +7,7 @@
 
 🕹️ **在线试玩**: [https://game1.the37777777.top](https://game1.the37777777.top)
 
-**当前版本：v2.0.0** — TypeScript + Vite 全量重构，Cloudflare Pages 纯静态部署。
+**当前版本：v3.0.0（引擎重构）**：TypeScript + Vite 全量重构 + 引擎性能重构（单 RAF 主循环 / 空间网格 / 设备分级），Cloudflare Pages 纯静态部署。
 
 ---
 
@@ -22,24 +22,47 @@
 
 ### 武器升级与融合
 - 重复选择同一武器可升级至 **Lv.8**（里程碑 3/5/8）
-- 两把武器 Lv.5+ 消耗融合核心可融合进化
+- 两把武器材料等级 ≥ **Lv.3**（`requiredLevel` 3）消耗融合核心可融合进化
 - 技能融合、商店/波次奖励/升级三选一 统一升级轨道
+- 内置**图形化融合合成表**（见下）：配方可查、可高亮、可预览
+
+### 融合合成表（v3 新增）
+- 局内按 **`F`** 打开「🔮 融合合成表」（`F`/`ESC` 关闭）
+- **查询**：按武器/技能分栏展示全部配方（材料 → 结果、名称、描述、缺失条件）
+- **高亮可合成**：材料等级达标且持有融合核心的配方标记「可合成」，已融合的标记「已融合」，条件不足的显示红色缺项清单
+- **点击合成**：点「合成」先弹出**结果预览确认**，确认后才执行融合；融合后界面即时刷新
+- 融合要求：两种材料等级 ≥ **requiredLevel 3**，且消耗 **1 融合核心**（部分配方额外消耗融合剂）
+- 融合核心获取：局内商店购买（150 金币）+ **Boss 击杀保底直给**
+
+### 多流派附加（v3 新增）
+- 一架飞机不再只属于一个流派：本局内可付出代价把其他流派**附加**到当前飞机
+- **解锁双路径**（任一达成即可）：大额金币（2 万 / 4 万 / 8 万）或本局 Boss 击杀数（3 / 6 / 9）
+- 最多附加 3 个流派；附加流派的被动效果按 **×0.5 衰减**叠加到玩家身上，仅叠加、绝不覆盖主流派
+
+### 掉落直给（v3 新增）
+- 击杀敌人**直接发放金币与经验**，不再生成掉落物（GoldCoin / XP 经验球 / 磁铁已全面移除）
+- 金币 = 击杀基准 × 波次增长系数；经验随击杀直接结算
+- 无掉落捡拾：经济链路更短，也消除了掉落实体/磁铁的系统开销
 
 ### 赛季通行证（v2 新增，100% 免费）
 - 主菜单「赛季通行证」入口
 - 对局结束自动结算赛季经验
 - 无付费、无内购，纯本地进度
 
-### 性能优化
-- 单 RAF 游戏循环（HUD 降频更新）
-- 追踪弹共享寻敌 + 碰撞空间网格
-- 导弹/爆炸对象池与拖尾降频
-- 低性能模式自动降级
-- Vite 代码分包（config / enemies / core / main）
+### 性能优化（v3，引擎重构）
+- **单 RAF 主循环**：新 `GameLoop` 单一 requestAnimationFrame 自链，防叠加、dt 钳制、异常隔离
+- **可观测对象池**：`ObjectPool` 泛型池 + acquire/release 契约 + active/idle/created/dropped 统计
+- **统一生命周期**：`Entity` 基类协议（category/active/drawLayer/update/draw），`PoolRegistry` 统一注册
+- **空间网格全相位**：16×24 网格查询覆盖碰撞、AOE、连锁、反向寻敌全部相位
+- **反向寻敌场（flow-field）**：12×18 场每 2 帧重建（O(敌数×9)），追踪弹 O(1) 读场，替代逐弹扫描
+- **设备分级 + DPR 上限**：PC/平板/手机三档，DPR 上限 3 / 2 / 1.5，高分屏像素成本封顶
+- **预测降档**：FPS 滑动窗口低于阈值 2s 自动降特效档，恢复后回档，替代"卡 3 秒才降级"
+- **性能监控面板（默认关闭）**：设置中开启或按 **`F2`** 切换，实时显示帧率 / update·draw 耗时 / 实体与池统计
+- 保持既有：HUD 值缓存差量更新、BGM 前瞻调度降载、Vite 代码分包
 
 ### 敌人系统
-- 16+ 敌人类型、4 种 BOSS
-- 波次制：每 5 关精英波，每 10 关 BOSS
+- 58+ 敌人类型（基础配置 59 项 + 内容扩展新敌）、12 类 BOSS 模板
+- 波次制：每 5 关精英波，每 10 关 BOSS；固定障碍物（陨石/水晶/残骸）参与战场
 
 ---
 
@@ -56,7 +79,7 @@ npm run dev
 ### 构建与校验
 
 ```bash
-npm run verify   # 迁移完整性检查
+npm run verify   # 31 个脚本串行回归（数据/性能/设备/玩法一致性）
 npm run build    # 输出 dist/
 npm run preview  # 预览 dist/
 ```
@@ -77,12 +100,14 @@ npm run preview   # 预览 dist/，默认 http://localhost:4173
 | 移动战机 | 鼠标移动 / 触摸滑动 |
 | 射击 | 自动 |
 | 暂停/恢复 | `P` 或 `ESC` |
-| 全屏切换 | `F` |
+| 全屏切换 | `F11`（局内 `F` 为融合合成表） |
+| 融合合成表 | `F`（局内） |
+| 性能监控面板 | `F2`（默认关闭） |
 | 选择技能 | 点击技能卡片 |
 
 ---
 
-## 📁 项目结构（v2）
+## 📁 项目结构（v3）
 
 ```
 stg-game/
@@ -95,8 +120,19 @@ stg-game/
 │   ├── icon.svg
 │   └── _headers            # Cloudflare Pages 缓存头
 ├── src/
-│   ├── main.ts             # 入口：样式、legacy 模块、引擎补丁
+│   ├── main.ts             # 入口：样式、legacy 模块、引擎补丁、设备分级接入
 │   ├── loading.ts
+│   ├── core/               # 新架构骨架（v3）
+│   │   ├── GameLoop.ts     # 单一 RAF 主循环（防叠加/dt 钳制/异常隔离）
+│   │   ├── DeviceProfile.ts# 设备分级（三档 + DPR 上限 + FPS 降/回档）
+│   │   ├── Renderer.ts     # 渲染降负（状态缓存/分桶分层/渐变缓存）
+│   │   ├── EventBus.ts / Time.ts
+│   ├── pools/              # 可观测对象池（acquire/release + 统计）
+│   │   ├── ObjectPool.ts
+│   │   └── PoolRegistry.ts
+│   ├── entities/Entity.ts  # 统一实体生命周期协议
+│   ├── data/               # 类型化数据层（config.js 机械迁移，verify-data 比对）
+│   ├── adapters/           # legacy GAME_CONFIG 与新数据聚合的兼容层
 │   ├── engine/
 │   │   ├── balance.ts      # 平衡参数补丁
 │   │   └── bootstrap.ts    # 性能启动补丁
@@ -105,14 +141,15 @@ stg-game/
 │   ├── styles/
 │   │   ├── main.css
 │   │   └── season-pass.css
-│   └── legacy/             # 游戏逻辑（原 js/，19 个模块）
+│   └── legacy/             # 游戏逻辑（原 js/，19+ 个模块）
 │       ├── config.js       # 数据配置
 │       ├── core.js         # 引擎循环/碰撞/Canvas
 │       ├── main.js         # 集成入口
+│       ├── obstacles.js    # 固定障碍物系统（v3）
+│       ├── secondary-factions.js # 多流派附加（v3）
 │       └── …
 ├── tools/
-│   ├── verify-migration.mjs
-│   ├── verify-content-ext.mjs
+│   ├── verify-*.mjs        # 31 个 verify 脚本（含 verify-data/device/recalc 等）
 │   └── validate-factions.js
 └── wrangler.toml             # Cloudflare Pages 本地预览（可选）
 ```
@@ -128,7 +165,7 @@ stg-game/
 | 构建 | TypeScript 5 · Vite 6 · vite-plugin-pwa |
 | 运行时 | HTML5 Canvas 2D · Web Audio API · localStorage |
 | 部署 | Cloudflare Pages（纯静态 `dist/`，无 Worker） |
-| 游戏逻辑 | `src/legacy/*.js`（逐步 TS 化） |
+| 游戏逻辑 | `src/legacy/*.js`（数据/池/循环逐步迁移至 `src/data` + `src/core` + `src/pools`） |
 
 ---
 
@@ -139,12 +176,13 @@ stg-game/
 | 流派 | 87（配置驱动，部分自动补全） |
 | 技能 | 200+ |
 | 武器/弹道 | 50+ |
-| 敌人类型 | 16+ |
-| BOSS | 4 |
+| 融合配方 | 45（武器 35 + 技能 10，部分消耗融合剂） |
+| 敌人类型 | 58+（基础 59 项，含 12 类 BOSS；内容扩展另加 22 种新敌） |
+| BOSS | 12 类模板（波次轮换） |
 
 ---
 
-## ✅ v2 功能迁移清单
+## ✅ 功能迁移清单
 
 | 功能 | 状态 |
 |------|------|
@@ -159,17 +197,23 @@ stg-game/
 | 教程 / 倒计时 | ✅ |
 | 结算 / 分享 | ✅ |
 | 赛季通行证（免费） | ✅ v2 新增 |
+| 融合合成表（可查询/高亮/预览） | ✅ v3 新增 |
+| 多流派附加（金币/Boss 解锁，×0.5 衰减） | ✅ v3 新增 |
+| 掉落直给（击杀直接发放金币经验） | ✅ v3 新增 |
+| 固定障碍物 / 多怪种多方向波次 | ✅ v3 新增 |
+| 设备分级（DPR 上限）/ 预测降档 | ✅ v3 新增 |
+| 性能监控面板（默认关闭，F2/设置开启） | ✅ v3 新增 |
 | PWA 离线缓存 | ✅ Workbox |
 | 性能补丁（导弹/碰撞/HUD） | ✅ |
 | 回放 / 成就 / 每日任务扩展 | ⏳ 后续迭代 |
 
-运行 `npm run verify` 可自动检查模块、DOM、赛季钩子与目录结构。
+运行 `npm run verify`（31 个脚本）可自动检查模块、DOM、赛季钩子、目录结构、数据一致性（`verify-data`）、性能与设备分级断言。
 
 ---
 
 ## 🌐 Cloudflare Pages 部署（推荐）
 
-> v2 是 **Vite 项目**，必须先 `npm run build` 生成 `dist/`，**不能只上传仓库根目录**。  
+> v3 是 **Vite 项目**，必须先 `npm run build` 生成 `dist/`，**不能只上传仓库根目录**。  
 > 若控制台出现 `main.ts` MIME 为 `video/mp2t`，说明部署了源码而非 `dist/`。
 
 ### 在 CF 控制台连接 GitHub（无需 GitHub API Token）
@@ -212,6 +256,13 @@ npx wrangler pages deploy dist --project-name=stg-game
 - 线上规范地址为 **https://game1.the37777777.top**（根路径）
 - 旧链接 `.../ulw` 及 `.../ulw/*` 会由 `public/_redirects` 中的 301 规则自动跳转回根路径
 - 若部署后自定义域名仍显示子路径（如 `/ulw`），请在 CF 控制台确认自定义域名绑定的是 **stg-game 项目本身**（而非带路径的项目）
+
+#### 部署后验证（301 跳转冒烟）
+
+- 浏览器访问 `https://game1.the37777777.top/ulw` → 应 301 到 `https://game1.the37777777.top/`（根路径）并正常进入游戏
+- 访问 `https://game1.the37777777.top/ulw/something` → 同样 301 回根路径，不出现 404
+- 确认方式：DevTools → Network 面板查看首个响应状态码为 `301`、`Location` 指向根路径；或直接访问旧书签确认自动跳转
+- 若未跳转：确认 `public/_redirects` 已随构建进入 `dist/`（`dist/_redirects` 存在），且部署的是 `dist` 目录而非源码
 
 ### 故障排查
 

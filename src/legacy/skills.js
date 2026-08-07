@@ -970,6 +970,9 @@ var _COND_EMPTY_LIST = [];
 // T22: 火焰技能效果实体每帧半径查询独立 out buffer(顺序使用,调用间无嵌套覆盖)
 var _fireNovaNearbyBuf = [];
 var _firePillarNearbyBuf = [];
+// T22: 冲击波 / 霜冻 Nova 每帧半径查询独立 out buffer(零每帧分配)
+var _shockwaveNearbyBuf = [];
+var _frostNovaNearbyBuf = [];
 
 class SkillManager {
   constructor(player) {
@@ -3400,13 +3403,14 @@ class SkillManager {
           return;
         }
         // 伤害当前半径内的敌人
-        var enemies = window.game.enemies;
-        for (var i = enemies.length - 1; i >= 0; i--) {
-          var e = enemies[i];
+        // T22: 半径网格查询(替代全量扫敌;查询半径=当前扩展半径,与伤害判定一致)
+        var nearby = window.game._getNearbyInRadius(this.x, this.y, this.radius, 'enemy', _shockwaveNearbyBuf);
+        for (var i = 0; i < nearby.length; i++) {
+          var e = nearby[i];
           if (!e.active || this._hitEnemies[e._id]) continue;
           var dx = e.x - this.x;
           var dy = e.y - this.y;
-          if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+          if (dx * dx + dy * dy < this.radius * this.radius) {
             this._hitEnemies[e._id] = true;
             e.takeDamage(this.damage);
           }
@@ -4744,12 +4748,13 @@ class SkillManager {
       update: function(dt) {
         this.radius += 400 * dt;
         if (this.radius >= this.maxRadius) { game.removeEntity(this); return; }
-        var enemies = game.enemies;
-        for (var i = enemies.length - 1; i >= 0; i--) {
-          var e = enemies[i];
+        // T22: 半径网格查询(替代全量扫敌;查询半径=当前扩展半径,与伤害判定一致)
+        var nearby = game._getNearbyInRadius(this.x, this.y, this.radius, 'enemy', _frostNovaNearbyBuf);
+        for (var i = 0; i < nearby.length; i++) {
+          var e = nearby[i];
           if (!e.active || this._hitEnemies[e._id]) continue;
           var dx = e.x - this.x, dy = e.y - this.y;
-          if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
+          if (dx * dx + dy * dy < this.radius * this.radius) {
             this._hitEnemies[e._id] = true;
             e.takeDamage(this.damage);
             e.frozenTimer = Math.max(e.frozenTimer || 0, this.freezeDuration);
