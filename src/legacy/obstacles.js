@@ -77,6 +77,7 @@ function Obstacle(opts, y, radius, hp) {
   this._hitFlash = 0;
   this._touchCooldown = 0;   // 剩余触碰冷却(ms)
   this._bulletScanTimer = 0; // 玩家子弹扫描节流(每 4 帧一次)
+  this._bulletScanBuf = [];  // 子弹碰撞网格查询结果缓冲(每实例复用, 零每帧分配)
 
   // debris 漂移方向(随机单位向量, 防止近零)
   this._driftX = Math.random() - 0.5;
@@ -140,17 +141,18 @@ Obstacle.prototype.update = function(dt) {
     }
   }
 
-  // --- 玩家子弹命中(每 4 帧节流扫描, 障碍不进碰撞网格)。
+  // --- 玩家子弹命中(每 4 帧节流, 经空间网格查询邻域候选)。
   // 可破坏型(asteroid/debris)扣血; 阻挡型(blocksBullets, 含不可破坏的 crystal)
-  // 命中即消耗子弹。 ---
+  // 命中即消耗子弹。网格已含 playerBullets(core.js 建网格时纳入)。
+  // 用半径+6 的网格查询收窄候选, 再以精确圆形判定结算, 消除全量扫描开销。
   if (!this.indestructible || this.blocksBullets) {
     this._bulletScanTimer++;
     if (this._bulletScanTimer >= 4) {
       this._bulletScanTimer = 0;
       var r2 = this.radius * this.radius;
-      var bullets = game.playerBullets;
-      for (var i = 0; i < bullets.length; i++) {
-        var b = bullets[i];
+      var nearby = game._getNearbyInRadius(this.x, this.y, this.radius + 6, 'playerBullet', this._bulletScanBuf);
+      for (var i = 0; i < nearby.length; i++) {
+        var b = nearby[i];
         if (!b || !b.active || !b.damage) continue;
         var bdx = b.x - this.x;
         var bdy = b.y - this.y;

@@ -35,15 +35,25 @@ class HomingTargetManager {
    * @param {number} py - 玩家 y
    */
   tick(dt, px, py) {
+    // 活跃追踪弹门控(T49): 每帧一次提前退出扫描(≤200 子弹, 远低于场重建的
+    // O(敌×9)+216 sqrt); 无敌人时场无用, 直接跳过扫描.
+    var g = window.game;
+    this._hasHoming = false;
+    if (g && g.enemies && g.enemies.length > 0 && g.playerBullets) {
+      for (var i = 0; i < g.playerBullets.length; i++) {
+        var b = g.playerBullets[i];
+        if (b.active && b.homingStrength > 0) { this._hasHoming = true; break; }
+      }
+    }
+
     this._fieldAcc++;
-    if (this._fieldAcc >= this._fieldInterval) {
+    if (this._hasHoming && this._fieldAcc >= this._fieldInterval) {
       this._fieldAcc = 0;
-      var g = window.game;
       this.rebuildField(g && g.enemies ? g.enemies : null);
     }
 
     this._timer++;
-    if (this._timer < this._interval) return;
+    if (!this._hasHoming || this._timer < this._interval) return;
     this._timer = 0;
     this._searchX = px;
     this._searchY = py;

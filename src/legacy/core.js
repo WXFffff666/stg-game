@@ -751,12 +751,17 @@ class Game {
     var now = this.gameTime;
     var fps = rawDt > 0 ? 1000 / rawDt : 60;
 
-    // T38: 每帧喂入实测 FPS 给 deviceProfile(60 帧滑动窗口),
+    // T38: 每 20 帧喂入实测 FPS 给 deviceProfile(60 帧滑动窗口),
     // 并评估质量档 —— 降档/回档时立即同步 legacy 字段并应用
-    if (window.deviceProfile && typeof window.deviceProfile.feedFps === 'function') {
-      window.deviceProfile.feedFps(fps);
-      window.deviceProfile.qualityTier();
-      this._syncQualityFromProfile();
+    // (节流: 消除每帧 O(60) shift + O(60) reduce + Date.now() 开销)
+    this._profileSampleFrames = (this._profileSampleFrames || 0) + 1;
+    if (this._profileSampleFrames >= 20) {
+      this._profileSampleFrames = 0;
+      if (window.deviceProfile && typeof window.deviceProfile.feedFps === 'function') {
+        window.deviceProfile.feedFps(fps);
+        window.deviceProfile.qualityTier();
+        this._syncQualityFromProfile();
+      }
     }
 
     // 收集FPS样本
