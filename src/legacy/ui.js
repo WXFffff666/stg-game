@@ -4286,6 +4286,7 @@ class UIManager {
    * 每卡: 图标/名称/描述/材料→结果/需求; 条件齐备加 .fs-can-fuse 高亮;
    * 缺失条件红字标注; 底部「合成」按钮 → 确认预览 → onFusionExecute。
    * 未点击合成按钮绝不执行融合。
+   * 排序: 当前可合成置顶(保持原顺序) → 其余未融合(原顺序) → 已融合置底。
    */
   _renderFusionRecipeList(container, type, recipes, sm, cfg) {
     if (!container) return;
@@ -4305,10 +4306,27 @@ class UIManager {
     var fusedSet = (isWeapon ? sm.fusedWeapons : sm.fusedSkills) || noFused;
     var self = this;
 
+    // 预计算每张卡状态, 按「可合成 → 其余 → 已融合」排序(同组保持原顺序)
+    var entries = [];
     for (var i = 0; i < recipes.length; i++) {
-      (function(recipe) {
+      (function(recipe, idx) {
         var fused = fusedSet.has(recipe.id);
         var info = self._fusionRecipeState(recipe, isWeapon, sm, cfg, requiredLevel, tier2Level);
+        entries.push({ recipe: recipe, fused: fused, info: info, idx: idx });
+      })(recipes[i], i);
+    }
+    entries.sort(function(a, b) {
+      var rankA = a.fused ? 2 : (a.info.canFuse ? 0 : 1);
+      var rankB = b.fused ? 2 : (b.info.canFuse ? 0 : 1);
+      if (rankA !== rankB) return rankA - rankB;
+      return a.idx - b.idx;
+    });
+
+    for (var e = 0; e < entries.length; e++) {
+      (function(entry) {
+        var recipe = entry.recipe;
+        var fused = entry.fused;
+        var info = entry.info;
 
         var card = document.createElement('div');
         card.className = 'fs-card' + (fused ? ' fs-fused' : (info.canFuse ? ' fs-can-fuse' : ''));
@@ -4382,7 +4400,7 @@ class UIManager {
         card.appendChild(btn);
 
         container.appendChild(card);
-      })(recipes[i]);
+      })(entries[e]);
     }
   }
 

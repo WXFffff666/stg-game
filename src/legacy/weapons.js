@@ -260,6 +260,80 @@
     };
   }
 
+  // ---- 新增融合武器配置 (8种, 元素组合扩展) ----
+  if (!W.frostLaser) {
+    W.frostLaser = {
+      id: 'frostLaser', name: '冰霜激光', icon: '❄️', rarity: 'legendary', fused: true,
+      description: '极速冻结光束',
+      pattern: 'frostCannon', fireRate: 260, damage: 12, bulletSpeed: 800, bulletSize: 4,
+      beamWidth: 4, slowAmount: 0.45, slowDuration: 2200,
+      bulletColor: '#aaffff', trailColor: '#66ddff',
+    };
+  }
+  if (!W.voidLightning) {
+    W.voidLightning = {
+      id: 'voidLightning', name: '虚空闪电', icon: '🌩️', rarity: 'legendary', fused: true,
+      description: '湮灭连锁电弧',
+      pattern: 'plasmaStorm', fireRate: 620, damage: 24, bulletSpeed: 520, bulletSize: 4,
+      chainCount: 4, chainRange: 150, explosionRadius: 55, executeThreshold: 0.1,
+      bulletColor: '#aa66ff', trailColor: '#5500aa',
+    };
+  }
+  if (!W.holyMissile) {
+    W.holyMissile = {
+      id: 'holyMissile', name: '圣光导弹', icon: '✨', rarity: 'legendary', fused: true,
+      description: '追踪穿透圣光弹',
+      pattern: 'holyLight', fireRate: 450, damage: 22, bulletSpeed: 620, bulletSize: 4,
+      homingStrength: 0.07, homingRange: 420, pierceCount: 4,
+      bulletColor: '#ffffcc', trailColor: '#ffeeaa',
+    };
+  }
+  if (!W.shadowFlame) {
+    W.shadowFlame = {
+      id: 'shadowFlame', name: '暗影烈焰', icon: '🌑', rarity: 'legendary', fused: true,
+      description: '吞噬灼烧暗焰',
+      pattern: 'venomFlame', fireRate: 65, damage: 7, bulletSpeed: 400, bulletSize: 7,
+      flameLength: 220, pierceCount: 4, burnDamage: 9, burnDuration: 2800,
+      bulletColor: '#aa44cc', trailColor: '#660088',
+    };
+  }
+  if (!W.thunderCannon) {
+    W.thunderCannon = {
+      id: 'thunderCannon', name: '雷暴加农', icon: '☄️', rarity: 'legendary', fused: true,
+      description: '连锁爆炸雷霆弹',
+      pattern: 'thunderMissile', fireRate: 750, damage: 32, bulletSpeed: 340, bulletSize: 6,
+      missileCount: 3, homingStrength: 0.05, explosionRadius: 85, chainCount: 3, chainRange: 140,
+      bulletColor: '#ffff66', trailColor: '#ffaa22',
+    };
+  }
+  if (!W.iceGrenade) {
+    W.iceGrenade = {
+      id: 'iceGrenade', name: '冰霜手雷', icon: '💣', rarity: 'legendary', fused: true,
+      description: '冻结爆炸雷阵',
+      pattern: 'frostMine', fireRate: 900, damage: 32, bulletSpeed: 320, bulletSize: 6,
+      mineCount: 3, explosionRadius: 80, slowAmount: 0.5, slowDuration: 2500,
+      bulletColor: '#88ccff', trailColor: '#4488cc',
+    };
+  }
+  if (!W.gravityHoming) {
+    W.gravityHoming = {
+      id: 'gravityHoming', name: '引力追踪弹', icon: '🌀', rarity: 'legendary', fused: true,
+      description: '引力吸引追踪弹',
+      pattern: 'gravityMissile', fireRate: 700, damage: 28, bulletSpeed: 360, bulletSize: 6,
+      homingStrength: 0.06, explosionRadius: 70, wellRadius: 100, pullForce: 80,
+      bulletColor: '#cc99ff', trailColor: '#8844cc',
+    };
+  }
+  if (!W.photonWhip) {
+    W.photonWhip = {
+      id: 'photonWhip', name: '光子回旋鞭', icon: '💡', rarity: 'legendary', fused: true,
+      description: '连锁光子回旋斩',
+      pattern: 'thunderBoomerang', fireRate: 620, damage: 24, bulletSpeed: 340, bulletSize: 5,
+      range: 380, chainCount: 3, chainRange: 140,
+      bulletColor: '#ffffff', trailColor: '#88ccff',
+    };
+  }
+
   // ---- 新增常规武器配置 (10种) ----
   if (!W.splitter) {
     W.splitter = {
@@ -349,6 +423,87 @@
       pattern: 'vitalChain', fireRate: 650, damage: 16, bulletSpeed: 1000, bulletSize: 2,
       chainCount: 5, chainRange: 160, lifestealPercent: 0.1,
       bulletColor: '#44ff88', trailColor: '#22cc44',
+    };
+  }
+
+  // ---- 新增融合武器配置 (8种, 冰火雷毒光暗组合扩展) ----
+  if (!W.sacredFlame) {
+    W.sacredFlame = {
+      id: 'sacredFlame', name: '圣焰', icon: '🔥', rarity: 'legendary', fused: true,
+      description: '圣光灼烧烈焰',
+      pattern: 'iceFlame', fireRate: 80, damage: 8, bulletSpeed: 450, bulletSize: 5,
+      flameLength: 210, pierceCount: 3, burnDamage: 9, burnDuration: 2600,
+      slowAmount: 0.3, slowDuration: 1800,
+      bulletColor: '#ffee88', trailColor: '#ffaa44',
+    };
+  }
+  if (!W.frostVoid) {
+    W.frostVoid = {
+      id: 'frostVoid', name: '虚空冰晶', icon: '🌌', rarity: 'legendary', fused: true,
+      description: '冻结湮灭虚空光束',
+      pattern: 'frostCannon', fireRate: 300, damage: 14, bulletSpeed: 780, bulletSize: 4,
+      beamWidth: 5, slowAmount: 0.5, slowDuration: 2400, executeThreshold: 0.12,
+      bulletColor: '#88ddff', trailColor: '#440088',
+    };
+  }
+  if (!W.thunderAcid) {
+    W.thunderAcid = {
+      id: 'thunderAcid', name: '雷霆酸雨', icon: '☠️', rarity: 'legendary', fused: true,
+      description: '连锁腐蚀酸雷',
+      pattern: 'plasmaStorm', fireRate: 580, damage: 19, bulletSpeed: 420, bulletSize: 5,
+      chainCount: 4, chainRange: 160, explosionRadius: 50,
+      poisonDamage: 7, poisonDuration: 3000,
+      bulletColor: '#ccff44', trailColor: '#44cc44',
+    };
+  }
+  if (!W.gravityBeam) {
+    W.gravityBeam = {
+      id: 'gravityBeam', name: '引力光束', icon: '🌀', rarity: 'legendary', fused: true,
+      description: '引力牵引光束',
+      pattern: 'voidBeam', fireRate: 520, damage: 13, bulletSpeed: 580, bulletSize: 3,
+      pierceCount: 5, executeThreshold: 0.12,
+      wellRadius: 90, pullForce: 70, wellDamage: 10,
+      bulletColor: '#ddbbff', trailColor: '#9966cc',
+    };
+  }
+  if (!W.flameWave) {
+    W.flameWave = {
+      id: 'flameWave', name: '烈焰波', icon: '🌊', rarity: 'legendary', fused: true,
+      description: '灼烧冲击波',
+      pattern: 'wave', fireRate: 550, damage: 16, bulletSpeed: 480, bulletSize: 4,
+      waveAmplitude: 4, waveFrequency: 0.06, burnDamage: 8, burnDuration: 2500,
+      bulletColor: '#ff8844', trailColor: '#44ff88',
+    };
+  }
+  if (!W.iceArc) {
+    W.iceArc = {
+      id: 'iceArc', name: '冰晶电弧', icon: '⚡', rarity: 'legendary', fused: true,
+      description: '冻结连锁电弧',
+      pattern: 'thunderIce', fireRate: 480, damage: 15, bulletSpeed: 620, bulletSize: 3,
+      chainCount: 4, chainRange: 150, slowAmount: 0.5, slowDuration: 2500,
+      shatterDamage: 32, shatterRadius: 85,
+      bulletColor: '#aaffff', trailColor: '#88ffff',
+    };
+  }
+  if (!W.venomVoid) {
+    W.venomVoid = {
+      id: 'venomVoid', name: '剧毒虚空', icon: '☣️', rarity: 'legendary', fused: true,
+      description: '吞噬毒爆虚空',
+      pattern: 'singularityBeam', fireRate: 480, damage: 9, bulletSpeed: 360, bulletSize: 5,
+      wellRadius: 110, wellDuration: 3200, pullForce: 90, wellDamage: 11,
+      riftDuration: 3200, riftDamage: 14, riftRadius: 75, executeThreshold: 0.12,
+      poisonDamage: 8, poisonDuration: 3200,
+      bulletColor: '#88cc44', trailColor: '#440088',
+    };
+  }
+  if (!W.blastShuriken) {
+    W.blastShuriken = {
+      id: 'blastShuriken', name: '爆裂手里剑', icon: '💥', rarity: 'legendary', fused: true,
+      description: '旋转爆炸飞刃',
+      pattern: 'deathStorm', fireRate: 620, damage: 18, bulletSpeed: 400, bulletSize: 5,
+      missileCount: 4, homingStrength: 0.06, homingRange: 380, spinSpeed: 6, pierceCount: 2,
+      explosionRadius: 60, explosionDamage: 15,
+      bulletColor: '#ffaa66', trailColor: '#cc4400',
     };
   }
 })();
