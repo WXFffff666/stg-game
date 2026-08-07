@@ -722,33 +722,6 @@ class Game {
     return this._getNearbyEntities(col, row, category);
   }
 
-  /**
-   * 使用空间网格优化的碰撞检测
-   * @param {Object} entity - 要检测碰撞的实体
-   * @param {Array} targets - 目标实体数组
-   * @returns {Array} 碰撞的目标实体列表
-   */
-  checkCollisionWithGrid(entity, targets) {
-    if (!entity.active) return [];
-    var col = Math.floor(entity.x / this.gridCellW);
-    var row = Math.floor(entity.y / this.gridCellH);
-    if (col < 0) col = 0;
-    if (col >= this.gridCols) col = this.gridCols - 1;
-    if (row < 0) row = 0;
-    if (row >= this.gridRows) row = this.gridRows - 1;
-    var nearby = this._getNearbyEntities(col, row);
-    var hits = [];
-    for (var i = 0; i < nearby.length; i++) {
-      var target = nearby[i];
-      if (!target.active || target === entity) continue;
-      if (this.checkCollision(entity, target)) {
-        hits.push(target);
-      }
-    }
-    nearby.length = 0;
-    return hits;
-  }
-
   // ===== 低性能模式检测 =====
   _initLowPerfDetection() {
     this.lowPerfMode = false;
@@ -1039,15 +1012,9 @@ class Game {
 
   _update(dt) {
     // 处理挂起的添加/移除
-    if (this.pendingAdd.length > 0) {
-      for (const entity of this.pendingAdd) {
-        this.entities.push(entity);
-        entity._arrayIdx = this.entities.length - 1; // O(1) 移除的反向指针
-        this._categorizeEntity(entity);
-      }
-      this.pendingAdd.length = 0;
-    }
-
+    // 顺序: 先 flush pendingRemove 再 flush pendingAdd。
+    // 竞态场景(BUG-2): 死亡实体同步 returnToPool 后被同帧新发射子弹复用(pendingAdd)。
+    // 若先 flush pendingAdd, 新子弹的 _arrayIdx 会被 pendingRemove 用旧指针误摘除。
     if (this.pendingRemove.length > 0) {
       for (const entity of this.pendingRemove) {
         const list = this.entities;
@@ -1067,6 +1034,15 @@ class Game {
         this._uncategorizeEntity(entity);
       }
       this.pendingRemove.length = 0;
+    }
+
+    if (this.pendingAdd.length > 0) {
+      for (const entity of this.pendingAdd) {
+        this.entities.push(entity);
+        entity._arrayIdx = this.entities.length - 1; // O(1) 移除的反向指针
+        this._categorizeEntity(entity);
+      }
+      this.pendingAdd.length = 0;
     }
 
     // Swarmer 蜂群质心缓存：每 0.25s 全量扫一遍，swarmer 每帧只读缓存

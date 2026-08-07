@@ -92,8 +92,14 @@ function patchBulletRecycle(): void {
         while (g.playerBullets.length >= lim && g.playerBullets.length > 0) {
           const old = g.playerBullets[0];
           if (!old) break;
-          old.active = false;
-          g.removeEntity(old);
+          // 驱逐旧子弹: 优先调用 _deactivate() 完整归还对象池
+          // (bullets.js 内部已执行 removeEntity + returnToPool, 无需手动移除)
+          if (typeof old._deactivate === 'function') {
+            old._deactivate();
+          } else {
+            old.active = false;
+            g.removeEntity(old);
+          }
         }
       }
       orig(entity);
@@ -110,7 +116,7 @@ function patchBulletRecycle(): void {
 interface GameLike {
   addEntity: (entity: { category?: string; active?: boolean }) => void;
   removeEntity: (entity: { active?: boolean }) => void;
-  playerBullets: Array<{ active?: boolean }>;
+  playerBullets: Array<{ active?: boolean; _deactivate?: () => void }>;
   ENTITY_LIMITS?: { playerBullets?: number; enemyBullets?: number };
   _bulletRecyclePatched?: boolean;
 }
