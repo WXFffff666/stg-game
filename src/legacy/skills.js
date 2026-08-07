@@ -147,11 +147,11 @@ var FACTION_SYSTEM = {
       visualColor: '#cc0000', visualType: 'fire' }
   },
   magnet: {
-    corePassive: { effects: [{ stat: 'pickupRange', op: 'add', value: 30 }, { stat: 'bulletRepelChance', op: 'add', value: 0.05 }] },
+    corePassive: { effects: [{ stat: 'bulletRepelChance', op: 'add', value: 0.05 }] },
     exclusiveSkills: ['mg_polarize', 'mg_attract', 'mg_magneticField'],
     ultimate: { id: 'ut_magnet', name: '🧲 万磁之王', faction: 'magnet', type: 'passive', rarity: 'legendary', ultimate: true,
       description: '磁力掌控万物',
-      effects: [{ stat: 'pickupRange', op: 'multiply', value: 4.0 }, { stat: 'bulletRepelChance', op: 'set', value: 1.0 }, { stat: 'itemAutoAttract', op: 'set', value: true }],
+      effects: [{ stat: 'bulletRepelChance', op: 'set', value: 1.0 }, { stat: 'itemAutoAttract', op: 'set', value: true }],
       visualColor: '#cc44cc', visualType: 'holy' }
   },
   mirror: {
@@ -846,11 +846,11 @@ var FACTION_SYSTEM = {
       visualColor: '#ffcc00', visualType: 'holy' }
   },
   extFac_gravity: {
-    corePassive: { effects: [{ stat: 'pickupRange', op: 'add', value: 30 }, { stat: 'gravityRadius', op: 'add', value: 20 }] },
+    corePassive: { effects: [{ stat: 'gravityRadius', op: 'add', value: 20 }] },
     exclusiveSkills: ['extFac_gravity_s1', 'extFac_gravity_s2', 'extFac_gravity_s3'],
     ultimate: { id: 'ut_extFac_gravity', name: '🌌 奇点核心', faction: 'extFac_gravity', type: 'passive', rarity: 'legendary', ultimate: true,
       description: '引力坍缩，吞噬星河',
-      effects: [{ stat: 'pickupRange', op: 'multiply', value: 3.0 }, { stat: 'gravityRadius', op: 'multiply', value: 1.5 }, { stat: 'gravityPull', op: 'set', value: 150 }],
+      effects: [{ stat: 'gravityRadius', op: 'multiply', value: 1.5 }, { stat: 'gravityPull', op: 'set', value: 150 }],
       visualColor: '#6644aa', visualType: 'holy' }
   },
   extFac_sonic: {
@@ -2726,7 +2726,7 @@ class SkillManager {
 
       if (fx.duration && fx.duration > 0) {
         // 临时属性增益: 应用并跟踪到期
-        this._applyTempStatMod(mod, fx.duration);
+        this._applyTempStatMod(mod, fx.duration, skill ? skill.id : 'temp');
       } else {
         // 永久或即时属性变化
         if (fx.stat === 'hp') {
@@ -9805,8 +9805,6 @@ class SkillManager {
     pullRadius = pullRadius || 250;
     pullForce = pullForce || 200;
     var player = this.player;
-    // 暂时提升拾取范围以产生强力磁铁效果
-    this._applyTempStatMod({ stat: 'pickupRange', op: 'add', value: pullRadius }, 3000);
     // 直接将现有物品吸向玩家以产生即时效果
     var game = window.game;
     if (game.items) {
@@ -9840,9 +9838,6 @@ class SkillManager {
     if (bulletDeflect) {
       player._reverseBulletsTimer = Math.max(player._reverseBulletsTimer || 0, duration);
       player._reverseBulletsRadius = Math.max(player._reverseBulletsRadius || 0, radius);
-    }
-    if (itemPull) {
-      this._applyTempStatMod({ stat: 'pickupRange', op: 'add', value: radius }, duration);
     }
     var game = window.game;
     game.addEntity({
@@ -9905,7 +9900,6 @@ class SkillManager {
     duration = duration || 5000;
     goldPerSecond = goldPerSecond || 5;
     var player = this.player;
-    this._applyTempStatMod({ stat: 'pickupRange', op: 'add', value: radius }, duration);
     // 持续给予分数
     var game = window.game;
     var entity = {
@@ -10497,7 +10491,7 @@ class SkillManager {
    * @param {object} mod - { stat, op, value }
    * @param {number} duration - 以毫秒为单位的时长
    */
-  _applyTempStatMod(mod, duration) {
+  _applyTempStatMod(mod, duration, skillId) {
     var player = this.player;
     var tempId = this._nextTempId++;
     var taggedMod = {
@@ -10521,6 +10515,14 @@ class SkillManager {
     }
     player._modifiers[mod.stat].push(taggedMod);
     player._recalculateStats();
+
+    // 注册到期计时器: update() 的 _activeTimers 递减循环在 duration 到期后
+    // 调用 _removeTempBuffs 按 _tempId 清理 _modifiers 与 _tempBuffs
+    this._activeTimers.push({
+      skillId: skillId || 'temp',
+      remaining: duration,
+      mods: [taggedMod]
+    });
   }
 
   /**
