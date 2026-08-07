@@ -95,17 +95,21 @@ function patchBulletRecycle(): void {
       if (entity.category === 'playerBullet') {
         // 玩家子弹上限: 只回收玩家侧,不挤占敌方弹幕上限(敌方保底可见)
         const lim = g.ENTITY_LIMITS?.playerBullets ?? 200;
-        while (g.playerBullets.length >= lim && g.playerBullets.length > 0) {
-          const old = g.playerBullets[0];
-          if (!old) break;
+        // 门闩是 >= (core.js:312), 需驱逐 length - lim + 1 个使 length 严格 < lim, 新子弹本次放行
+        const evictCount = g.playerBullets.length - lim + 1;
+        // 先快照再驱逐, 避免 swap-pop 扰动索引; 每个驱逐对象只处理一次
+        const evictees = g.playerBullets.slice(0, evictCount);
+        for (const old of evictees) {
+          if (!old || !old.active) continue;
           // 驱逐旧子弹: 优先调用 _deactivate() 完整归还对象池
-          // (bullets.js 内部已执行 removeEntity + returnToPool, 无需手动移除)
           if (typeof old._deactivate === 'function') {
             old._deactivate();
           } else {
             old.active = false;
             g.removeEntity(old);
           }
+          // 同步移出 playerBullets + layerBucket, 让 312 门闩本次即放行
+          if (typeof g._uncategorizeEntity === 'function') g._uncategorizeEntity(old);
         }
       }
       orig(entity);
@@ -124,6 +128,7 @@ interface GameLike {
   removeEntity: (entity: { active?: boolean }) => void;
   playerBullets: Array<{ active?: boolean; _deactivate?: () => void }>;
   ENTITY_LIMITS?: { playerBullets?: number; enemyBullets?: number };
+  _uncategorizeEntity: (e: { active?: boolean }) => void;
   _bulletRecyclePatched?: boolean;
 }
 

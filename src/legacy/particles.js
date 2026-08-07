@@ -534,6 +534,7 @@ var ParticleSystem = {
         var t = 1 - this.life / this.maxLife;
         if (t < 0.6 && this._phase === 0) {
           // 螺旋向内
+          this.life -= dt * 1000; // 递减寿命,使 t 前进到 0.6 触发相变
           var progress = t / 0.6;
           var dx = this._targetX - this._startX;
           var dy = this._targetY - this._startY;

@@ -120,6 +120,8 @@ class Enemy {
     this.active = true;
     this.category = 'enemy';
     this.drawLayer = 3;
+    // 清除复用敌人残留的引力井(faction-effects 挂载/core.js 每帧拉拽),防止复生后仍被拉向陈旧位置
+    delete this._gravityWell;
 
     // 碰撞
     this.hitRadius = template.hitRadius || template.size;

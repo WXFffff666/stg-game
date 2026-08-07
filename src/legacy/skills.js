@@ -3399,6 +3399,7 @@ class SkillManager {
       update: function(dt) {
         this.radius += 600 * dt;
         if (this.radius >= this.maxRadius) {
+          this.active = false;
           window.game.removeEntity(this);
           return;
         }
@@ -5561,7 +5562,7 @@ class SkillManager {
       _age: 0, _lifetime: duration / 1000,
       update: function(dt) {
         this._age += dt;
-        if (this._age >= this._lifetime) { game.removeEntity(this); player._runicHealOnBlock = 0; return; }
+        if (this._age >= this.lifetime) { game.removeEntity(this); return; }
         if (game.player && game.player.active) { this.x = game.player.x; this.y = game.player.y; }
       },
       draw: function(ctx) {
@@ -7239,6 +7240,7 @@ class SkillManager {
       update: function(dt) {
         this._elapsed += dt * 1000;
         if (this._elapsed >= duration) {
+          this.active = false;
           game.removeEntity(this);
           this._explode();
           return;
@@ -7312,7 +7314,7 @@ class SkillManager {
       _elapsed: 0, _tickTimer: 0, _pullForce: pullForce,
       update: function(dt) {
         this._elapsed += dt * 1000;
-        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        if (this._elapsed >= duration) { this.active = false; game.removeEntity(this); return; }
         this._tickTimer += dt * 1000;
         if (this._tickTimer >= tickInterval) {
           this._tickTimer -= tickInterval;
@@ -7366,7 +7368,7 @@ class SkillManager {
       _elapsed: 0, _tickTimer: 0, _pullForce: pullForce,
       update: function(dt) {
         this._elapsed += dt * 1000;
-        if (this._elapsed >= duration) { game.removeEntity(this); return; }
+        if (this._elapsed >= duration) { this.active = false; game.removeEntity(this); return; }
         this._tickTimer += dt * 1000;
         if (this._tickTimer >= tickInterval) {
           this._tickTimer -= tickInterval;
@@ -9865,7 +9867,7 @@ class SkillManager {
       _age: 0, lifetime: duration / 1000,
       update: function(dt) {
         this._age += dt;
-        if (this._age >= this.lifetime) { game.removeEntity(this); return; }
+        if (this._age >= this.lifetime) { this.active = false; game.removeEntity(this); return; }
         if (game.player && game.player.active) { this.x = game.player.x; this.y = game.player.y; }
       },
       draw: function(ctx) {
