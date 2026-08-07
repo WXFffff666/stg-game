@@ -34,6 +34,17 @@ var _enemyGradientCache = {
 };
 
 // =============================================================================
+// B: Boss 最小波次间隔(可调) — 距上次 Boss 阵亡不足该波次数的 Boss 不再生成
+// (覆盖波次 Boss / 中 Boss / 分数触发 Boss / 提前现身事件),
+// 避免"刚杀完一个 Boss 又出另外一个 Boss"。调 1 可基本关闭该限制。
+// =============================================================================
+const BOSS_MIN_WAVE_GAP = 3;
+
+// B: 当前对局的活动 WaveSpawner 引用(由构造函数登记,供 Boss 阵亡时
+// 回写 _lastBossWave 用;对局切换时新实例会覆盖)。
+var _activeWaveSpawner = null;
+
+// =============================================================================
 // 敌人类
 // =============================================================================
 class Enemy {
@@ -73,6 +84,8 @@ class Enemy {
     this.y = opts.y || -30;
     this.startX = this.x;
     this.moveTimer = 0;
+    // A3: 屏幕外停留计时(update 中 ±60 界外累计 >3s 的非 Boss 会被传回屏内)
+    this._offScreenTimer = 0;
 
     // T27: 多方向入场 — 入场漂移(从屏幕外边缘飞向竞技场中心附近)与时长(ms)。
     // 由 WaveSpawner._spawnGroup 按 entryEdges 随机边计算并注入,入场期间
@@ -750,6 +763,29 @@ class Enemy {
     // --- AI 行为 ---
     this._executeAI(dt, game);
 
+    // --- 屏幕外超时回收(兜底) ---
+    // 普通敌人若在屏幕外停留超过 3 秒(如振荡 AI 以屏外出生点为圆心回弹,
+    // A1 主修复未覆盖的边角情况),传送到最近的屏幕内边缘并同步振荡中心。
+    // ±60 宽容带覆盖侧边入场点(x∈[-60,-25])与入场漂移路径,不误伤正常入场;
+    // 入场最长 2500ms < 3000ms,也不会在入场途中误传送。
+    if (!this.isBoss) {
+      const inBounds = this.x >= -60 && this.x <= cfg.CANVAS_WIDTH + 60 &&
+                       this.y >= -60 && this.y <= cfg.CANVAS_HEIGHT + 60;
+      if (inBounds) {
+        this._offScreenTimer = 0;
+      } else {
+        this._offScreenTimer = (this._offScreenTimer || 0) + dt * 1000;
+        if (this._offScreenTimer > 3000) {
+          this._offScreenTimer = 0;
+          this.x = Math.max(40, Math.min(cfg.CANVAS_WIDTH - 40, this.x));
+          this.y = Math.max(40, Math.min(cfg.CANVAS_HEIGHT - 40, this.y));
+          this.startX = this.x;   // 同步振荡中心
+          this._entryDir = null;  // 清残留入场状态
+          this._entryTimer = 0;
+        }
+      }
+    }
+
     // --- 越界移除 ---
     if (this.y > cfg.CANVAS_HEIGHT + 100) {
       this._remove();
@@ -828,7 +864,12 @@ class Enemy {
       this.x += this._entryDir.x * entrySpeed * dt;
       this.y += this._entryDir.y * entrySpeed * dt;
       this._entryTimer -= dt * 1000;
-      if (this._entryTimer <= 0) this._entryDir = null;
+      if (this._entryTimer <= 0) {
+        // A1: 入场结束时把振荡中心同步到入场终点。防止 cross/weaver/sineWave/zigzag
+        // 等振荡 AI 仍以屏幕外出生点为圆心回弹(导致"怪停在屏幕外打不到")。
+        this.startX = this.x;
+        this._entryDir = null;
+      }
       return;
     }
 
@@ -3110,7 +3151,9 @@ class Enemy {
     const cfg = this.bulletConfig;
 
     // 可用子弹模式 — 默认 STG: 向下射击;追踪/瞄准仅限特殊敌人
-    const DOWN_POOL = ['down', 'downSpread', 'down'];
+    // E: 混入 tripleShot/spiralBurst/crossShot 三种新模式,down 保持占多数
+    // (5/8),各新模式约 12%,弹数参照现有 downSpread(3-5 发),不造成强度失衡
+    const DOWN_POOL = ['down', 'downSpread', 'down', 'down', 'down', 'tripleShot', 'spiralBurst', 'crossShot'];
     const AIMED_AIS = ['sniper', 'sniperElite', 'boss', 'boss_guardian', 'boss_summoner', 'boss_dragon', 'boss_phantom'];
 
     // 根据 AI 类型确定开火模式
@@ -3159,6 +3202,15 @@ class Enemy {
       BulletPatterns.spiralOut(baseX, baseY, cfg.count || 8, cfg.speed, cfg.damage, cfg.color, cfg.spreadAngle || 30, fireOpts);
     } else if (pattern === 'spread' && BulletPatterns.downSpread) {
       BulletPatterns.downSpread(baseX, baseY, cfg.count || 5, cfg.speed, cfg.damage, cfg.color, cfg.spreadAngle || 45, fireOpts);
+    } else if (pattern === 'tripleShot' && BulletPatterns.aimed) {
+      // E: 三向瞄准射击 — 朝玩家 3 发窄扇形(量级与 downSpread 相当,更集中)
+      BulletPatterns.aimed(baseX, baseY, 3, px, py, cfg.speed, cfg.damage, cfg.color, 16, fireOpts);
+    } else if (pattern === 'spiralBurst' && BulletPatterns.spiralOut) {
+      // E: 螺旋短爆发 — 少量旋转弹(角度增量小,弹数 3-5 发封顶)
+      BulletPatterns.spiralOut(baseX, baseY, Math.min(Math.max(cfg.count || 3, 3), 5), cfg.speed, cfg.damage, cfg.color, 25, fireOpts);
+    } else if (pattern === 'crossShot' && BulletPatterns.circle) {
+      // E: 十字四向 — 上/下/左/右各一发
+      BulletPatterns.circle(baseX, baseY, 4, cfg.speed, cfg.damage, cfg.color, fireOpts);
     } else {
       if (BulletPatterns.down) {
         BulletPatterns.down(baseX, baseY, cfg.count || 1, cfg.speed, cfg.damage, cfg.color, 0, fireOpts);
@@ -3296,6 +3348,12 @@ class Enemy {
     }
 
     // 分数、经验、连击由 main.js handleEnemyKilled 处理 - 切勿重复
+
+    // B: 记录 Boss 阵亡波次 — 供 WaveSpawner 计算最小 Boss 波次间隔
+    // (覆盖波次 Boss/中 Boss/分数触发 Boss/事件 Boss 的所有阵亡路径)
+    if ((this.isBoss || this.isMidBoss) && _activeWaveSpawner) {
+      _activeWaveSpawner._lastBossWave = _activeWaveSpawner.waveNumber;
+    }
 
     // Boss 的屏幕震动
     if (this.isBoss && game.addShake) {
@@ -5848,6 +5906,10 @@ class WaveSpawner {
     this.spawnInterval = GAME_CONFIG.WAVES.spawnRules.baseInterval;
     this.bossesSpawned = 0;
     this.lastDifficulty = 0;
+    // B: 上次 Boss 阵亡波次(负数起始,使首只 Boss 不受间隔限制)
+    this._lastBossWave = -BOSS_MIN_WAVE_GAP;
+    // B: 登记为活动生成器,供 Enemy._onDeath 回写 Boss 阵亡波次
+    _activeWaveSpawner = this;
 
     // 波次系统
     this.waveNumber = 0;
@@ -5870,6 +5932,9 @@ class WaveSpawner {
     // 入场警告系统: 生成前 0.5 秒红色箭头
     this._spawnWarnings = [];
     this.WARNING_DURATION = 500; // 0.5 seconds
+
+    // C: 分批发散队列 — 本波生成拆成 2-3 个小批次(间隔 0.4-0.8s)依次执行
+    this._pendingBatches = [];
   }
 
   // ---------------------------------------------------------------------------
@@ -5910,6 +5975,8 @@ class WaveSpawner {
     }
 
     if (this.waveState === 'active') {
+      // C: 执行分批发散队列(间隔 0.4-0.8s 的小批次)
+      this._flushPendingBatches(dt, game, spawnRules);
       // 限时特殊波: 倒计时到 0 强制结束(敌人只增不减,直至时间到)
       if (this.currentWaveType && this.waveTypeTimer > 0) {
         this.waveTypeTimer -= dt * 1000;
@@ -5928,7 +5995,9 @@ class WaveSpawner {
         for (let i = 0; i < game.enemies.length; i++) {
           if (game.enemies[i].active && !game.enemies[i].isBoss) activeNonBoss++;
         }
-        if (this.waveEnemiesSpawned >= this.waveEnemiesTotal && activeNonBoss === 0) {
+        // C: 分批发散未执行完毕时不判波次完成(避免 Boss 先出、批次敌人后到的错位)
+        if ((!this._pendingBatches || this._pendingBatches.length === 0) &&
+            this.waveEnemiesSpawned >= this.waveEnemiesTotal && activeNonBoss === 0) {
           // Boss 波: 在普通敌人清除后才生成 Boss
           if (this.waveNumber % 10 === 0 && !this.waveBossSpawned) {
             this._spawnWaveBoss(game, difficulty);
@@ -5992,6 +6061,8 @@ class WaveSpawner {
     this.waveEnemiesSpawned = 0;
     this.waveBossSpawned = false;
     this.waveMidBossSpawned = false;
+    // C: 清空上一波遗留的分批队列(限时特殊波可能因时间到而留有未执行批次)
+    this._pendingBatches = [];
 
     // 决定本波的特殊波次类型(普通波中按概率穿插生存/弹幕地狱/快速波)
     this.currentWaveType = this._determineWaveType(this.waveNumber);
@@ -6379,6 +6450,9 @@ class WaveSpawner {
     const total = Math.max(chosenTypes.length, Math.floor(baseCount * (1 + (Math.random() * 2 - 1) * variance)));
     const perType = Math.max(1, Math.floor(total / chosenTypes.length));
 
+    // C: 分批发散 — 本波按类型拆成 2-3 个小批次,批次间间隔 0.4-0.8s,
+    // 敌人分批入场而非整波同时涌入,生成节奏更均匀。
+    // 注意: waveEnemiesSpawned 在批次实际执行时累加(见 _flushPendingBatches)。
     for (let t = 0; t < chosenTypes.length; t++) {
       const entry = chosenTypes[t];
       // 余数补给第一组,每组封顶 5
@@ -6390,7 +6464,11 @@ class WaveSpawner {
         spacing: 60 + Math.random() * 40, // Random spacing 60-100
         pattern: ['line', 'v', 'circle', 'random'][Math.floor(Math.random() * 4)], // Random pattern
       };
-      this.waveEnemiesSpawned += this._spawnGroup(game, template, difficulty);
+      this._pendingBatches.push({
+        delay: t * (400 + Math.random() * 400), // 批次间隔 0.4-0.8s
+        templates: [template],
+        difficulty: difficulty,
+      });
     }
   }
 
@@ -6533,6 +6611,8 @@ class WaveSpawner {
   // 生成波次 Boss
   // ---------------------------------------------------------------------------
   _spawnWaveBoss(game, difficulty) {
+    // B: 最小波次间隔 — 距上次 Boss 阵亡不足 BOSS_MIN_WAVE_GAP 波时跳过本波 Boss
+    if (this.waveNumber - (this._lastBossWave || 0) < BOSS_MIN_WAVE_GAP) return;
     // Boss 警告系统
     this._bossWarningTimer = (this._bossWarningTimer || 0);
 
@@ -6611,6 +6691,8 @@ class WaveSpawner {
   // 生成中 Boss
   // ---------------------------------------------------------------------------
   _spawnMidBoss(game, difficulty) {
+    // B: 最小波次间隔 — 距上次 Boss 阵亡不足 BOSS_MIN_WAVE_GAP 波时跳过中 Boss
+    if (this.waveNumber - (this._lastBossWave || 0) < BOSS_MIN_WAVE_GAP) return;
     var pool = GAME_CONFIG.MID_BOSS_WAVES || [];
     var idx = pool.indexOf(this.waveNumber);
     if (idx < 0) idx = Math.floor(Math.random() * 12);
@@ -6660,12 +6742,17 @@ class WaveSpawner {
   // ---------------------------------------------------------------------------
   spawnBoss() { this._spawnBoss(window.game); }
   _spawnBoss(game) {
+    // B: 最小波次间隔 — 距上次 Boss 阵亡不足 BOSS_MIN_WAVE_GAP 波时不再生成
+    // (main.js 的分数触发 checkBossSpawn 也会走到这里)
+    if (this.waveNumber - (this._lastBossWave || 0) < BOSS_MIN_WAVE_GAP) return;
     const template = GAME_CONFIG.ENEMIES.boss;
     const opts = {
       x: GAME_CONFIG.BALANCE.CANVAS_WIDTH / 2,
       y: -80,
     };
     const enemy = new Enemy(opts, template, game.difficulty);
+    // D: 补齐入场音效(此分支原无任何 Boss 音效)
+    if (window.audio) window.audio.playBossEntrance('boss');
     game.addEntity(enemy);
   }
 
@@ -6703,6 +6790,27 @@ class WaveSpawner {
       });
     }
     return count;
+  }
+
+  // C: 分批发散 — 执行到期的生成批次(每批一个小队,批次间间隔 0.4-0.8s)。
+  // 执行前复查同屏上限(间隔期间场上可能已满);对局结束(reset)时队列整体清空。
+  _flushPendingBatches(dt, game, spawnRules) {
+    if (!this._pendingBatches || this._pendingBatches.length === 0) return;
+    for (let i = this._pendingBatches.length - 1; i >= 0; i--) {
+      const batch = this._pendingBatches[i];
+      batch.delay -= dt * 1000;
+      if (batch.delay > 0) continue;
+      this._pendingBatches.splice(i, 1);
+      // 执行前复查同屏上限
+      let activeEnemies = 0;
+      for (let j = 0; j < game.enemies.length; j++) {
+        if (game.enemies[j].active && !game.enemies[j].isBoss) activeEnemies++;
+      }
+      if (activeEnemies >= this._getMaxEnemiesOnScreen(spawnRules)) continue;
+      for (const template of batch.templates) {
+        this.waveEnemiesSpawned += this._spawnGroup(game, template, batch.difficulty);
+      }
+    }
   }
 
   // ---------------------------------------------------------------------------
@@ -6803,7 +6911,12 @@ class WaveSpawner {
     // 指向竞技场中心附近; left/right 从屏幕外左右侧飞入。
     for (let i = 0; i < positions.length; i++) {
       const edge = this._pickEntryEdge();
-      if (edge === 'top') continue; // 保留原有上方进入(向下)
+      if (edge === 'top') {
+        // A2: 顶部入场保留原行为,但生成点 y 钳制到 -60 内
+        // (random 队形可能把 y 甩到 -120,入场耗时过长)。
+        positions[i].y = Math.max(-60, positions[i].y);
+        continue;
+      }
       const pos = positions[i];
       const margin = 25 + Math.random() * 35;
       if (edge === 'left') {
@@ -6833,6 +6946,8 @@ class WaveSpawner {
     this.bossesSpawned = 0;
     this.lastDifficulty = 0;
     this.spawnInterval = GAME_CONFIG.WAVES.spawnRules.baseInterval;
+    // B: 重置 Boss 阵亡波次(负数起始,使首只 Boss 不受间隔限制)
+    this._lastBossWave = -BOSS_MIN_WAVE_GAP;
     // 重置波次系统
     this.waveNumber = 0;
     this.waveState = 'pause';
@@ -6845,6 +6960,8 @@ class WaveSpawner {
     this.waveTypeTimer = 0;
     // 重置生成警告
     this._spawnWarnings = [];
+    // C: 对局结束清理 — 清空未执行的分批发散批次
+    this._pendingBatches = [];
   }
 
   // ---------------------------------------------------------------------------
@@ -7149,13 +7266,18 @@ var EventManager = {
       description: '首领提前出现!', duration: 0,
       effect: function() {
         var g = window.game;
-        if (!g || !g._waveSpawner) return;
+        // 注: 原引用 g._waveSpawner 从未被赋值,事件实际永不触发;改用模块级登记
+        if (!g || !_activeWaveSpawner) return;
+        // B: 最小波次间隔 — 距上次 Boss 阵亡不足 BOSS_MIN_WAVE_GAP 波时跳过
+        if (_activeWaveSpawner.waveNumber - (_activeWaveSpawner._lastBossWave || 0) < BOSS_MIN_WAVE_GAP) return;
         // 立即生成一个迷你 Boss
         var bossTemplates = ['boss_guardian', 'boss_summoner'];
         var tplId = bossTemplates[Math.floor(Math.random() * bossTemplates.length)];
         var tpl = GAME_CONFIG.ENEMIES[tplId];
         if (tpl) {
           var boss = new Enemy({ x: g.width * (0.2 + Math.random() * 0.6), y: -60 }, tpl, g.difficulty);
+          // D: 补齐入场音效(该分支原无任何 Boss 音效)
+          if (window.audio) window.audio.playBossEntrance(tplId);
           g.addEntity(boss);
         }
       }
