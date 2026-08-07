@@ -7027,30 +7027,13 @@ Destructible.prototype = {
     if (this.hp <= 0) { this.active = false; this._onDestroy(); }
   },
   _onDestroy: function() {
-    var game = window.game;
-    if (!game) return;
+    if (!window.game) return;
     if (window.ParticleSystem) ParticleSystem.explosion(this.x, this.y, 'small');
-    if (this.type === 'crate') {
-      // 掉落 1-3 个金币
-      var count = 1 + Math.floor(Math.random() * 3);
-      for (var i = 0; i < count; i++) {
-        if (typeof window.createGoldCoin === 'function') {
-          game.addEntity(window.createGoldCoin(
-            this.x + (Math.random() - 0.5) * 20,
-            this.y + (Math.random() - 0.5) * 10,
-            5 + Math.floor(Math.random() * 15),
-            (Math.random() - 0.5) * 100,
-            -(80 + Math.random() * 120)
-          ));
-        }
-      }
-    } else if (this.type === 'crystal') {
-      // 掉落 1 个物品 - 尝试物品生成辅助,兜底为金币
+    if (this.type === 'crystal') {
+      // 掉落 1 个物品
       if (typeof window._spawnItem === 'function') {
         var items = ['health', 'energy', 'shield'];
         window._spawnItem(this.x, this.y, items[Math.floor(Math.random() * items.length)]);
-      } else if (typeof window.createGoldCoin === 'function') {
-        game.addEntity(window.createGoldCoin(this.x, this.y, 20 + Math.floor(Math.random() * 30), (Math.random() - 0.5) * 80, -150));
       }
     }
   }

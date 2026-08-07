@@ -709,33 +709,28 @@ var FACTION_TALENT_DATA = {
   magnet: {
     attack: { id: 'magnet_attack', name: '磁力流·攻击', icon: '🧲', color: '#cc44cc', layers: [
       [
-        t('ma_a1a', '磁力吸引', '道具吸附范围+26', '🧲', { stat: 'pickupRange', op: 'add', value: 26 }),
         t('ma_a1b', '弹反磁场', '偏转敌方子弹几率+5%', '🧲', { stat: 'bulletRepelChance', op: 'add', value: 0.045 }),
         t('ma_a1c', '铁屑风暴', '磁力偏转范围+46', '🧲', { stat: 'bulletRepelRadius', op: 'add', value: 46 })
       ],
       [
         t('ma_a2a', '磁暴', '攻击力提升+9%', '🧲', { stat: 'attack', op: 'multiply', value: 0.09 }),
-        t('ma_a2b', '引力波', '道具吸附范围+51', '🧲', { stat: 'pickupRange', op: 'add', value: 51 }),
         t('ma_a2c', '磁能刃', '偏转敌方子弹几率+9%', '🧲', { stat: 'bulletRepelChance', op: 'add', value: 0.085 })
       ],
       [
         t('ma_a3a', '极磁', '磁力偏转范围+56', '🧲', { stat: 'bulletRepelRadius', op: 'add', value: 56 }),
-        t('ma_a3b', '万磁之王', '攻击力提升+15%，道具吸附范围+76', '🧲', { multi: [{ stat: 'attack', op: 'multiply', value: 0.15 }, { stat: 'pickupRange', op: 'add', value: 76 }] })
+        t('ma_a3b', '万磁之王', '攻击力提升+15%', '🧲', { stat: 'attack', op: 'multiply', value: 0.15 })
       ],
       [
-        t('ma_a4a', '磁暴领域', '道具吸附范围+71', '🧲', { stat: 'pickupRange', op: 'add', value: 71 }),
         t('ma_a4b', '磁力主宰', '偏转敌方子弹几率+12%，磁力偏转范围+91', '🧲', { multi: [{ stat: 'bulletRepelChance', op: 'add', value: 0.12 }, { stat: 'bulletRepelRadius', op: 'add', value: 91 }] })
       ]
     ] },
     ultimate: { id: 'magnet_ultimate', name: '磁力流·终极', icon: '🧲', color: '#cc44cc', layers: [
       [
-        t('ma_u1a', '磁力觉醒', '道具吸附范围+26', '🧲', { stat: 'pickupRange', op: 'add', value: 26 }),
         t('ma_u1b', '磁场共鸣', '偏转敌方子弹几率+5%', '🧲', { stat: 'bulletRepelChance', op: 'add', value: 0.045 })
       ],
       [
         t('ma_u2a', '磁心', '磁力偏转范围+41', '🧲', { stat: 'bulletRepelRadius', op: 'add', value: 41 }),
-        t('ma_u2b', '引力场', '攻击力提升+11%', '🧲', { stat: 'attack', op: 'multiply', value: 0.11 }),
-        t('ma_u2c', '磁刃', '道具吸附范围+61', '🧲', { stat: 'pickupRange', op: 'add', value: 61 })
+        t('ma_u2b', '引力场', '攻击力提升+11%', '🧲', { stat: 'attack', op: 'multiply', value: 0.11 })
       ],
       [
         t('ma_u3a', '万磁预备', '偏转敌方子弹几率+8%', '🧲', { stat: 'bulletRepelChance', op: 'add', value: 0.08 }),

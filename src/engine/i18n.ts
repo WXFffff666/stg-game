@@ -123,7 +123,6 @@ export const STAT_ZH: Record<string, string> = {
   'orderRuneDamage': '秩序符文伤害',
   'overheal': '过量治疗',
   'phoenixFireDamage': '凤凰火焰伤害',
-  'pickupRange': '拾取范围',
   'pierceCount': '穿透次数',
   'poisonDamage': '毒素伤害',
   'poisonDuration': '毒素时长',

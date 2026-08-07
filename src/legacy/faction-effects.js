@@ -406,19 +406,6 @@
         ctx.enemy._magnetDisorient = 1000;
       }
       if (ctx.ParticleSystem) ctx.ParticleSystem.spark(ctx.enemy.x, ctx.enemy.y);
-    },
-    onKill: function(ctx) {
-      var g = ctx.game, r = stat(ctx.player, 'pickupRange', 120) + stat(ctx.player, 'goldMagnet', 100);
-      if (!g || !g.items) return;
-      for (var i = 0; i < g.items.length; i++) {
-        var it = g.items[i];
-        if (!it.active) continue;
-        if (distSq(ctx.enemy.x, ctx.enemy.y, it.x, it.y) <= (r + 80) * (r + 80)) {
-          it._magnetPulled = true;
-          pullEnemyToward(ctx.player.x, ctx.player.y, it, 25);
-        }
-      }
-      if (ctx.ParticleSystem) ctx.ParticleSystem.nova(ctx.enemy.x, ctx.enemy.y, '#cc44cc');
     }
   };
 

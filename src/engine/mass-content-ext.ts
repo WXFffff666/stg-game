@@ -48,7 +48,7 @@ const FACTION_THEMES = [
   { id: 'extFac_mech', name: '🤖 机巧坊', color: '#aabbcc', stat: 'attackSpeed', val: 0.1 },
   { id: 'extFac_star', name: '⭐ 星辉殿', color: '#ffff88', stat: 'xpMultiplier', val: 0.1 },
   { id: 'extFac_time', name: '⏳ 时序塔', color: '#ffcc00', stat: 'cooldownReduction', val: 0.05 },
-  { id: 'extFac_gravity', name: '🌌 引力所', color: '#6644aa', stat: 'pickupRange', val: 30 },
+  { id: 'extFac_gravity', name: '🌌 引力所', color: '#6644aa' },
   { id: 'extFac_sonic', name: '🔊 音律馆', color: '#cc88ff', stat: 'attack', val: 0.09 },
   { id: 'extFac_plague', name: '🦠 疫渊', color: '#88aa44', stat: 'hp', val: 0.1 },
   { id: 'extFac_rune', name: '🔮 符纹院', color: '#cc66ff', stat: 'critRate', val: 0.08 },
@@ -168,7 +168,7 @@ const FACTION_KITS: Record<string, { name: string; type: string; rarity: string;
     { name: '时缓领域', type: 'active', rarity: 'epic', cooldown: 16000, effects: [{ action: 'timeSlow', amount: 0.4, duration: 3500 }] },
   ],
   extFac_gravity: [
-    { name: '引力掌控', type: 'passive', rarity: 'uncommon', effects: [{ stat: 'pickupRange', op: 'add', value: 40 }, { stat: 'gravityRadius', op: 'add', value: 20 }] },
+    { name: '引力掌控', type: 'passive', rarity: 'uncommon', effects: [{ stat: 'gravityRadius', op: 'add', value: 20 }] },
     { name: '引力坍缩', type: 'conditional', rarity: 'rare', trigger: 'onKill', effects: [{ action: 'gravityCrush', damage: 35, radius: 160, threshold: 0.3 }] },
     { name: '奇点黑洞', type: 'active', rarity: 'epic', cooldown: 16000, effects: [{ action: 'singularity', damage: 55, duration: 2000, radius: 170, pullForce: 120 }] },
   ],
@@ -316,7 +316,7 @@ export function applyMassContentExtension(): void {
         speed: 285,
         critRate: 0.05,
         critMult: 1.5,
-        [f.stat]: f.val,
+        ...(f.stat ? { [f.stat]: f.val } : {}),
       },
       icon: f.name.split(' ')[0],
     };
@@ -355,10 +355,10 @@ export function applyMassContentExtension(): void {
       faction: fac.id,
       rarity: rarityAt(i),
       icon: '⬆️',
-      description: `攻击力+${4 + (i % 5)}%，${fmtStat(fac.stat, fac.stat === 'bulletCount' || fac.stat === 'pickupRange' ? 'add' : 'multiply', fac.val)}`,
+      description: `攻击力+${4 + (i % 5)}%${fac.stat ? '，' + fmtStat(fac.stat, fac.stat === 'bulletCount' ? 'add' : 'multiply', fac.val) : ''}`,
       effects: [
         { stat: 'attack', op: 'multiply', value: 0.04 + (i % 5) * 0.01 },
-        { stat: fac.stat, op: fac.stat === 'bulletCount' || fac.stat === 'pickupRange' ? 'add' : 'multiply', value: fac.val },
+        ...(fac.stat ? [{ stat: fac.stat, op: fac.stat === 'bulletCount' ? 'add' : 'multiply', value: fac.val }] : []),
       ],
     });
   }
