@@ -1681,22 +1681,22 @@ class UIManager {
     this.elWeaponBar.style.display = hasAny ? 'flex' : 'none';
     if (!hasAny) return;
 
-    var cacheKey = JSON.stringify({
-      slots: (weaponSlots || []).map(function(w) {
-        return w ? { id: w.id, icon: w.icon, level: w.level } : null;
-      }),
-      focus: (window.weaponManager) ? window.weaponManager.getFocusedSlot() : -1,
-      fusion: this._getFusionGlowSlots()
-    });
+    // 廉价字符串拼接签名(替代 JSON.stringify): 槽位 id/等级/图标 + 聚焦槽 + 融合槽 — 零对象分配
+    var fusionGlowSlots = this._getFusionGlowSlots();
+    var focusedSlot = (window.weaponManager) ? window.weaponManager.getFocusedSlot() : -1;
+    var cacheKey = '';
+    var wBarSlots = weaponSlots || [];
+    for (var ki = 0; ki < wBarSlots.length; ki++) {
+      var kw = wBarSlots[ki];
+      cacheKey += (kw ? (kw.id + ':' + kw.level + ':' + kw.icon) : '_') + ',';
+    }
+    cacheKey += '|' + focusedSlot + '|' + fusionGlowSlots.join(',');
     if (!this._weaponBarDirty && this._weaponBarCache === cacheKey) return;
     this._weaponBarDirty = false;
     this._weaponBarCache = cacheKey;
 
     var grid = this.elWeaponGrid;
     if (!grid) return;
-
-    var fusionGlowSlots = this._getFusionGlowSlots();
-    var focusedSlot = (window.weaponManager) ? window.weaponManager.getFocusedSlot() : -1;
 
     while (grid.children.length < slotCount) {
       var emptySlot = document.createElement('div');
@@ -1836,6 +1836,20 @@ class UIManager {
     var wm = window.weaponManager;
     if (!sm || !wm || !wm.weaponSlots) return glowSlots;
 
+    // 签名缓存: 槽位 weaponId+等级 与已融合配方未变化时复用上次结果, 避免每 tick 全量扫描 FUSION_RECIPES
+    var fgSig = (wm.maxWeaponSlots || 0) + ';';
+    var fgLvMap = (sm.weaponLevels) ? sm.weaponLevels : null;
+    var fgSlots = wm.weaponSlots;
+    for (var fgi = 0; fgi < fgSlots.length; fgi++) {
+      var fgs = fgSlots[fgi];
+      fgSig += (fgs ? (fgs.weaponId + ':' + ((fgLvMap && fgLvMap.get(fgs.weaponId)) || 0)) : '_') + ',';
+    }
+    fgSig += '|';
+    if (sm.fusedWeapons) {
+      sm.fusedWeapons.forEach(function(fgId) { fgSig += fgId + ','; });
+    }
+    if (this._fusionSig === fgSig && this._fusionGlowCache) return this._fusionGlowCache;
+
     var recipes = GAME_CONFIG.FUSION_RECIPES;
     if (!recipes || !recipes.weapons) return glowSlots;
     var requiredLevel = recipes.requiredLevel || 5;
@@ -1863,6 +1877,8 @@ class UIManager {
         if (slotB >= 0) glowSlots.push(slotB);
       }
     }
+    this._fusionSig = fgSig;
+    this._fusionGlowCache = glowSlots;
     return glowSlots;
   }
 
@@ -1987,7 +2003,30 @@ class UIManager {
     if (typeof weaponManager !== 'undefined' && weaponManager) {
       var cfg2 = GAME_CONFIG;
       var slotData = weaponManager.weaponSlots;
-      var displaySlots = weaponManager.getSlots();
+
+      // ——— 槽位签名缓存: 槽位 id+等级(及槽位数)未变化时复用 getSlots() 结果, 消除每 tick 数组重建 ———
+      var wmLevels = (typeof skillManager !== 'undefined' && skillManager && skillManager.weaponLevels)
+        ? skillManager.weaponLevels : null;
+      var slotsSig = (weaponManager.maxWeaponSlots || 0) + ';';
+      for (var sgI = 0; sgI < slotData.length; sgI++) {
+        var sgS = slotData[sgI];
+        slotsSig += (sgS ? (sgS.weaponId + ':' + ((wmLevels && wmLevels.get(sgS.weaponId)) || 0)) : '_') + ',';
+      }
+      if (slotsSig !== this._weaponSlotsSig) {
+        this._weaponSlotsSig = slotsSig;
+        this._weaponSlotsCache = weaponManager.getSlots();
+      }
+      var displaySlots = this._weaponSlotsCache;
+
+      // ——— 融合发光签名缓存: 槽位/等级/已融合配方未变化时复用 _getFusionGlowSlots 结果 ———
+      var fusionSig = slotsSig + '|';
+      if (typeof skillManager !== 'undefined' && skillManager && skillManager.fusedWeapons) {
+        skillManager.fusedWeapons.forEach(function(fId) { fusionSig += fId + ','; });
+      }
+      if (fusionSig !== this._fusionSig) {
+        this._fusionGlowCache = this._getFusionGlowSlots();
+        this._fusionSig = fusionSig;
+      }
 
       // ——— 辅助: 计算指定武器槽位的冷却百分比 ———
       function _weaponCooldownPct(wId, slot) {
@@ -2007,22 +2046,26 @@ class UIManager {
         return 1 - Math.min(1, slot.fireTimer / effRate);
       }
 
-      // 从 weaponManager 槽位构建武器槽
-      var weaponSlots = [];
+      // 渲染槽: 静态字段按签名缓存复用, 每 tick 仅刷新 cooldownPct(冷却动画)
+      var weaponSlots = this._weaponRenderSlots;
+      if (!weaponSlots || weaponSlots.length !== displaySlots.length) {
+        weaponSlots = [];
+        for (var si0 = 0; si0 < displaySlots.length; si0++) weaponSlots.push(null);
+        this._weaponRenderSlots = weaponSlots;
+      }
       for (var si = 0; si < displaySlots.length; si++) {
         var s = displaySlots[si];
+        var ws = weaponSlots[si];
         if (!s) {
-          weaponSlots.push(null);
+          if (ws !== null) weaponSlots[si] = null;
           continue;
         }
-        var level = (skillManager && skillManager.weaponLevels)
-          ? (skillManager.weaponLevels.get(s.weaponId) || 0) : 0;
-        weaponSlots.push({
-          id: s.weaponId,
-          icon: s.icon,
-          level: level,
-          cooldownPct: _weaponCooldownPct(s.weaponId, slotData[si])
-        });
+        var level = (wmLevels && wmLevels.get(s.weaponId)) || 0;
+        if (!ws || ws.id !== s.weaponId || ws.icon !== s.icon || ws.level !== level) {
+          ws = { id: s.weaponId, icon: s.icon, level: level, cooldownPct: 0 };
+          weaponSlots[si] = ws;
+        }
+        ws.cooldownPct = _weaponCooldownPct(s.weaponId, slotData[si]);
       }
 
       // 被动武器槽(轨道无人机等)

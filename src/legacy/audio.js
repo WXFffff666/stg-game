@@ -472,7 +472,12 @@ class AudioManager {
     const ctx = this._ctx;
     if (!ctx) { this._nextBarScheduled = false; return; }
 
-    // 冻结降载:暂停下一小节调度;挂慢速重试,超过降载时限自动续排(B)
+    // ─── 冻结降载(_bgmDamp)─────────────────────────────────
+    // fps < _dampFpsThreshold(约 15)时由 setFrameStats/onFrameBudgetExceeded 置位降载:
+    // 暂停下一小节排程,期间每 2s 慢速重试(_armBgmTimer(2000));
+    // 超出 3s 降载期限(_dampDeadline)后自动恢复排程。
+    // 由此产生的音乐停顿是"有意的"主线程过载权衡:避免 RAF 循环被饿死时
+    // 继续按音频时钟排程造成节拍错乱。修复它需要重构排程器,不应直接"修掉"该行为。
     if (this._bgmDamp) {
       if (performance.now() < this._dampDeadline) {
         this._armBgmTimer(2000);
@@ -617,6 +622,11 @@ class AudioManager {
    */
   setFrameStats(fps) {
     if (!this._bgmRunning) return;
+    // 帧率回馈降载:fps < _dampFpsThreshold(约 15)时暂停 BGM 下一小节排程
+    // (_bgmDamp 置位并设 3s 降载期限 _dampDeadline),期间 scheduleNextBar 只做 2s 慢速重试;
+    // 帧率恢复后立即解除降载并续排下一小节。
+    // 卡顿期间的音乐停顿是有意的主线程过载权衡(避免 RAF 被饿死时继续排程造成节拍错乱),
+    // 属已知行为,修复需重构排程器,不要直接"修掉"。
     if (fps < this._dampFpsThreshold) {
       this._bgmDamp = true;
       this._dampDeadline = performance.now() + 3000;

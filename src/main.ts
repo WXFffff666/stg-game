@@ -30,6 +30,11 @@ import './legacy/ui.js';
 import './legacy/main.js';
 import './legacy/secondary-factions.js'; // T36: 多流派附加系统(挂在 window.SecondaryFactionSystem)
 
+// /ulw 旧路径客户端重定向: SW navigateFallback 会本地返回 index.html 掩盖服务器 301,此处确保 URL 栏离开 /ulw
+if (window.location.pathname.startsWith('/ulw')) {
+  window.location.replace(window.location.origin + '/');
+}
+
 // PWA manifest (avoid Vite hashing the link in index.html)
 {
   const href = './manifest.json';
