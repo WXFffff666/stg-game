@@ -207,6 +207,12 @@ npx wrangler login
 npx wrangler pages deploy dist --project-name=stg-game
 ```
 
+### 上线地址规范化
+
+- 线上规范地址为 **https://game1.the37777777.top**（根路径）
+- 旧链接 `.../ulw` 及 `.../ulw/*` 会由 `public/_redirects` 中的 301 规则自动跳转回根路径
+- 若部署后自定义域名仍显示子路径（如 `/ulw`），请在 CF 控制台确认自定义域名绑定的是 **stg-game 项目本身**（而非带路径的项目）
+
 ### 故障排查
 
 | 现象 | 原因 | 解决 |
