@@ -1047,10 +1047,12 @@ let waveShopLastWave = 0;
     wasPaused: false,   // remember previous pause state
   };
 
-  // A7: 获取当前通货膨胀乘数
+  // A7: 获取当前通货膨胀乘数 — 时间通胀(每分+8%) + 波次通胀(每波+4%, 系数 0.04 可调)
   function getInflationMultiplier() {
     var minutes = game.gameTime / 60000;
-    return 1 + minutes * 0.08;
+    // 波次通胀: 从 window.WaveSpawner 实例读取当前波次,守卫不存在时按 0
+    var waveNum = (typeof window.WaveSpawner !== 'undefined' && waveSpawner) ? (waveSpawner.waveNumber || 0) : 0;
+    return 1 + minutes * 0.08 + waveNum * 0.04;
   }
 
   // A7: 对基础价格应用通货膨胀
@@ -1242,6 +1244,7 @@ let waveShopLastWave = 0;
         id: 'weapon_' + weapons[w].id,
         type: 'weapon',
         config: weapons[w],
+        basePrice: weapons[w].rarity === 'legendary' ? 250 : weapons[w].rarity === 'epic' ? 180 : weapons[w].rarity === 'rare' ? 120 : weapons[w].rarity === 'uncommon' ? 70 : 40,
         price: applyInflation(weapons[w].rarity === 'legendary' ? 250 : weapons[w].rarity === 'epic' ? 180 : weapons[w].rarity === 'rare' ? 120 : weapons[w].rarity === 'uncommon' ? 70 : 40),
         locked: false,
         sold: false,
@@ -1253,6 +1256,7 @@ let waveShopLastWave = 0;
         id: 'consumable_' + consumables[c].id,
         type: 'consumable',
         config: consumables[c],
+        basePrice: consumables[c].price || consumables[c].cost || 30,
         price: applyInflation(consumables[c].price || consumables[c].cost || 30),
         locked: false,
         sold: false,
@@ -1262,6 +1266,7 @@ let waveShopLastWave = 0;
     for (var u = 0; u < upgrades.length; u++) {
       items.push({
         id: 'upgrade_' + upgrades[u].id, type: 'upgrade', config: upgrades[u],
+        basePrice: upgrades[u].cost || upgrades[u].price || 50,
         price: applyInflation(upgrades[u].cost || upgrades[u].price || 50),
         locked: false,
         sold: false,
@@ -1271,6 +1276,7 @@ let waveShopLastWave = 0;
     for (var l = 0; l < loot.length; l++) {
       items.push({
         id: 'loot_' + loot[l].id, type: 'loot', config: loot[l],
+        basePrice: loot[l].price || 80,
         price: applyInflation(loot[l].price || 80),
         locked: false,
         sold: false,
@@ -1282,6 +1288,7 @@ let waveShopLastWave = 0;
         id: 'mystery_' + (mystery.id || mystery.type),
         type: 'mystery',
         config: mystery,
+        basePrice: mystery.cost || 100,
         price: applyInflation(mystery.cost || 100),
         locked: false,
         sold: false,
@@ -1355,8 +1362,7 @@ let waveShopLastWave = 0;
       var po2 = document.getElementById('pause-overlay');
       if (po2) po2.style.display = 'none';
     }
-    state.lockedIndices = [];
-    state.lockSlots = [false, false, false, false, false, false];
+    // A6: 关闭商店仅清空物品 — 锁定状态保留到下次进入(由 _waveShopContinue/重新生成时重置)
     state.items = [];
   };
 
@@ -1370,6 +1376,7 @@ let waveShopLastWave = 0;
       for (var wi = 0; wi < wWeapon.length; wi++) {
         newItems.push({
           id: 'weapon_' + wWeapon[wi].id, type: 'weapon', config: wWeapon[wi],
+          basePrice: wWeapon[wi].rarity === 'legendary' ? 180 : wWeapon[wi].rarity === 'epic' ? 140 : wWeapon[wi].rarity === 'rare' ? 100 : wWeapon[wi].rarity === 'uncommon' ? 60 : 35,
           price: applyInflation(wWeapon[wi].rarity === 'legendary' ? 180 : wWeapon[wi].rarity === 'epic' ? 140 : wWeapon[wi].rarity === 'rare' ? 100 : wWeapon[wi].rarity === 'uncommon' ? 60 : 35),
           locked: false, sold: false,
         });
@@ -1378,6 +1385,7 @@ let waveShopLastWave = 0;
       for (var wci = 0; wci < wConsumables.length; wci++) {
         newItems.push({
           id: 'consumable_' + wConsumables[wci].id, type: 'consumable', config: wConsumables[wci],
+          basePrice: wConsumables[wci].price || wConsumables[wci].cost || 25,
           price: applyInflation(wConsumables[wci].price || wConsumables[wci].cost || 25),
           locked: false, sold: false,
         });
@@ -1387,6 +1395,7 @@ let waveShopLastWave = 0;
       for (var wui = 0; wui < wUpgrade.length; wui++) {
         newItems.push({
           id: 'upgrade_' + wUpgrade[wui].id, type: 'upgrade', config: wUpgrade[wui],
+          basePrice: wUpgrade[wui].cost || wUpgrade[wui].price || 45,
           price: applyInflation(wUpgrade[wui].cost || wUpgrade[wui].price || 45),
           locked: false, sold: false,
         });
@@ -1396,6 +1405,7 @@ let waveShopLastWave = 0;
       for (var wpi = 0; wpi < wPassives.length; wpi++) {
         newItems.push({
           id: 'passive_' + wPassives[wpi].id, type: 'upgrade', config: wPassives[wpi],
+          basePrice: wPassives[wpi].price || wPassives[wpi].cost || 50,
           price: applyInflation(wPassives[wpi].price || wPassives[wpi].cost || 50),
           locked: false, sold: false,
         });
@@ -1404,6 +1414,7 @@ let waveShopLastWave = 0;
       for (var wli = 0; wli < wLoot.length; wli++) {
         newItems.push({
           id: 'loot_' + wLoot[wli].id, type: 'loot', config: wLoot[wli],
+          basePrice: wLoot[wli].price || 80,
           price: applyInflation(wLoot[wli].price || 80),
           locked: false, sold: false,
         });
@@ -1416,14 +1427,15 @@ let waveShopLastWave = 0;
     if (state.lockedIndices.length > 0) {
       var mergedItems = [];
       // 将锁定物品放在相同索引处
-      for (var li = 0; li < state.items.length && li < 6; li++) {
+      for (var li = 0; li < state.items.length; li++) {
         if (state.items[li] && state.items[li].locked && !state.items[li].sold) {
           mergedItems[li] = state.items[li];
         }
       }
-      // 用新物品填充空槽
+      // 用新物品填充空槽 — 槽位数 = 原商店物品数(state.items.length),
+      // 不能用 mergedItems.length(稀疏数组长度=最高锁定索引+1,锁定低位索引时后续槽位将永远无法填充)
       var newIdx = 0;
-      for (var mi = 0; mi < 6; mi++) {
+      for (var mi = 0; mi < state.items.length; mi++) {
         if (!mergedItems[mi]) {
           if (newIdx < newItems.length) {
             mergedItems[mi] = newItems[newIdx];
@@ -1548,6 +1560,10 @@ let waveShopLastWave = 0;
   // A4: 波次商店继续
   function _waveShopContinue() {
     window._closeInRunShop();
+    // A6: 新波次商店开始时才重置锁定状态(锁定状态跨商店会话保留)
+    var st = window._shopState;
+    st.lockedIndices = [];
+    st.lockSlots = [false, false, false, false, false, false];
     if (waveSpawner) {
       // 强制波次进入下一波
       waveSpawner.wavePauseTimer = waveSpawner.wavePauseDuration;
@@ -1589,7 +1605,14 @@ let waveShopLastWave = 0;
 
     if (success) {
       inRunGold -= price;
-      item.sold = true;
+      // 无限购买项(永久强化·可叠, IN_RUN 内建升级 + 带叠加 effect 的 PASSIVES 等): 不标记 sold — 购买后立即可再买,价格按已购等级几何递增;普通商品(武器/技能/消耗品/一次性)仍每波一次
+      var isUnlimitedUpgrade = item.type === 'upgrade' && item.config && _isUnlimitedUpgradeConfig(item.config);
+      if (isUnlimitedUpgrade) {
+        item.sold = false;
+        item.price = applyInflation(_getUnlimitedUpgradeCost(item.config));
+      } else {
+        item.sold = true;
+      }
       if (window.audio) window.audio.playPickup();
       _renderShopItems();
     }
@@ -1834,7 +1857,7 @@ let waveShopLastWave = 0;
     var inflEl = document.getElementById('shop-inflation-display');
     if (inflEl) {
       var inflPct = Math.floor((getInflationMultiplier() - 1) * 100);
-      inflEl.textContent = '📈 通胀: +' + inflPct + '% (每分+8%)';
+      inflEl.textContent = '📈 通胀: +' + inflPct + '% (每分+8%, 每波+4%)';
       inflEl.classList.toggle('high', inflPct >= 40);
     }
 
@@ -1857,6 +1880,17 @@ let waveShopLastWave = 0;
     if (waveBtns) waveBtns.style.display = state.waveShopMode ? 'flex' : 'none';
     var actionRow = document.getElementById('shop-action-row');
     if (actionRow) actionRow.style.display = 'flex';
+
+    // A9: 重定价 — 锁定/重摇保留的旧商品按当前通胀重算, 显示价 = 成交价
+    for (var ri = 0; ri < state.items.length; ri++) {
+      var rItem = state.items[ri];
+      if (!rItem || rItem.sold) continue;
+      if (rItem.type === 'upgrade' && rItem.config && _isUnlimitedUpgradeConfig(rItem.config)) {
+        rItem.price = applyInflation(_getUnlimitedUpgradeCost(rItem.config));
+      } else if (typeof rItem.basePrice === 'number') {
+        rItem.price = applyInflation(rItem.basePrice);
+      }
+    }
 
     container.innerHTML = '';
 
@@ -2044,6 +2078,21 @@ let waveShopLastWave = 0;
     }
     // T6: 价格按已购等级几何递增 — price = cost × costGrowth^level (默认 1.6)
     return Math.floor(item.cost * Math.pow(item.costGrowth || IN_RUN_COST_GROWTH, level));
+  }
+
+  // A9: 无限/可叠升级判定 — IN_RUN_SHOP_ITEMS 内建升级, 或带叠加 effect 的升级(PASSIVES 等): 均不标记 sold, 可连续购买
+  function _isUnlimitedUpgradeConfig(itemCfg) {
+    if (!itemCfg || !itemCfg.id) return false;
+    return IN_RUN_SHOP_ITEMS.some(function(inf) { return inf.id === itemCfg.id; }) || !!itemCfg.effect;
+  }
+
+  // A9: 无限升级当前等级价格 — IN_RUN 走 getInRunUpgradeCost; 其余(如 PASSIVES)按 基础价×costGrowth^level 几何递增
+  function _getUnlimitedUpgradeCost(itemCfg) {
+    if (IN_RUN_SHOP_ITEMS.some(function(inf) { return inf.id === itemCfg.id; })) {
+      return getInRunUpgradeCost(itemCfg.id);
+    }
+    var level = inRunUpgrades[itemCfg.id] || 0;
+    return Math.floor((itemCfg.price || itemCfg.cost || 50) * Math.pow(itemCfg.costGrowth || IN_RUN_COST_GROWTH, level));
   }
 
   function purchaseInRunUpgrade(itemId) {
