@@ -316,6 +316,14 @@ class UIManager {
       });
     }
 
+    // T36: 暂停面板「流派附加」入口(渲染进 pause-sub-view, 复用返回按钮)
+    const btnPauseFactions = document.getElementById('btn-pause-factions');
+    if (btnPauseFactions) {
+      btnPauseFactions.addEventListener('click', () => {
+        this._showFactionAttachView();
+      });
+    }
+
     // 设置滑块
     const masterVol = document.getElementById('master-volume');
     const sfxVol = document.getElementById('sfx-volume');
@@ -1170,7 +1178,12 @@ class UIManager {
     const safeCur = Math.max(0, Math.min(current, safeMax));
     const pct = safeCur / safeMax * 100;
     if (this.elHpFill) {
-      this.elHpFill.style.width = pct + '%';
+      // T31: 仅值变化时写 width(每 HUD tick 调用, hp 不变则跳过 DOM 写)
+      const widthStr = pct + '%';
+      if (this._hpWidthCache !== widthStr) {
+        this._hpWidthCache = widthStr;
+        this.elHpFill.style.width = widthStr;
+      }
       // 伤害反馈: HP 下降时条短暂震动
       if (this._lastHp !== undefined && safeCur < this._lastHp) {
         this.elHpFill.classList.remove('hp-damage');
@@ -1184,15 +1197,24 @@ class UIManager {
     }
     let hpText = Math.floor(safeCur) + '/' + Math.floor(safeMax);
     if (shield > 0) hpText += ' 🛡️' + Math.ceil(shield);
-    if (this.elHpText) this.elHpText.textContent = hpText;
+    if (this.elHpText && this._hpTextCache !== hpText) {
+      this._hpTextCache = hpText;
+      this.elHpText.textContent = hpText;
+    }
   }
 
   updateScore(score) {
-    if (this.elScoreText) this.elScoreText.textContent = score;
+    if (this.elScoreText && this._scoreCache !== score) {
+      this._scoreCache = score;
+      this.elScoreText.textContent = score;
+    }
   }
 
   updateLevel(level) {
-    if (this.elLevelText) this.elLevelText.textContent = level;
+    if (this.elLevelText && this._levelCache !== level) {
+      this._levelCache = level;
+      this.elLevelText.textContent = level;
+    }
     // 升级反馈: 脉冲 XP 条
     if (this.elXpFill && this._lastLevel !== undefined && level > this._lastLevel) {
       this.elXpFill.classList.remove('xp-pulse');
@@ -1204,19 +1226,29 @@ class UIManager {
 
   updateXP(current, needed) {
     const pct = needed > 0 ? Math.min(100, Math.max(0, current / needed * 100)) : 0;
-    if (this.elXpFill) this.elXpFill.style.width = pct + '%';
+    const widthStr = pct + '%';
+    if (this.elXpFill && this._xpWidthCache !== widthStr) {
+      this._xpWidthCache = widthStr;
+      this.elXpFill.style.width = widthStr;
+    }
   }
 
   updateKills(kills) {
-    if (this.elKillsText) this.elKillsText.textContent = kills;
+    if (this.elKillsText && this._killsCache !== kills) {
+      this._killsCache = kills;
+      this.elKillsText.textContent = kills;
+    }
   }
 
   updateTime(seconds) {
     const mins = Math.floor(seconds / 60);
     const secs = Math.floor(seconds % 60);
     const str = (mins < 10 ? '0' : '') + mins + ':' + (secs < 10 ? '0' : '') + secs;
-    if (this.elTimeText) this.elTimeText.textContent = str;
-    if (this.elGameTimerHud) this.elGameTimerHud.textContent = str;
+    if (this._timeCache !== str) {
+      this._timeCache = str;
+      if (this.elTimeText) this.elTimeText.textContent = str;
+      if (this.elGameTimerHud) this.elGameTimerHud.textContent = str;
+    }
   }
 
   updateCombo(combo) {
@@ -1343,12 +1375,22 @@ class UIManager {
   updateWaveProgress(enemiesRemaining, enemiesTotal) {
     if (!this.elWaveProgress || !this.elWaveProgressFill) return;
     if (enemiesTotal <= 0) {
-      this.elWaveProgress.style.display = 'none';
+      if (this._waveProgressDisplay !== 'none') {
+        this._waveProgressDisplay = 'none';
+        this.elWaveProgress.style.display = 'none';
+      }
       return;
     }
-    this.elWaveProgress.style.display = 'block';
+    if (this._waveProgressDisplay !== 'block') {
+      this._waveProgressDisplay = 'block';
+      this.elWaveProgress.style.display = 'block';
+    }
     var pct = Math.max(0, Math.min(100, (enemiesRemaining / enemiesTotal) * 100));
-    this.elWaveProgressFill.style.width = pct + '%';
+    var widthStr = pct + '%';
+    if (this._waveWidthCache !== widthStr) {
+      this._waveWidthCache = widthStr;
+      this.elWaveProgressFill.style.width = widthStr;
+    }
   }
 
   // ====================================================================
@@ -1361,27 +1403,43 @@ class UIManager {
   updateBossHP(bossName, hp, maxHp, visible) {
     if (!this.elBossBar) return;
     if (!visible) {
-      this.elBossBar.style.display = 'none';
+      if (this._bossBarDisplay !== 'none') {
+        this._bossBarDisplay = 'none';
+        this.elBossBar.style.display = 'none';
+      }
       return;
     }
-    this.elBossBar.style.display = 'flex';
-      if (this.elBossName) this.elBossName.textContent = bossName || '首领';
+    if (this._bossBarDisplay !== 'flex') {
+      this._bossBarDisplay = 'flex';
+      this.elBossBar.style.display = 'flex';
+    }
+      if (this.elBossName && this._bossNameCache !== bossName) {
+        this._bossNameCache = bossName;
+        this.elBossName.textContent = bossName || '首领';
+      }
 
     var pct = maxHp > 0 ? Math.max(0, Math.min(100, (hp / maxHp) * 100)) : 0;
     if (this.elBossHpFill) {
-      this.elBossHpFill.style.width = pct + '%';
+      var widthStr = pct + '%';
+      if (this._bossWidthCache !== widthStr) {
+        this._bossWidthCache = widthStr;
+        this.elBossHpFill.style.width = widthStr;
+      }
       // 颜色分段: 绿(>75%), 黄(50-75%), 橙(25-50%), 红+闪(<25%)
       // 使用 classList 切换,其他类(glow/stripe)永不被清除
-      this.elBossHpFill.classList.remove('boss-red', 'boss-orange', 'boss-yellow');
-      if (pct <= 25) {
-        this.elBossHpFill.classList.add('boss-red');
-      } else if (pct <= 50) {
-        this.elBossHpFill.classList.add('boss-orange');
-      } else if (pct <= 75) {
-        this.elBossHpFill.classList.add('boss-yellow');
+      // T31: 仅分段变化时切换 class(避免每 tick 4 次 classList 操作)
+      var segment = pct <= 25 ? 'red' : (pct <= 50 ? 'orange' : (pct <= 75 ? 'yellow' : ''));
+      if (this._bossSegmentCache !== segment) {
+        this._bossSegmentCache = segment;
+        this.elBossHpFill.classList.remove('boss-red', 'boss-orange', 'boss-yellow');
+        if (segment) this.elBossHpFill.classList.add('boss-' + segment);
       }
     }
-    if (this.elBossHpPct) this.elBossHpPct.textContent = Math.floor(pct) + '%';
+    var pctText = Math.floor(pct) + '%';
+    if (this.elBossHpPct && this._bossPctCache !== pctText) {
+      this._bossPctCache = pctText;
+      this.elBossHpPct.textContent = pctText;
+    }
   }
 
   // ====================================================================
@@ -1438,9 +1496,12 @@ class UIManager {
       var sk = skills[i];
       var slot = rowEl.children[i];
       slot.className = 'hud-skill-slot';
+      // T31: 供冷却增量刷新定位槽位(rebuild 时写入)
+      slot.dataset.skillId = sk.id || '';
+      slot.dataset.isPassive = isPassive ? '1' : '0';
       if (isPassive) slot.style.opacity = '0.85';
       // 就绪状态: 主动技能不在冷却时显示聚焦环 + 脉冲
-      if (!isPassive && sk.cooldownPct <= 0) slot.classList.add('skill-ready');
+      this._syncSlotCooldown(slot, sk.cooldownPct, isPassive);
 
       var icon = slot.querySelector('.skill-icon');
       if (!icon) {
@@ -1469,19 +1530,6 @@ class UIManager {
         if (lbl.textContent !== sn) lbl.textContent = sn;
       }
 
-      var cd = slot.querySelector('.skill-cooldown-overlay');
-      if (!isPassive && sk.cooldownPct > 0) {
-        if (!cd) {
-          cd = document.createElement('div');
-          cd.className = 'skill-cooldown-overlay';
-          slot.appendChild(cd);
-        }
-        var h = Math.round(sk.cooldownPct * 100);
-        if (cd.style.height !== h + '%') cd.style.height = h + '%';
-      } else if (cd) {
-        cd.remove();
-      }
-
       var badge = slot.querySelector('.skill-level-badge');
       if (sk.level > 1) {
         var bt = String(sk.level);
@@ -1494,6 +1542,97 @@ class UIManager {
       } else if (badge) {
         badge.remove();
       }
+    }
+  }
+
+  /**
+   * T31: 技能栏增量更新 — 仅在 learn/unlearn/栈数(轻量签名)变化时重建,
+   * 其余 tick 仅刷新缓存主动技能槽的冷却遮罩, 不迭代全部 learnedSkills。
+   */
+  _markSkillBarDirty() {
+    this._skillBarDirty = true;
+    this._skillBarSigCache = null;
+  }
+
+  _updateHudSkillBar(sm) {
+    var learned = sm.learnedSkills || new Map();
+    // 轻量签名: 技能数 + 栈数总和(一次无分配遍历, 远轻于全量重建)
+    var sigSize = learned.size;
+    var sigSum = 0;
+    learned.forEach(function (v) { sigSum += v; });
+    var sig = sigSize + ':' + sigSum;
+    if (this._skillBarDirty || this._skillBarSigCache !== sig) {
+      this._skillBarDirty = false;
+      this._skillBarSigCache = sig;
+      this._rebuildSkillBar(sm, learned);
+    } else {
+      this._refreshSkillCooldowns(sm);
+    }
+  }
+
+  _rebuildSkillBar(sm, learned) {
+    var activeSkills = [];
+    var passiveSkills = [];
+    var activeIds = [];
+    var skillIds = Array.from(learned.keys());
+    for (var s = 0; s < skillIds.length; s++) {
+      var skillId = skillIds[s];
+      var stackCount = learned.get(skillId) || 1;
+      var skillCfg = _getSkillCfgMap().get(skillId) || null;
+      if (!skillCfg) continue;
+      var skillData = {
+        id: skillId,
+        icon: skillCfg.icon || '✨',
+        level: stackCount,
+        cooldownPct: 0
+      };
+      // 检查主动技能的冷却
+      if (skillCfg.type === 'active' || skillCfg.type === 'conditional') {
+        var cdRemaining = sm.activeCooldowns ? (sm.activeCooldowns.get(skillId) || 0) : 0;
+        var cdTotal = skillCfg.cooldown || 1;
+        skillData.cooldownPct = cdTotal > 0 ? Math.min(1, cdRemaining / cdTotal) : 0;
+        activeSkills.push(skillData);
+        activeIds.push(skillId);
+      } else {
+        passiveSkills.push(skillData);
+      }
+    }
+    this._skillBarActiveIds = activeIds;
+    this.updateSkillBar(activeSkills, passiveSkills);
+  }
+
+  /** 每 tick 冷却刷新: 只迭代已显示槽位, 不做配置查询/对象分配。 */
+  _refreshSkillCooldowns(sm) {
+    if (!this.elActiveSkillRow) return;
+    var cds = sm.activeCooldowns;
+    var rows = this.elActiveSkillRow.children;
+    for (var i = 0; i < rows.length; i++) {
+      var slot = rows[i];
+      var id = slot.dataset ? slot.dataset.skillId : '';
+      if (!id) continue;
+      var cdRemaining = cds ? (cds.get(id) || 0) : 0;
+      var skCfg = _getSkillCfgMap().get(id) || null;
+      var cdTotal = (skCfg && skCfg.cooldown) || 1;
+      var pct = cdTotal > 0 ? Math.min(1, cdRemaining / cdTotal) : 0;
+      this._syncSlotCooldown(slot, pct, false);
+    }
+  }
+
+  /** 冷却遮罩 + 就绪环增量同步(仅在值变化时写 DOM)。 */
+  _syncSlotCooldown(slot, cooldownPct, isPassive) {
+    var ready = !isPassive && cooldownPct <= 0;
+    slot.classList.toggle('skill-ready', ready);
+    var cd = slot.querySelector('.skill-cooldown-overlay');
+    if (!isPassive && cooldownPct > 0) {
+      if (!cd) {
+        cd = document.createElement('div');
+        cd.className = 'skill-cooldown-overlay';
+        slot.appendChild(cd);
+      }
+      var h = Math.round(cooldownPct * 100);
+      if (cd.style.height !== h + '%') cd.style.height = h + '%';
+    } else if (cd) {
+      cd.remove();
     }
   }
 
@@ -1720,7 +1859,11 @@ class UIManager {
     }
     var goldEl = this.elGoldText;
     if (goldEl && typeof window._getInRunGold === 'function') {
-      goldEl.textContent = window._getInRunGold();
+      var goldVal = String(window._getInRunGold());
+      if (this._goldCache !== goldVal) {
+        this._goldCache = goldVal;
+        goldEl.textContent = goldVal;
+      }
     }
   }
 
@@ -1753,18 +1896,32 @@ class UIManager {
     // 金币
     var goldEl = this.elGoldText;
     if (goldEl && typeof window._getInRunGold === 'function') {
-      goldEl.textContent = window._getInRunGold();
+      var goldVal = String(window._getInRunGold());
+      if (this._goldCache !== goldVal) {
+        this._goldCache = goldVal;
+        goldEl.textContent = goldVal;
+      }
     }
 
-    // Boss 血条
-    var boss = null;
-    if (game.enemies) {
-      for (var i = 0; i < game.enemies.length; i++) {
-        if (game.enemies[i].active && (game.enemies[i].isBoss || game.enemies[i].isMidBoss)) {
-          boss = game.enemies[i];
-          break;
+    // ---- T31: Boss 血条(每 30 次 HUD tick 全量扫描, 其余 tick 用缓存引用) ----
+    this._hudScanCounter = (this._hudScanCounter || 0) + 1;
+    var needEnemyScan = this._hudScanCounter >= 30;
+    if (needEnemyScan) this._hudScanCounter = 0;
+
+    var boss = this._hudBossRef || null;
+    // 缓存引用失活/死亡(廉价检查, 不扫描数组) → 立即补扫
+    if (boss && (!boss.active || boss.hp <= 0)) boss = null;
+    if (needEnemyScan || !boss) {
+      boss = null;
+      if (game.enemies) {
+        for (var i = 0; i < game.enemies.length; i++) {
+          if (game.enemies[i].active && (game.enemies[i].isBoss || game.enemies[i].isMidBoss)) {
+            boss = game.enemies[i];
+            break;
+          }
         }
       }
+      this._hudBossRef = boss;
     }
     if (boss) {
       this.updateBossHP(boss.bossName || '首领', boss.hp, boss.maxHp, true);
@@ -1781,47 +1938,27 @@ class UIManager {
       }
     }
 
-    // 波次进度
+    // 波次进度: 敌计数仅在每 30 tick 的扫描周期内刷新, 其余 tick 用缓存计数
     if (typeof waveSpawner !== 'undefined' && waveSpawner && waveSpawner.waveState === 'active') {
-      var activeEnemies = 0;
-      if (game.enemies) {
-        for (var e = 0; e < game.enemies.length; e++) {
-          if (game.enemies[e].active && !game.enemies[e].isBoss) activeEnemies++;
+      if (needEnemyScan || !this._waveActiveCached) {
+        this._waveActiveCached = true;
+        var activeEnemies = 0;
+        if (game.enemies) {
+          for (var e = 0; e < game.enemies.length; e++) {
+            if (game.enemies[e].active && !game.enemies[e].isBoss) activeEnemies++;
+          }
         }
+        this._hudActiveEnemies = activeEnemies;
       }
-      this.updateWaveProgress(activeEnemies, waveSpawner.waveEnemiesTotal);
+      this.updateWaveProgress(this._hudActiveEnemies, waveSpawner.waveEnemiesTotal);
     } else {
+      this._waveActiveCached = false;
       this.updateWaveProgress(0, 0);
     }
 
-    // 技能栏
+    // 技能栏 — T31: 仅 learn/unlearn(或栈数)变化时重建, 每 tick 只刷新主动技能冷却
     if (typeof skillManager !== 'undefined' && skillManager) {
-      var activeSkills = [];
-      var passiveSkills = [];
-      var learnedSkills = skillManager.learnedSkills || new Map();
-      var skillIds = Array.from(learnedSkills.keys());
-      for (var s = 0; s < skillIds.length; s++) {
-        var skillId = skillIds[s];
-        var stackCount = learnedSkills.get(skillId) || 1;
-        var skillCfg = _getSkillCfgMap().get(skillId) || null;
-        if (!skillCfg) continue;
-        var skillData = {
-          id: skillId,
-          icon: skillCfg.icon || '✨',
-          level: stackCount,
-          cooldownPct: 0
-        };
-        // 检查主动技能的冷却
-        if (skillCfg.type === 'active' || skillCfg.type === 'conditional') {
-          var cdRemaining = skillManager.activeCooldowns ? (skillManager.activeCooldowns.get(skillId) || 0) : 0;
-          var cdTotal = skillCfg.cooldown || 1;
-          skillData.cooldownPct = cdTotal > 0 ? Math.min(1, cdRemaining / cdTotal) : 0;
-          activeSkills.push(skillData);
-        } else {
-          passiveSkills.push(skillData);
-        }
-      }
-      this.updateSkillBar(activeSkills, passiveSkills);
+      this._updateHudSkillBar(skillManager);
     }
 
     // 武器栏 — 带冷却的 6 槽网格
@@ -2502,8 +2639,9 @@ class UIManager {
    * @param {object} recipe - 融合配方
    * @param {Function} onConfirm - 确认时的回调
    * @param {Function} onCancel - 取消时的回调
+   * @param {string} [previewHTML] - T35: 可选结果数值预览 HTML(插入描述下方)
    */
-  showFusionConfirm(recipe, onConfirm, onCancel) {
+  showFusionConfirm(recipe, onConfirm, onCancel, previewHTML) {
     // 创建覆盖层
     var overlay = document.createElement('div');
     var uiRoot = this._getUiOverlay();
@@ -2523,6 +2661,14 @@ class UIManager {
     desc.className = 'confirm-desc';
     desc.textContent = recipe.description;
     overlay.appendChild(desc);
+
+    // T35: 结果数值预览
+    if (previewHTML) {
+      var preview = document.createElement('div');
+      preview.className = 'confirm-preview';
+      preview.innerHTML = previewHTML;
+      overlay.appendChild(preview);
+    }
 
     var btnRow = document.createElement('div');
     btnRow.className = 'confirm-btn-row';
@@ -2897,6 +3043,143 @@ class UIManager {
 
   hidePause() {
     if (this.elPauseOverlay) this.elPauseOverlay.style.display = 'none';
+  }
+
+  // ====================================================================
+  //  T36: 流派附加(暂停面板子视图)
+  // ====================================================================
+
+  /** 显示暂停子视图(隐藏主菜单, 复用 main.js 的 btn-pause-back 返回)。 */
+  _showPauseSubView() {
+    var main = document.getElementById('pause-main-menu');
+    var sub = document.getElementById('pause-sub-view');
+    if (main) main.style.display = 'none';
+    if (sub) sub.style.display = 'flex';
+    var dps = document.getElementById('dps-stats-view');
+    if (dps) dps.style.display = 'none';
+  }
+
+  /**
+   * T36: 渲染流派附加列表到暂停子视图。
+   * 每个流派: 图标/名称/描述 + 解锁状态(已附加 ✓ / 未解锁双进度条 / 主流派标签)
+   * + 「附加」按钮 → window.SecondaryFactionSystem.unlock(factionId)。
+   * 系统缺失时守卫降级, 不抛错。
+   */
+  _showFactionAttachView() {
+    var container = document.getElementById('pause-sub-content');
+    if (!container) return;
+
+    var sys = window.SecondaryFactionSystem;
+    if (!sys || typeof sys.canUnlock !== 'function') {
+      container.innerHTML = '<h3>🎭 流派附加</h3><div class="pause-sub-empty">流派附加系统未就绪</div>';
+      this._showPauseSubView();
+      return;
+    }
+
+    // 暂停面板打开时刷新主流派/进度
+    if (typeof sys.refresh === 'function') {
+      try { sys.refresh(); } catch (e) { /* 忽略 */ }
+    }
+    var state = {};
+    if (typeof sys.getState === 'function') {
+      try { state = sys.getState(); } catch (e) { /* 忽略 */ }
+    }
+    var attached = state.secondaryFactions || [];
+    var mainId = state.mainFactionId || sys.mainFactionId || null;
+    var goldNow = state.gold || 0;
+    var bossNow = state.bossKills || 0;
+    var maxSecondary = state.maxSecondary || 3;
+    var cfg = window.GAME_CONFIG || {};
+    var factions = cfg.FACTIONS || {};
+    var self = this;
+
+    var html = '<h3>🎭 流派附加 <span class="fa-slots">' + attached.length + '/' + maxSecondary + '</span></h3>';
+    if (attached.length >= maxSecondary) {
+      html += '<div class="fa-full">附加槽位已满(本局最多 ' + maxSecondary + ' 个附加流派)</div>';
+    }
+
+    var ids = Object.keys(factions);
+    // 排序: 已附加在前, 其余按配置顺序
+    ids.sort(function(a, b) {
+      var ia = attached.indexOf(a) !== -1 ? 0 : 1;
+      var ib = attached.indexOf(b) !== -1 ? 0 : 1;
+      return ia - ib;
+    });
+
+    var hasCard = false;
+    for (var i = 0; i < ids.length; i++) {
+      (function(fid) {
+        var f = factions[fid];
+        if (!f) return;
+        hasCard = true;
+        var isMain = !!mainId && fid === mainId;
+        var isAttached = attached.indexOf(fid) !== -1;
+        var color = f.color || '#888';
+
+        html += '<div class="fa-card' + (isMain ? ' fa-main' : '') + (isAttached ? ' fa-attached' : '') + '" style="border-left-color:' + color + '">';
+        html += '<div class="fa-card-head">' +
+          '<span class="fa-card-icon" style="color:' + color + '">' + (f.icon || '🎯') + '</span>' +
+          '<span class="fa-card-name" style="color:' + color + '">' + (f.name || fid) + '</span>' +
+          (isMain ? '<span class="fa-tag fa-tag-main">🏠 主流派</span>' : '') +
+          (isAttached ? '<span class="fa-tag fa-tag-ok">✓ 已附加</span>' : '') +
+          '</div>';
+        if (f.description) html += '<div class="fa-card-desc">' + f.description + '</div>';
+
+        if (isMain || isAttached) {
+          html += '</div>';
+          return;
+        }
+
+        if (attached.length >= maxSecondary) {
+          html += '<div class="fa-locked">槽位已满</div></div>';
+          return;
+        }
+
+        var info = { affordable: false, goldNeeded: 0, bossNeeded: 0, goldProgress: 0, bossProgress: 0 };
+        try { info = sys.canUnlock(fid) || info; } catch (e) { /* 忽略 */ }
+        var gPct = Math.max(0, Math.min(100, Math.round((info.goldProgress || 0) * 100)));
+        var bPct = Math.max(0, Math.min(100, Math.round((info.bossProgress || 0) * 100)));
+
+        html += '<div class="fa-bars">' +
+          '<div class="fa-bar-row"><span class="fa-bar-label">💰 金币</span>' +
+          '<div class="fa-bar-track"><div class="fa-bar-fill fa-bar-gold" style="width:' + gPct + '%"></div></div>' +
+          '<span class="fa-bar-num">' + goldNow + '/' + info.goldNeeded + '</span></div>' +
+          '<div class="fa-bar-row"><span class="fa-bar-label">👹 Boss</span>' +
+          '<div class="fa-bar-track"><div class="fa-bar-fill fa-bar-boss" style="width:' + bPct + '%"></div></div>' +
+          '<span class="fa-bar-num">' + bossNow + '/' + info.bossNeeded + '</span></div>' +
+          '</div>';
+
+        html += '<button class="fa-btn' + (info.affordable ? '' : ' fa-btn-locked') + '" data-faction-id="' + fid + '"' +
+          (info.affordable ? '' : ' disabled') + '>' +
+          (info.affordable ? '⚡ 附加' : '🔒 未达成') + '</button>';
+        html += '</div>';
+      })(ids[i]);
+    }
+
+    if (!hasCard) {
+      html += '<div class="pause-sub-empty">暂无流派数据</div>';
+    }
+
+    container.innerHTML = html;
+
+    // 绑定附加按钮 → unlock + toast + 重渲染
+    var btns = container.querySelectorAll('.fa-btn[data-faction-id]');
+    for (var b = 0; b < btns.length; b++) {
+      (function(btn, fid, fName) {
+        btn.addEventListener('click', function() {
+          var ok = false;
+          try { ok = !!sys.unlock(fid); } catch (e) { ok = false; }
+          if (ok) {
+            self.showToast('✅ 已附加流派: ' + fName + '！', 2500, '#44ff44');
+          } else {
+            self.showToast('⚠️ 附加失败: 金币不足或 Boss 击杀未达标', 2500, '#ff4444');
+          }
+          self._showFactionAttachView();
+        });
+      })(btns[b], btns[b].getAttribute('data-faction-id'), (factions[btns[b].getAttribute('data-faction-id')] || {}).name || btns[b].getAttribute('data-faction-id'));
+    }
+
+    this._showPauseSubView();
   }
 
   // ====================================================================
@@ -3779,7 +4062,7 @@ class UIManager {
 
     var subtitle = document.createElement('div');
     subtitle.className = 'fs-subtitle';
-    subtitle.textContent = '消耗融合核心合成武器/技能 | 按 F 或 ESC 关闭';
+    subtitle.textContent = '点击卡片底部「合成」按钮 → 预览确认后融合 | 按 F 或 ESC 关闭';
     screen.appendChild(subtitle);
 
     var coreCount = sm ? (sm.fusionCoreCount || 0) : 0;
@@ -3810,68 +4093,40 @@ class UIManager {
       return;
     }
 
-    var fusions = sm.checkFusions();
-    if (fusions.length === 0) {
-      var noFus = document.createElement('div');
-      noFus.className = 'fs-nofus';
-      noFus.textContent = '暂无可融合配方。继续收集武器/技能、融合核心或融合剂。';
-      screen.appendChild(noFus);
-      return;
-    }
-
-    if (coreCount <= 0) {
-      var warn = document.createElement('div');
-      warn.className = 'fs-warn';
-      warn.textContent = '⚠️ 需要至少 1 个融合核心才能执行融合';
-      screen.appendChild(warn);
-    }
-
-    for (var fi = 0; fi < fusions.length; fi++) {
-      (function(fusionItem) {
-        var isWeapon = fusionItem.type === 'weapon';
-        var recipe = fusionItem.recipe;
-        var rName = recipe.name || (isWeapon ? '武器融合' : '技能融合');
-        // 额外材料检查: 含 `catalyst` 的配方还需匹配的催化剂
-        var needsCat = recipe.catalyst || '';
-        var hasCat = !needsCat || (needsCat === 'catalystFire' ? catFire > 0 : catVoid > 0);
-        var card = document.createElement('button');
-        card.className = 'fs-card';
-        card.disabled = coreCount <= 0 || !hasCat;
-
-        var ingA = '', ingB = '', result = '';
-        if (isWeapon && cfg.WEAPONS) {
-          var wA = cfg.WEAPONS[recipe.ingredientA];
-          var wB = cfg.WEAPONS[recipe.ingredientB];
-          var wR = cfg.WEAPONS[recipe.result];
-          ingA = wA ? wA.name : recipe.ingredientA;
-          ingB = wB ? wB.name : recipe.ingredientB;
-          result = wR ? wR.name : recipe.result;
-        } else if (cfg.SKILLS) {
-          for (var si = 0; si < cfg.SKILLS.length; si++) {
-            if (cfg.SKILLS[si].id === recipe.ingredientA) ingA = cfg.SKILLS[si].name;
-            if (cfg.SKILLS[si].id === recipe.ingredientB) ingB = cfg.SKILLS[si].name;
-            if (cfg.SKILLS[si].id === recipe.result) result = cfg.SKILLS[si].name;
-          }
-        }
-
-        card.innerHTML = '<div class="fs-card-title">' + rName + '</div>' +
-          '<div class="fs-card-recipe">' + ingA + ' + ' + ingB + ' → <b>' + (result || recipe.result) + '</b></div>' +
-          '<div class="fs-card-cost">消耗 1 融合核心' + (recipe.catalyst ? ' + 1 ' + (recipe.catalyst === 'catalystFire' ? '元素融合剂' : '传奇融合剂') : '') + '</div>';
-
-        card.addEventListener('click', function() {
-          if (coreCount <= 0 || !hasCat) return;
-          if (isWeapon && typeof sm.executeWeaponFusion === 'function') {
-            sm.executeWeaponFusion(recipe);
-          } else if (!isWeapon && typeof sm.executeSkillFusion === 'function') {
-            sm.executeSkillFusion(recipe);
-          }
+    // ---- T35: 分类标签页(武器 / 技能 / 催化剂) ----
+    if (!this._fusionTab) this._fusionTab = 'weapons';
+    var fr = cfg.FUSION_RECIPES || {};
+    var tabDefs = [
+      { key: 'weapons', label: '🔫 武器', count: this._countFusionRecipes(fr.weapons, sm.fusedWeapons) },
+      { key: 'skills', label: '✨ 技能', count: this._countFusionRecipes(fr.skills, sm.fusedSkills) },
+      { key: 'catalysts', label: '🧪 催化剂' }
+    ];
+    var tabs = document.createElement('div');
+    tabs.className = 'fs-tabs';
+    for (var ti = 0; ti < tabDefs.length; ti++) {
+      (function(tabDef) {
+        var tabBtn = document.createElement('button');
+        tabBtn.className = 'fs-tab' + (tabDef.key === self._fusionTab ? ' active' : '');
+        tabBtn.textContent = tabDef.label + (typeof tabDef.count === 'number' ? ' (' + tabDef.count + ')' : '');
+        tabBtn.addEventListener('click', function() {
+          self._fusionTab = tabDef.key;
           self._renderFusionScreen();
-          if (window.ui && window.ui.showToast) {
-            window.ui.showToast('🔀 融合成功: ' + rName, 2500, '#aa66ff');
-          }
         });
-        screen.appendChild(card);
-      })(fusions[fi]);
+        tabs.appendChild(tabBtn);
+      })(tabDefs[ti]);
+    }
+    screen.appendChild(tabs);
+
+    var content = document.createElement('div');
+    content.className = 'fs-tab-content';
+    screen.appendChild(content);
+
+    if (this._fusionTab === 'weapons') {
+      this._renderFusionRecipeList(content, 'weapon', fr.weapons, sm, cfg);
+    } else if (this._fusionTab === 'skills') {
+      this._renderFusionRecipeList(content, 'skill', fr.skills, sm, cfg);
+    } else {
+      this._renderFusionCatalysts(content, sm, cfg);
     }
 
     var closeBtn = document.createElement('button');
@@ -3879,6 +4134,311 @@ class UIManager {
     closeBtn.textContent = '关闭 (F)';
     closeBtn.addEventListener('click', function() { self.closeFusionPanel(); });
     screen.appendChild(closeBtn);
+  }
+
+  /** 统计未融合的配方数量(标签角标)。 */
+  _countFusionRecipes(recipes, fusedSet) {
+    if (!recipes) return 0;
+    var n = 0;
+    for (var i = 0; i < recipes.length; i++) {
+      if (!fusedSet || !fusedSet.has(recipes[i].id)) n++;
+    }
+    return n;
+  }
+
+  /**
+   * T35: 渲染一类融合配方卡片(武器/技能)。
+   * 每卡: 图标/名称/描述/材料→结果/需求; 条件齐备加 .fs-can-fuse 高亮;
+   * 缺失条件红字标注; 底部「合成」按钮 → 确认预览 → onFusionExecute。
+   * 未点击合成按钮绝不执行融合。
+   */
+  _renderFusionRecipeList(container, type, recipes, sm, cfg) {
+    if (!container) return;
+    if (!recipes || recipes.length === 0) {
+      var none = document.createElement('div');
+      none.className = 'fs-nofus';
+      none.textContent = '暂无' + (type === 'weapon' ? '武器' : '技能') + '融合配方';
+      container.appendChild(none);
+      return;
+    }
+
+    var fr = cfg.FUSION_RECIPES || {};
+    var requiredLevel = fr.requiredLevel || 5;
+    var tier2Level = fr.tier2RequiredLevel || requiredLevel;
+    var isWeapon = type === 'weapon';
+    var noFused = { has: function () { return false; } };
+    var fusedSet = (isWeapon ? sm.fusedWeapons : sm.fusedSkills) || noFused;
+    var self = this;
+
+    for (var i = 0; i < recipes.length; i++) {
+      (function(recipe) {
+        var fused = fusedSet.has(recipe.id);
+        var info = self._fusionRecipeState(recipe, isWeapon, sm, cfg, requiredLevel, tier2Level);
+
+        var card = document.createElement('div');
+        card.className = 'fs-card' + (fused ? ' fs-fused' : (info.canFuse ? ' fs-can-fuse' : ''));
+
+        // 图标 + 名称 + 状态标签
+        var head = document.createElement('div');
+        head.className = 'fs-card-head';
+        var iconEl = document.createElement('span');
+        iconEl.className = 'fs-card-icon';
+        iconEl.textContent = recipe.icon || (isWeapon ? '🔫' : '✨');
+        head.appendChild(iconEl);
+        var nameEl = document.createElement('span');
+        nameEl.className = 'fs-card-title';
+        nameEl.textContent = recipe.name || '融合';
+        head.appendChild(nameEl);
+        if (fused) {
+          var fusedTag = document.createElement('span');
+          fusedTag.className = 'fs-fused-tag';
+          fusedTag.textContent = '已融合';
+          head.appendChild(fusedTag);
+        } else if (info.canFuse) {
+          var canTag = document.createElement('span');
+          canTag.className = 'fs-can-tag';
+          canTag.textContent = '可合成';
+          head.appendChild(canTag);
+        }
+        card.appendChild(head);
+
+        // 材料 → 结果
+        var recipeLine = document.createElement('div');
+        recipeLine.className = 'fs-card-recipe';
+        recipeLine.innerHTML = info.ingA + ' + ' + info.ingB + ' → <b>' + info.resultName + '</b>';
+        card.appendChild(recipeLine);
+
+        // 描述
+        if (recipe.description) {
+          var descEl = document.createElement('div');
+          descEl.className = 'fs-card-desc';
+          descEl.textContent = recipe.description;
+          card.appendChild(descEl);
+        }
+
+        // 需求行
+        var reqEl = document.createElement('div');
+        reqEl.className = 'fs-card-req';
+        reqEl.innerHTML = info.reqText;
+        card.appendChild(reqEl);
+
+        // 缺失条件(红色小字)
+        if (!fused && info.missing.length > 0) {
+          var missEl = document.createElement('div');
+          missEl.className = 'fs-missing';
+          missEl.textContent = '⚠ ' + info.missing.join(' · ');
+          card.appendChild(missEl);
+        }
+
+        // 合成按钮 — 只有点击按钮才走确认/融合流程
+        var btn = document.createElement('button');
+        btn.className = 'fs-fuse-btn';
+        btn.textContent = fused ? '已融合' : (info.canFuse ? '🔀 合成' : '🔒 条件不足');
+        btn.disabled = fused || !info.canFuse;
+        btn.addEventListener('click', function() {
+          var preview = self._buildFusionPreview(type, recipe);
+          self.showFusionConfirm(recipe, function() {
+            if (typeof self.onFusionExecute === 'function') {
+              self.onFusionExecute({ type: type, recipe: recipe });
+            }
+            self._renderFusionScreen();
+          }, null, preview);
+        });
+        card.appendChild(btn);
+
+        container.appendChild(card);
+      })(recipes[i]);
+    }
+  }
+
+  /**
+   * T35: 计算单个配方可合成性 + 缺失条件 + 展示名(与 checkFusions 同规则)。
+   */
+  _fusionRecipeState(recipe, isWeapon, sm, cfg, requiredLevel, tier2Level) {
+    var missing = [];
+    var ingA = '', ingB = '', resultName = '', reqText = '';
+    var reqLvl = recipe.tier === 2 ? tier2Level : requiredLevel;
+
+    if (isWeapon) {
+      var wA = cfg.WEAPONS ? cfg.WEAPONS[recipe.ingredientA] : null;
+      var wB = cfg.WEAPONS ? cfg.WEAPONS[recipe.ingredientB] : null;
+      var wR = cfg.WEAPONS ? cfg.WEAPONS[recipe.result] : null;
+      ingA = (wA && wA.icon ? wA.icon + ' ' : '') + (wA ? wA.name : recipe.ingredientA);
+      ingB = (wB && wB.icon ? wB.icon + ' ' : '') + (wB ? wB.name : recipe.ingredientB);
+      resultName = (wR && wR.icon ? wR.icon + ' ' : '') + (wR ? wR.name : recipe.result);
+
+      var lvlA = sm.weaponLevels ? (sm.weaponLevels.get(recipe.ingredientA) || 0) : 0;
+      var lvlB = sm.weaponLevels ? (sm.weaponLevels.get(recipe.ingredientB) || 0) : 0;
+      if (lvlA < reqLvl) missing.push((wA ? wA.name : recipe.ingredientA) + ' 需等级 ' + reqLvl + '(现 ' + lvlA + ')');
+      if (lvlB < reqLvl) missing.push((wB ? wB.name : recipe.ingredientB) + ' 需等级 ' + reqLvl + '(现 ' + lvlB + ')');
+    } else {
+      var cfgA = this._findSkillCfg(cfg, recipe.ingredientA);
+      var cfgB = this._findSkillCfg(cfg, recipe.ingredientB);
+      var cfgR = this._findSkillCfg(cfg, recipe.result);
+      ingA = (cfgA && cfgA.icon ? cfgA.icon + ' ' : '') + (cfgA ? cfgA.name : recipe.ingredientA);
+      ingB = (cfgB && cfgB.icon ? cfgB.icon + ' ' : '') + (cfgB ? cfgB.name : recipe.ingredientB);
+      resultName = (cfgR && cfgR.icon ? cfgR.icon + ' ' : '') + (cfgR ? cfgR.name : recipe.result);
+      var hasA = sm.learnedSkills ? sm.learnedSkills.has(recipe.ingredientA) : false;
+      var hasB = sm.learnedSkills ? sm.learnedSkills.has(recipe.ingredientB) : false;
+      if (!hasA) missing.push((cfgA ? cfgA.name : recipe.ingredientA) + ' 未学习');
+      if (!hasB) missing.push((cfgB ? cfgB.name : recipe.ingredientB) + ' 未学习');
+    }
+
+    var coreOk = (sm.fusionCoreCount || 0) > 0;
+    if (!coreOk) missing.push('需 1 融合核心');
+
+    if (recipe.catalyst) {
+      var catName = recipe.catalyst === 'catalystFire' ? '元素融合剂' : '传奇融合剂';
+      var catCount = (typeof sm._catalystCount === 'function')
+        ? sm._catalystCount(recipe.catalyst)
+        : (recipe.catalyst === 'catalystFire' ? (sm.catalystFireCount || 0) : (sm.catalystVoidCount || 0));
+      if (catCount <= 0) missing.push('需 1 ' + catName);
+    }
+
+    // 需求摘要行
+    var parts = [];
+    parts.push(isWeapon ? '🔺 材料等级 ' + reqLvl : '🎓 已学材料');
+    parts.push('🔮 1 融合核心');
+    if (recipe.catalyst) {
+      parts.push('🧪 消耗' + (recipe.catalyst ? ' + 1 ' + (recipe.catalyst === 'catalystFire' ? '元素融合剂' : '传奇融合剂') : ''));
+    }
+    reqText = parts.join(' · ');
+
+    return {
+      canFuse: missing.length === 0,
+      missing: missing,
+      ingA: ingA,
+      ingB: ingB,
+      resultName: resultName,
+      reqText: reqText
+    };
+  }
+
+  /** 按 id 查技能配置(缓存 Map 优先, 回退线性扫描)。 */
+  _findSkillCfg(cfg, id) {
+    var hit = _getSkillCfgMap().get(id);
+    if (hit) return hit;
+    if (cfg && cfg.SKILLS) {
+      for (var i = 0; i < cfg.SKILLS.length; i++) {
+        if (cfg.SKILLS[i].id === id) return cfg.SKILLS[i];
+      }
+    }
+    return null;
+  }
+
+  /**
+   * T35: 催化剂 tab — 展示两种融合剂持有量与消耗配方清单。
+   */
+  _renderFusionCatalysts(container, sm, cfg) {
+    if (!container) return;
+    var cats = [
+      { key: 'catalystFire', icon: '🧪', name: '元素融合剂', count: sm ? (sm.catalystFireCount || 0) : 0, color: '#ff8844' },
+      { key: 'catalystVoid', icon: '💠', name: '传奇融合剂', count: sm ? (sm.catalystVoidCount || 0) : 0, color: '#aa66ff' }
+    ];
+    var fr = cfg.FUSION_RECIPES || {};
+    var self = this;
+    for (var ci = 0; ci < cats.length; ci++) {
+      (function(cat) {
+        var card = document.createElement('div');
+        card.className = 'fs-cat-card';
+        card.style.borderColor = cat.color + '66';
+        card.innerHTML = '<div class="fs-cat-card-icon" style="color:' + cat.color + '">' + cat.icon + '</div>' +
+          '<div class="fs-cat-card-info">' +
+          '<div class="fs-cat-card-name">' + cat.name + '</div>' +
+          '<div class="fs-cat-card-count">持有 ' + cat.count + ' 个</div>' +
+          '</div>';
+        container.appendChild(card);
+
+        var allRecipes = [];
+        var weps = fr.weapons || [];
+        var skls = fr.skills || [];
+        for (var w = 0; w < weps.length; w++) {
+          if (weps[w].catalyst === cat.key) allRecipes.push({ type: 'weapon', recipe: weps[w] });
+        }
+        for (var sk = 0; sk < skls.length; sk++) {
+          if (skls[sk].catalyst === cat.key) allRecipes.push({ type: 'skill', recipe: skls[sk] });
+        }
+        if (allRecipes.length === 0) {
+          var noneEl = document.createElement('div');
+          noneEl.className = 'fs-cat-none';
+          noneEl.textContent = '无配方消耗该融合剂';
+          container.appendChild(noneEl);
+          return;
+        }
+        for (var r = 0; r < allRecipes.length; r++) {
+          (function(item) {
+            var rec = item.recipe;
+            var noFused = { has: function () { return false; } };
+            var fused = item.type === 'weapon'
+              ? ((sm.fusedWeapons || noFused).has(rec.id))
+              : ((sm.fusedSkills || noFused).has(rec.id));
+            var chip = document.createElement('div');
+            chip.className = 'fs-cat-chip' + (fused ? ' fs-cat-fused' : '');
+            chip.innerHTML = (rec.icon || '✨') + ' ' + (rec.name || rec.id) +
+              (fused ? ' <span class="fs-fused-tag">已融合</span>' : '');
+            container.appendChild(chip);
+          })(allRecipes[r]);
+        }
+      })(cats[ci]);
+    }
+  }
+
+  /**
+   * T35: 融合结果数值预览(确认框用)。
+   * @param {string} type - 'weapon' | 'skill'
+   * @param {object} recipe - 融合配方
+   * @returns {string} 预览 HTML
+   */
+  _buildFusionPreview(type, recipe) {
+    var cfg = window.GAME_CONFIG || {};
+    var html = '';
+    if (type === 'weapon') {
+      var w = cfg.WEAPONS ? cfg.WEAPONS[recipe.result] : null;
+      if (!w) return '<div class="fp-muted">结果武器配置缺失</div>';
+      var parts = [];
+      if (typeof w.damage === 'number') parts.push('⚔️ 伤害 ' + w.damage);
+      if (typeof w.fireRate === 'number') parts.push('🔫 射速 ' + w.fireRate + 'ms');
+      if (typeof w.bulletSpeed === 'number') parts.push('💨 弹速 ' + w.bulletSpeed);
+      if (typeof w.bulletCount === 'number') parts.push('🔱 弹数 ' + w.bulletCount);
+      if (typeof w.pierceCount === 'number') parts.push('🪡 穿透 ' + w.pierceCount);
+      if (typeof w.explosionRadius === 'number') parts.push('💥 爆径 ' + w.explosionRadius);
+      if (typeof w.chainCount === 'number') parts.push('⚡ 连锁 ' + w.chainCount);
+      if (w.special && w.special.attr) parts.push('✨ 成长:' + w.special.attr + ' +' + (w.special.perLevel || 1) + '/级');
+      html += '<div class="fp-line fp-title">数值预览</div>';
+      html += parts.length
+        ? '<div class="fp-line">' + parts.join(' · ') + '</div>'
+        : '<div class="fp-line fp-muted">' + (w.description || '') + '</div>';
+      if (w.rarity) {
+        var rarityLabel = (typeof this._rarityLabel === 'function') ? this._rarityLabel(w.rarity) : w.rarity;
+        html += '<div class="fp-line fp-muted">稀有度: ' + rarityLabel + '</div>';
+      }
+    } else {
+      var s = this._findSkillCfg(cfg, recipe.result);
+      if (!s) return '<div class="fp-muted">结果技能配置缺失</div>';
+      var typeLabel = s.type === 'passive' ? '被动' : (s.type === 'active' ? '主动' : '技能');
+      html += '<div class="fp-line fp-title">数值预览 · ' + typeLabel +
+        (s.cooldown ? ' · 冷却 ' + Math.round(s.cooldown / 1000) + 's' : '') + '</div>';
+      if (s.effects && s.effects.length) {
+        for (var i = 0; i < s.effects.length; i++) {
+          var e = s.effects[i];
+          if (!e) continue;
+          var bits = [];
+          if (e.action) bits.push('🎯 ' + e.action);
+          if (typeof e.damage === 'number') bits.push('伤害 ' + e.damage);
+          if (typeof e.radius === 'number') bits.push('半径 ' + e.radius);
+          if (typeof e.duration === 'number') bits.push('持续 ' + Math.round(e.duration / 1000) + 's');
+          if (typeof e.poisonDamage === 'number') bits.push('毒伤 ' + e.poisonDamage);
+          if (typeof e.slowAmount === 'number') bits.push('减速 ' + Math.round(e.slowAmount * 100) + '%');
+          if (typeof e.chainCount === 'number') bits.push('连锁 ' + e.chainCount);
+          if (typeof e.shieldAmount === 'number') bits.push('护盾 ' + e.shieldAmount);
+          if (typeof e.threshold === 'number') bits.push('处决 <' + Math.round(e.threshold * 100) + '%生命');
+          html += '<div class="fp-line">' + (bits.length ? bits.join(' · ') : JSON.stringify(e)) + '</div>';
+        }
+      } else {
+        html += '<div class="fp-line fp-muted">' + (s.description || '') + '</div>';
+      }
+    }
+    return html;
   }
 
   /**

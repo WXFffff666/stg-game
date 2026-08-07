@@ -2168,6 +2168,15 @@ class SkillManager {
     // 检查额外催化剂材料(若配方要求)
     if (!this._hasCatalystFor(recipe)) return false;
 
+    // 检查结果武器是否存在于 WEAPONS 配置中(守卫: 缺失配置时
+    // 不消耗核心/材料, 报错而非静默失败, 便于重试与排查)
+    if (!GAME_CONFIG.WEAPONS[recipe.result]) {
+      if (window.ui) {
+        window.ui.showToast('⚠️ 融合武器配置缺失: ' + recipe.result, 3000, '#ff4444');
+      }
+      return false;
+    }
+
     // 标记为已融合
     this.fusedWeapons.add(recipe.id);
 

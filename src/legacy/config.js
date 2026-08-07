@@ -1632,6 +1632,10 @@ const GAME_CONFIG = {
     { id: 'fusion_shadowPoison', name: '暗影剧毒', faction: 'any', type: 'active', rarity: 'legendary',
       fused: true, cooldown: 18000,
       effects: [{ action: 'poisonCloud', damage: 12, duration: 5000, radius: 300, poisonDamage: 8, poisonDuration: 4000 }] },
+    { id: 'fusion_ghostVenom', name: '幽灵剧毒', faction: 'any', type: 'active', rarity: 'legendary',
+      fused: true, cooldown: 20000,
+      effects: [{ action: 'poisonCloud', damage: 14, duration: 5000, radius: 320, poisonDamage: 10, poisonDuration: 4500 },
+                { action: 'execute', threshold: 0.15, damage: 40 }] },
     { id: 'fusion_frostLightning', name: '冰霜雷暴', faction: 'any', type: 'active', rarity: 'legendary',
       fused: true, cooldown: 20000,
       effects: [{ action: 'thunderclap', damage: 25, radius: 280, stunDuration: 1000 },
@@ -2446,19 +2450,19 @@ const GAME_CONFIG = {
         colorA: '#88ddff', colorB: '#ff6622' },
 
       // ---- 新增融合剂配方 (5种) 额外消耗融合剂 ----
-      { id: 'w_infernoVortex', ingredientA: 'flame', ingredientB: 'boomerang', result: 'shockwave',
+      { id: 'w_infernoVortex', ingredientA: 'flame', ingredientB: 'boomerang', result: 'infernoVortex',
         name: '炼狱涡旋', icon: '🌪️', description: '火焰 + 回旋镖 = 灼烧回旋冲击波', catalyst: 'catalystFire',
         colorA: '#ff6600', colorB: '#ff9944' },
-      { id: 'w_voidRiftBlade', ingredientA: 'voidRift', ingredientB: 'shuriken', result: 'gravityBlade',
+      { id: 'w_voidRiftBlade', ingredientA: 'voidRift', ingredientB: 'shuriken', result: 'voidRiftBlade',
         name: '虚空飞刃', icon: '🌀', description: '虚空裂隙 + 手里剑 = 引力吞噬回旋刃', catalyst: 'catalystVoid',
         colorA: '#440088', colorB: '#aaaacc' },
-      { id: 'w_thunderSpread', ingredientA: 'lightningBolt', ingredientB: 'spread', result: 'thunderShock',
+      { id: 'w_thunderSpread', ingredientA: 'lightningBolt', ingredientB: 'spread', result: 'thunderSpread',
         name: '雷霆散射', icon: '⚡', description: '雷电 + 散射弹 = 连锁电弧散射弹', catalyst: 'catalystFire',
         colorA: '#ffff44', colorB: '#ff8844' },
-      { id: 'w_laserMissile', ingredientA: 'laser', ingredientB: 'missile', result: 'thunderMissile',
+      { id: 'w_laserMissile', ingredientA: 'laser', ingredientB: 'missile', result: 'laserMissile',
         name: '雷射导弹', icon: '🚀', description: '激光 + 导弹群 = 追踪雷射导弹', catalyst: 'catalystVoid',
         colorA: '#00ffff', colorB: '#ff6622' },
-      { id: 'w_frostPierce', ingredientA: 'iceShard', ingredientB: 'pierce', result: 'stormBlade',
+      { id: 'w_frostPierce', ingredientA: 'iceShard', ingredientB: 'pierce', result: 'frostPierce',
         name: '冰封穿刃', icon: '🧊', description: '冰晶 + 穿甲弹 = 冰冻穿透风暴刃', catalyst: 'catalystFire',
         colorA: '#88ddff', colorB: '#ffffff' },
     ],
@@ -2494,12 +2498,12 @@ const GAME_CONFIG = {
         colorA: '#88ccff', colorB: '#9966cc' },
 
       // ---- 新增融合剂配方 (1种) 额外消耗融合剂 ----
-      { id: 's_ghostVenom', ingredientA: 'sd_ambush', ingredientB: 'vd_voidTouch', result: 'fusion_shadowPoison',
+      { id: 's_ghostVenom', ingredientA: 'sd_ambush', ingredientB: 'vd_voidTouch', result: 'fusion_ghostVenom',
         name: '幽灵剧毒', icon: '🕷️', description: '暗影伏击 + 虚空触碰 = 隐身施放毒云', catalyst: 'catalystVoid',
         colorA: '#7755aa', colorB: '#8844cc' },
     ],
     // 两种材料都必须达到此等级才能融合
-    requiredLevel: 5,
+    requiredLevel: 3,
   },
 
   // ============ 挑战 (G5 - 挑战模式) ============

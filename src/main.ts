@@ -25,6 +25,7 @@ import './legacy/items.js';
 import './legacy/skills.js';
 import './legacy/ui.js';
 import './legacy/main.js';
+import './legacy/secondary-factions.js'; // T36: 多流派附加系统(挂在 window.SecondaryFactionSystem)
 
 // PWA manifest (avoid Vite hashing the link in index.html)
 {

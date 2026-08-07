@@ -2068,6 +2068,8 @@ let waveShopLastWave = 0;
   function addInRunGold(amount) {
     inRunGold += Math.floor(amount);
   }
+  // T36: 暴露金币扣款通道(供 SecondaryFactionSystem.unlock 扣款;守卫防重复暴露)
+  if (!window.addInRunGold) window.addInRunGold = addInRunGold;
 
   // A4: 自动弹出波次商店(由 enemies.js _completeWave 调用)
   window._showWaveShopPopup = function(waveNumber) {
@@ -2461,6 +2463,8 @@ let waveShopLastWave = 0;
 
     if (window.UpgradeTrack) UpgradeTrack.reset();
     if (window.homingTargets) window.homingTargets.reset();
+    // T36: 新对局重置多流派系统(守卫防未定义崩溃)
+    if (window.SecondaryFactionSystem) window.SecondaryFactionSystem.reset();
 
     // G3: 为本局初始化种子
     _initSeed();
@@ -2770,6 +2774,8 @@ let waveShopLastWave = 0;
 
     // 玩法开始前的 3 秒倒计时
     showCountdown(function() {
+      // T36: 开局后同步主流派到多流派系统(守卫防未定义崩溃)
+      if (window.SecondaryFactionSystem) window.SecondaryFactionSystem.refresh();
       game.resume();
       console.log('New game started. Faction:', selectedFaction);
 
@@ -2986,6 +2992,14 @@ let waveShopLastWave = 0;
   // 覆盖 game._update 以加入游戏逻辑
   const originalUpdate = game._update.bind(game);
   game._update = function(dt) {
+    // T30: 音频降载 — 每 0.5s 上报一次帧率(内部已有阈值与自愈,避免每帧调用开销)
+    if (window.audio && window.audio.setFrameStats) {
+      var _audioNow = Date.now();
+      if (!game._lastFpsReport || _audioNow - game._lastFpsReport >= 500) {
+        game._lastFpsReport = _audioNow;
+        window.audio.setFrameStats(dt > 0 ? Math.round(1000 / dt) : 60);
+      }
+    }
     // T5: 帧末统一执行玩家属性重算(dirty 时实际重算,使本帧武器/技能读取到最新 stats)
     if (playerEntity) playerEntity.flushRecalc();
     originalUpdate(dt);
@@ -3778,6 +3792,8 @@ let waveShopLastWave = 0;
       if (window.audio) window.audio.playBigExplosion();
       bossDefeatedThisRun = true;
       bossKillsThisRun++;
+      // T36: 通知多流派系统 Boss 击杀(守卫防未定义崩溃)
+      if (window.SecondaryFactionSystem) window.SecondaryFactionSystem.notifyBossKilled();
 
       // 发放额外天赋点
       if (talentManager) {

@@ -1092,6 +1092,146 @@ canvas {
 .fs-card-cost { font-size: 10px; color: #ffdd44; margin-top: 6px; }
 .fs-close { margin-top: 16px; }
 
+/* ---- T35: 图形化合成表(标签页 + 卡片高亮 + 合成按钮 + 确认预览) ---- */
+.fs-tabs {
+  display: flex; gap: var(--s2); justify-content: center;
+  margin-bottom: var(--s4); flex-wrap: wrap;
+}
+.fs-tab {
+  padding: 8px 18px; border: 1px solid var(--border); border-radius: var(--r-md);
+  background: var(--surface); color: var(--muted-light); font-size: 13px;
+  cursor: pointer; transition: all var(--t-med); min-height: 36px;
+}
+.fs-tab:hover { border-color: var(--gold); color: var(--white); }
+.fs-tab.active {
+  border-color: var(--gold); background: rgb(from var(--gold) r g b / 0.12);
+  color: var(--gold); font-weight: bold;
+  box-shadow: 0 0 10px rgb(from var(--gold) r g b / 0.25);
+}
+.fs-tab-content { width: 100%; max-width: 500px; margin: 0 auto; }
+
+/* 配方卡片 */
+.fs-card { cursor: default; }
+.fs-card-head { display: flex; align-items: center; gap: var(--s2); margin-bottom: 6px; }
+.fs-card-icon { font-size: 20px; flex-shrink: 0; }
+.fs-card-title { margin-bottom: 0; font-size: 14px; }
+.fs-card-desc { font-size: 11px; color: var(--muted-light); margin: 6px 0; }
+.fs-card-req { font-size: 10px; color: #ffdd44; margin-top: 4px; }
+
+/* 可合成高亮(金色发光, 不用绿色避免与「可买」语义混淆) */
+.fs-can-fuse {
+  border-color: var(--gold);
+  background: linear-gradient(135deg, rgb(from var(--gold) r g b / 0.14), rgb(from var(--blue) r g b / 0.1));
+  box-shadow: 0 0 12px rgb(from var(--gold) r g b / 0.35), inset 0 0 8px rgb(from var(--gold) r g b / 0.08);
+}
+.fs-can-tag {
+  margin-left: auto; font-size: 10px; color: var(--gold);
+  border: 1px solid rgb(from var(--gold) r g b / 0.5); border-radius: 999px;
+  padding: 1px 8px; white-space: nowrap;
+}
+/* 已融合置灰 */
+.fs-fused { opacity: 0.55; filter: grayscale(0.6); border-color: #555; }
+.fs-fused-tag {
+  margin-left: auto; font-size: 10px; color: var(--muted);
+  border: 1px solid #666; border-radius: 999px; padding: 1px 8px; white-space: nowrap;
+}
+/* 缺失条件红字 */
+.fs-missing { font-size: 10px; color: var(--red); margin-top: 6px; line-height: 1.5; }
+
+/* 合成按钮 — 只有点击它才走确认/融合流程 */
+.fs-fuse-btn {
+  display: block; width: 100%; margin-top: var(--s3);
+  padding: 9px 0; border: 1px solid var(--gold); border-radius: var(--r-md);
+  background: rgb(from var(--gold) r g b / 0.15); color: var(--gold);
+  font-size: 13px; font-weight: bold; cursor: pointer; min-height: 40px;
+  transition: all var(--t-med);
+}
+.fs-fuse-btn:hover:not(:disabled) {
+  background: rgb(from var(--gold) r g b / 0.28);
+  box-shadow: 0 0 12px rgb(from var(--gold) r g b / 0.4);
+}
+.fs-fuse-btn:disabled {
+  border-color: #555; background: rgba(255,255,255,0.04);
+  color: var(--muted); cursor: not-allowed;
+}
+
+/* 催化剂 tab */
+.fs-cat-card {
+  display: flex; align-items: center; gap: var(--s3);
+  width: 100%; padding: 12px 14px; margin: 0 auto 8px;
+  border: 1px solid; border-radius: var(--r-md); background: var(--surface);
+}
+.fs-cat-card-icon { font-size: 24px; }
+.fs-cat-card-name { font-size: 13px; font-weight: bold; color: var(--white); }
+.fs-cat-card-count { font-size: 11px; color: var(--muted-light); margin-top: 2px; }
+.fs-cat-chip {
+  display: inline-block; margin: 2px 4px 6px 0; padding: 4px 10px;
+  border: 1px solid var(--border); border-radius: 999px;
+  font-size: 11px; color: var(--muted-light); background: var(--surface);
+}
+.fs-cat-chip .fs-fused-tag { margin-left: 4px; }
+.fs-cat-fused { opacity: 0.6; }
+.fs-cat-none { font-size: 11px; color: var(--muted); margin: 0 0 12px; }
+
+/* 融合确认框 — 数值预览 */
+.confirm-preview {
+  margin: 12px 0; padding: 10px 12px;
+  border: 1px solid rgb(from var(--blue) r g b / 0.4); border-radius: var(--r-md);
+  background: rgb(from var(--blue) r g b / 0.07);
+  max-width: 300px; text-align: left;
+}
+.fp-title { color: var(--blue); font-weight: bold; margin-bottom: 4px; }
+.fp-line { font-size: 11px; color: var(--white); line-height: 1.6; word-break: break-all; }
+.fp-muted { color: var(--muted-light); }
+
+/* ---- T36: 流派附加(暂停面板子视图) ---- */
+.fa-slots { font-size: 13px; color: var(--blue); }
+.fa-full { font-size: 11px; color: var(--gold); margin-bottom: 8px; }
+.fa-card {
+  text-align: left; padding: 10px 12px; margin: 8px 0;
+  border: 1px solid var(--border); border-left: 4px solid;
+  border-radius: var(--r-md); background: var(--surface);
+}
+.fa-card-head { display: flex; align-items: center; gap: var(--s2); flex-wrap: wrap; }
+.fa-card-icon { font-size: 20px; }
+.fa-card-name { font-size: 13px; font-weight: bold; }
+.fa-card-desc { font-size: 11px; color: var(--muted-light); margin-top: 4px; }
+.fa-tag {
+  margin-left: auto; font-size: 10px; border-radius: 999px; padding: 1px 8px;
+  white-space: nowrap;
+}
+.fa-tag-main { color: var(--gold); border: 1px solid rgb(from var(--gold) r g b / 0.5); }
+.fa-tag-ok { color: var(--green); border: 1px solid rgb(from var(--green) r g b / 0.5); }
+.fa-locked { font-size: 11px; color: var(--muted); margin-top: 6px; }
+.fa-main { opacity: 0.85; }
+.fa-attached { border-color: rgb(from var(--green) r g b / 0.4); }
+.fa-bars { display: flex; flex-direction: column; gap: 4px; margin-top: 8px; }
+.fa-bar-row { display: flex; align-items: center; gap: var(--s2); }
+.fa-bar-label { font-size: 10px; color: var(--muted-light); width: 52px; flex-shrink: 0; }
+.fa-bar-track {
+  flex: 1; height: 8px; background: rgba(255,255,255,0.12);
+  border-radius: 999px; overflow: hidden;
+}
+.fa-bar-fill { height: 100%; border-radius: 999px; transition: width var(--t-med); }
+.fa-bar-gold { background: linear-gradient(90deg, var(--gold-deep), var(--gold)); }
+.fa-bar-boss { background: linear-gradient(90deg, #aa3355, var(--red)); }
+.fa-bar-num { font-size: 10px; color: var(--muted-light); min-width: 64px; text-align: right; flex-shrink: 0; }
+.fa-btn {
+  display: block; width: 100%; margin-top: var(--s2);
+  padding: 8px 0; border: 1px solid var(--blue); border-radius: var(--r-md);
+  background: rgb(from var(--blue) r g b / 0.14); color: var(--blue);
+  font-size: 13px; font-weight: bold; cursor: pointer; min-height: 40px;
+  transition: all var(--t-med);
+}
+.fa-btn:hover:not(:disabled) {
+  background: rgb(from var(--blue) r g b / 0.28);
+  box-shadow: 0 0 10px rgb(from var(--blue) r g b / 0.35);
+}
+.fa-btn-locked {
+  border-color: #555; background: rgba(255,255,255,0.04);
+  color: var(--muted); cursor: not-allowed;
+}
+
 /* Fullscreen toggle - 基础规则（统一 position/z-index，媒体块仅重定位/缩放） */
 .fs-toggle {
   position: absolute; z-index: 30;

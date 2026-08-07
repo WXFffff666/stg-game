@@ -212,6 +212,54 @@
     };
   }
 
+  // ---- 新增融合武器配置 (5种, 融合剂配方产物) ----
+  if (!W.infernoVortex) {
+    W.infernoVortex = {
+      id: 'infernoVortex', name: '炼狱涡旋', icon: '🌪️', rarity: 'legendary', fused: true,
+      description: '灼烧回旋冲击波',
+      pattern: 'boomerang', fireRate: 700, damage: 24, bulletSpeed: 320, bulletSize: 6,
+      range: 380, pierceCount: 2, burnDamage: 10, burnDuration: 3000,
+      bulletColor: '#ff8844', trailColor: '#cc4400',
+    };
+  }
+  if (!W.voidRiftBlade) {
+    W.voidRiftBlade = {
+      id: 'voidRiftBlade', name: '虚空飞刃', icon: '🌀', rarity: 'legendary', fused: true,
+      description: '引力吞噬回旋刃',
+      pattern: 'gravityBlade', fireRate: 550, damage: 26, bulletSpeed: 380, bulletSize: 5,
+      spinSpeed: 7, pierceCount: 4, range: 360, wellRadius: 85, pullForce: 65,
+      bulletColor: '#bbaaee', trailColor: '#8866cc',
+    };
+  }
+  if (!W.thunderSpread) {
+    W.thunderSpread = {
+      id: 'thunderSpread', name: '雷霆散射', icon: '⚡', rarity: 'legendary', fused: true,
+      description: '连锁电弧散射弹',
+      pattern: 'electricWave', fireRate: 550, damage: 17, bulletSpeed: 480, bulletSize: 4,
+      bulletCount: 5, spreadAngle: 25, waveAmplitude: 4, waveFrequency: 0.06,
+      chainCount: 3, chainRange: 130,
+      bulletColor: '#ffff66', trailColor: '#88ffaa',
+    };
+  }
+  if (!W.laserMissile) {
+    W.laserMissile = {
+      id: 'laserMissile', name: '雷射导弹', icon: '🚀', rarity: 'legendary', fused: true,
+      description: '追踪雷射导弹',
+      pattern: 'thunderMissile', fireRate: 700, damage: 28, bulletSpeed: 330, bulletSize: 6,
+      missileCount: 3, homingStrength: 0.05, homingRange: 380, explosionRadius: 75,
+      bulletColor: '#66ffff', trailColor: '#ffaa22',
+    };
+  }
+  if (!W.frostPierce) {
+    W.frostPierce = {
+      id: 'frostPierce', name: '冰封穿刃', icon: '🧊', rarity: 'legendary', fused: true,
+      description: '冰冻穿透风暴刃',
+      pattern: 'frostStorm', fireRate: 550, damage: 18, bulletSpeed: 450, bulletSize: 4,
+      pierceCount: 4, slowAmount: 0.45, slowDuration: 2500, shatterDamage: 30, shatterRadius: 80,
+      bulletColor: '#aaddff', trailColor: '#ffffff',
+    };
+  }
+
   // ---- 新增常规武器配置 (10种) ----
   if (!W.splitter) {
     W.splitter = {

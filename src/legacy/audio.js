@@ -14,6 +14,22 @@ class AudioManager {
     this._volume = 0.3;
     this._bgmNodes = [];
     this._bgmRunning = false;
+    // T30: BGM 时钟驱动前瞻调度状态
+    // _nextBarTime: 下一小节起始的音频时钟绝对时间; _nextBarScheduled: 防止重复调用叠加排程
+    // _bgmDamp / _dampDeadline: 冻结降载标志与自动恢复时限
+    this._bgmTimers = [];
+    this._nextBarTime = 0;
+    this._nextBarScheduled = false;
+    this._bgmDamp = false;
+    this._dampDeadline = 0;
+    // 持续低音振荡器与脉冲增益引用(供前瞻调度按音频时钟排程)
+    this._bassOsc = null;
+    this._pulseGain = null;
+    // 前瞻窗口 2s:一次排满下一小节,单定时器每 1s 检查续排
+    this._lookahead = 2.0;
+    this._schedTimerMs = 1000;
+    // 帧率低于该阈值视为冻结,暂停 BGM 小节调度(冻结降载)
+    this._dampFpsThreshold = 15;
     this._bgmVolume = 0.15;
     // 音效音量系数(默认 1.0 = 不改变现有听感)
     this._sfxVolume = 1.0;
@@ -295,6 +311,17 @@ class AudioManager {
     source.stop(now + duration + 0.01);
     osc.start(now);
     osc.stop(now + duration + 0.01);
+
+    // 播放结束后将节点从音频图移除(T30: onended disconnect 补齐)
+    source.onended = () => {
+      try { source.disconnect(); } catch (e) { /* 已停止 */ }
+      try { filter.disconnect(); } catch (e) { /* 已停止 */ }
+      try { gain.disconnect(); } catch (e) { /* 已停止 */ }
+    };
+    osc.onended = () => {
+      try { osc.disconnect(); } catch (e) { /* 已停止 */ }
+      try { oscGain.disconnect(); } catch (e) { /* 已停止 */ }
+    };
   }
 
   playHit() {
@@ -325,6 +352,11 @@ class AudioManager {
       gain.connect(this._masterGain);
       osc.start(t);
       osc.stop(t + noteDuration + 0.01);
+      // 播放结束后将节点从音频图移除(T30)
+      osc.onended = () => {
+        try { osc.disconnect(); } catch (e) { /* 已停止 */ }
+        try { gain.disconnect(); } catch (e) { /* 已停止 */ }
+      };
     });
   }
 
@@ -354,6 +386,11 @@ class AudioManager {
       gain.connect(this._masterGain);
       osc.start(t);
       osc.stop(t + beepDuration + 0.01);
+      // 播放结束后将节点从音频图移除(T30)
+      osc.onended = () => {
+        try { osc.disconnect(); } catch (e) { /* 已停止 */ }
+        try { gain.disconnect(); } catch (e) { /* 已停止 */ }
+      };
     }
   }
 
@@ -408,43 +445,89 @@ class AudioManager {
     bassOsc.connect(pulseGain);
     pulseGain.connect(this._masterGain);
     this._bgmNodes.push(pulseGain);
-    this._scheduleBassPulse(pulseGain, now);
 
-    // 大调琶音(8 分音符) + 低音根音随和弦变化
-    this._scheduleArp(bassOsc, now);
-
-    // 英雄旋律线(正弦, 四分音符)
-    this._scheduleMelody(now);
+    // T30: 时钟驱动前瞻调度(替代原 3 个 setTimeout 自链)
+    // 先排满第一小节,之后由 scheduleNextBar 的单定时器按音频时钟续排。
+    this._bgmTimers = [];
+    this._nextBarScheduled = false;
+    this._bgmDamp = false;
+    this._bassOsc = bassOsc;
+    this._pulseGain = pulseGain;
+    // 小节时长 = 4 和弦 × 4 个 8 分音符 × 0.25s = 4.0s(C-F-G-C 全循环)
+    this._barDur = 0.25 * this._chords[0].arp.length * this._chords.length;
+    this._nextBarTime = now; // 第一小节立即从当前音频时钟开始
+    this.scheduleNextBar();
   }
 
-  _scheduleBassPulse(pulseGain, startTime) {
+  /**
+   * 时钟驱动前瞻调度:单定时器链,由 ctx.currentTime 驱动。
+   * 仅当下一小节起始落在前瞻窗口内才排程(_nextBarScheduled + 时间比较,
+   * 重复调用不叠加排程);主线程被饿死时,已排好的音符照常按音频时钟播放,
+   * 不再产生"每 500ms 强制重排"的嘟嘟故障音;恢复后调度自然接续。
+   */
+  scheduleNextBar() {
     if (!this._bgmRunning) return;
+    if (this._nextBarScheduled) return;
+    this._nextBarScheduled = true;
     const ctx = this._ctx;
+    if (!ctx) { this._nextBarScheduled = false; return; }
+
+    // 冻结降载:暂停下一小节调度;挂慢速重试,超过降载时限自动续排(B)
+    if (this._bgmDamp) {
+      if (performance.now() < this._dampDeadline) {
+        this._armBgmTimer(2000);
+        return;
+      }
+      this._bgmDamp = false; // 降载超时,自动恢复调度
+    }
+
     const now = ctx.currentTime;
-    const beatDuration = 0.5; // 120bpm 下的四分音符
-
-    pulseGain.gain.cancelScheduledValues(now);
-    pulseGain.gain.setValueAtTime(0, now);
-    pulseGain.gain.linearRampToValueAtTime(this._bgmVolume * 0.15, now + 0.02);
-    pulseGain.gain.exponentialRampToValueAtTime(0.001, now + beatDuration);
-
-    setTimeout(() => this._scheduleBassPulse(pulseGain, startTime), beatDuration * 1000);
+    if (this._nextBarTime <= now + this._lookahead) {
+      // 冻结恢复后 _nextBarTime 可能落在过去:钳到当前音频时钟,自然接续
+      const start = Math.max(this._nextBarTime, now);
+      this._scheduleBar(start);
+      this._nextBarTime = start + this._barDur;
+    }
+    this._armBgmTimer(this._schedTimerMs);
   }
 
-  _scheduleArp(bassOsc, startTime) {
+  /** 挂一个调度定时器并登记到 _bgmTimers(stopBGM 可统一清除) */
+  _armBgmTimer(delayMs) {
+    const id = setTimeout(() => {
+      this._nextBarScheduled = false;
+      this.scheduleNextBar();
+    }, delayMs);
+    this._bgmTimers.push(id);
+  }
+
+  /**
+   * 排满一小节(C-F-G-C):低音脉冲 8 个、和弦琶音 16 个、旋律 8 个,
+   * osc.start(t)/stop(t+dur) 全部按音频时钟绝对时间定排。
+   */
+  _scheduleBar(startTime) {
     if (!this._bgmRunning) return;
     const ctx = this._ctx;
-    const now = ctx.currentTime;
-    const eighth = 0.25; // 120bpm 下的八分音符
-    const chordDur = eighth * this._chords[0].arp.length; // 4 个 8 分音符 = 每和弦 1.0s
-    const loopDur = chordDur * this._chords.length; // C-F-G-C 全循环 4.0s
+    if (!ctx || !this._bassOsc || !this._pulseGain) return;
+    const beat = 0.5; // 120bpm 四分音符
+    const eighth = 0.25; // 八分音符
+    const chordDur = eighth * this._chords[0].arp.length; // 每和弦 1.0s
 
+    // 低音节奏脉冲:整小节 8 个脉冲一次性按音频时钟排布(替代 0.5s setTimeout 自链)
+    const pulseGain = this._pulseGain;
+    pulseGain.gain.cancelScheduledValues(startTime);
+    for (let i = 0; i < 8; i++) {
+      const t = startTime + i * beat;
+      pulseGain.gain.setValueAtTime(0, t);
+      pulseGain.gain.linearRampToValueAtTime(this._bgmVolume * 0.15, t + 0.02);
+      pulseGain.gain.exponentialRampToValueAtTime(0.001, t + beat);
+    }
+
+    // 和弦琶音: 根音-三音-五音-八度, 8 分音符;低音根音跟随和弦进行
+    const bassOsc = this._bassOsc;
     this._chords.forEach((chord, ci) => {
-      // 低音根音跟随和弦进行(非固定 drone)
-      bassOsc.frequency.setValueAtTime(chord.root, now + ci * chordDur);
-      // 和弦琶音: 根音-三音-五音-八度, 8 分音符
+      bassOsc.frequency.setValueAtTime(chord.root, startTime + ci * chordDur);
       chord.arp.forEach((freq, ni) => {
-        const t = now + ci * chordDur + ni * eighth;
+        const t = startTime + ci * chordDur + ni * eighth;
         const osc = ctx.createOscillator();
         const gain = ctx.createGain();
         osc.type = 'triangle';
@@ -456,21 +539,18 @@ class AudioManager {
         gain.connect(this._masterGain);
         osc.start(t);
         osc.stop(t + eighth + 0.01);
+        // 音符节点 stop 后 disconnect,防止节点滞留(T30)
+        osc.onended = () => {
+          try { osc.disconnect(); } catch (e) { /* 已停止 */ }
+          try { gain.disconnect(); } catch (e) { /* 已停止 */ }
+        };
       });
     });
 
-    setTimeout(() => this._scheduleArp(bassOsc, startTime), loopDur * 1000);
-  }
-
-  _scheduleMelody(startTime) {
-    if (!this._bgmRunning) return;
-    const ctx = this._ctx;
-    const now = ctx.currentTime;
-    const noteDur = 0.5; // 120bpm 下的四分音符
-    const loopDur = noteDur * this._melodyFreqs.length; // 4.0s, 对齐 C-F-G-C 循环
-
+    // 英雄旋律线(正弦, 四分音符)
+    const noteDur = 0.5;
     this._melodyFreqs.forEach((freq, i) => {
-      const t = now + i * noteDur;
+      const t = startTime + i * noteDur;
       const osc = ctx.createOscillator();
       const gain = ctx.createGain();
       osc.type = 'sine';
@@ -481,13 +561,20 @@ class AudioManager {
       gain.connect(this._masterGain);
       osc.start(t);
       osc.stop(t + noteDur + 0.01);
+      osc.onended = () => {
+        try { osc.disconnect(); } catch (e) { /* 已停止 */ }
+        try { gain.disconnect(); } catch (e) { /* 已停止 */ }
+      };
     });
-
-    setTimeout(() => this._scheduleMelody(startTime), loopDur * 1000);
   }
 
   stopBGM() {
     this._bgmRunning = false;
+    // 清空所有挂起的调度定时器,防止 stop 后调度链继续排程(T30-D)
+    this._bgmTimers.forEach(id => clearTimeout(id));
+    this._bgmTimers = [];
+    this._nextBarScheduled = false;
+
     const ctx = this._ctx;
     if (!ctx) return;
     const now = ctx.currentTime;
@@ -506,7 +593,37 @@ class AudioManager {
         try { node.stop(); } catch (e) { /* 已停止或为增益节点 */ }
       });
       this._bgmNodes = [];
+      this._bassOsc = null;
+      this._pulseGain = null;
     }, 400);
+  }
+
+  // ─── 冻结降载(T30-B):帧耗时超预算时暂停 BGM 小节调度 ───
+  /**
+   * 帧耗时超预算时调用(如 game 循环检测到单帧耗时 > 100ms):
+   * 暂停下一小节调度,已排好的音符照常播放;降载时限过后自动续排。
+   * 可配合 setFrameStats(fps) 精确控制恢复时机;不接入也能自愈。
+   */
+  onFrameBudgetExceeded() {
+    if (!this._bgmRunning) return;
+    this._bgmDamp = true;
+    this._dampDeadline = performance.now() + 3000;
+  }
+
+  /**
+   * 帧率回馈(可选接入):game 循环每帧调用 setFrameStats(fps)。
+   * fps 低于阈值(_dampFpsThreshold)时暂停 BGM 小节调度;
+   * 帧率恢复后自动续排下一小节。
+   */
+  setFrameStats(fps) {
+    if (!this._bgmRunning) return;
+    if (fps < this._dampFpsThreshold) {
+      this._bgmDamp = true;
+      this._dampDeadline = performance.now() + 3000;
+    } else if (this._bgmDamp) {
+      this._bgmDamp = false;
+      this.scheduleNextBar();
+    }
   }
 
   setBGMVolume(v) {
