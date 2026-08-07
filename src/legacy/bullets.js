@@ -736,8 +736,8 @@ class Bullet {
   // ============================================================
   _emitTrail() {
     var game = window.game;
-    // 粒子预算: 对象池 80% 满时暂停拖尾
-    if (game.particles.length >= GAME_CONFIG.BALANCE.MAX_PARTICLES * 0.8) return;
+    // 粒子预算: 对象池 50% 满时暂停拖尾(收紧上限,缓解高速开火下残影饱和残留)
+    if (game.particles.length >= GAME_CONFIG.BALANCE.MAX_PARTICLES * 0.5) return;
 
     // 使用粒子对象池而非新建对象(防止 GC 压力)
     var p = game.getFromPool(game.particlePool, function() { return new Particle(); });
@@ -749,8 +749,8 @@ class Bullet {
     p.vy = (Math.random() - 0.5) * 30;
     p.size = this.size * 0.45;
     p.color = this.trailColor;
-    p.life = 250; // 毫秒
-    p.maxLife = 250;
+    p.life = 150; // 毫秒
+    p.maxLife = 150;
     p.alpha = 1;
     p.gravity = 0;
     p.rotation = 0;

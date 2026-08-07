@@ -5562,7 +5562,7 @@ class SkillManager {
       _age: 0, _lifetime: duration / 1000,
       update: function(dt) {
         this._age += dt;
-        if (this._age >= this.lifetime) { game.removeEntity(this); return; }
+        if (this._age >= this._lifetime) { player._runicHealOnBlock = 0; game.removeEntity(this); return; }
         if (game.player && game.player.active) { this.x = game.player.x; this.y = game.player.y; }
       },
       draw: function(ctx) {
