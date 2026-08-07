@@ -266,9 +266,6 @@ let waveShopLastWave = 0;
       if (rules.speedMultiplier !== undefined) {
         playerEntity.applyStatModifiers([{ stat: 'speed', op: 'multiply', value: rules.speedMultiplier - 1 }]);
       }
-      if (rules.pickupRangeBonus !== undefined) {
-        playerEntity.applyStatModifiers([{ stat: 'pickupRange', op: 'add', value: rules.pickupRangeBonus }]);
-      }
       if (rules.defense !== undefined) {
         playerEntity.stats.defense = rules.defense;
       }
@@ -406,42 +403,6 @@ let waveShopLastWave = 0;
     }
 
     // Boss 血条现在通过 DOM (#boss-bar)渲染,而非画布
-  }
-
-  function drawBossHealthBar(ctx, boss) {
-    const barX = 20;
-    const barY = 8;
-    const barWidth = game.width - 40;
-    const barHeight = 16;
-    const hpPercent = Math.max(0, boss.hp / boss.maxHp);
-
-    // 背景
-    ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
-    ctx.fillRect(barX - 2, barY - 2, barWidth + 4, barHeight + 4);
-
-    // 边框
-    ctx.strokeStyle = '#ff4444';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(barX - 2, barY - 2, barWidth + 4, barHeight + 4);
-
-    // HP 填充
-    const gradient = ctx.createLinearGradient(barX, barY, barX + barWidth * hpPercent, barY);
-    gradient.addColorStop(0, '#ff0000');
-    gradient.addColorStop(0.5, '#ff4444');
-    gradient.addColorStop(1, '#ff8888');
-    ctx.fillStyle = gradient;
-    ctx.fillRect(barX, barY, barWidth * hpPercent, barHeight);
-
-    // Boss 名称
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 11px Arial';
-    ctx.textAlign = 'center';
-    ctx.fillText(boss.bossName || '首领', game.width / 2, barY + 12);
-
-    // HP 百分比
-    ctx.textAlign = 'right';
-    ctx.fillText(Math.floor(hpPercent * 100) + '%', barX + barWidth - 5, barY + 12);
-    ctx.textAlign = 'left';
   }
 
   // ============ 加载画面 ============
@@ -835,7 +796,6 @@ let waveShopLastWave = 0;
       const cost = getInRunUpgradeCost(item.id);
       const itemMax = getInRunItemMaxLevel(item);
       const isMaxLevel = level >= itemMax;
-      const canAfford = inRunGold >= cost;
 
       const div = document.createElement('div');
       div.className = 'shop-item';
@@ -846,18 +806,24 @@ let waveShopLastWave = 0;
           <div class="shop-item-level">${formatShopLevelText(level, item.maxLevel)}</div>
           <div class="shop-item-desc">${item.desc}</div>
         </div>
-        <button class="shop-item-btn ${isMaxLevel ? 'max-level' : ''}" 
-                data-item-id="${item.id}"
-                ${isMaxLevel || !canAfford ? 'disabled' : ''}>
+        <!-- T9: 价格统一黄色,按钮不再 disabled — 买不起点击时爆红提示 -->
+        <button class="shop-item-btn" data-item-id="${item.id}">
           ${isMaxLevel ? '已满级' : '💰 ' + cost}
         </button>
       `;
 
-      if (!isMaxLevel && canAfford) {
-        div.querySelector('.shop-item-btn').addEventListener('click', () => {
+      // T9: 无论可买与否都绑定点击;购买失败时统一爆红闪烁 + 提示
+      const buyBtn = div.querySelector('.shop-item-btn');
+      if (buyBtn && !isMaxLevel) {
+        buyBtn.addEventListener('click', () => {
           if (purchaseInRunUpgrade(item.id)) {
             renderInRunShopItems(); // Refresh UI
             if (window.audio) window.audio.playPickup();
+          } else {
+            buyBtn.classList.add('flash-red');
+            setTimeout(() => buyBtn.classList.remove('flash-red'), 500);
+            const curCost = getInRunUpgradeCost(item.id);
+            if (inRunGold < curCost) ui.showToast('金币不足(需要 ' + curCost + '💰)', 1500, '#ff4444');
           }
         });
       }
@@ -1009,19 +975,26 @@ let waveShopLastWave = 0;
 
   // 旧版升级跟踪(为向后兼容保留)
   let inRunUpgrades = {
-    attackPower: 0, maxHp: 0, moveSpeed: 0, fireRate: 0, critChance: 0, pickupRange: 0, weaponSlot: 0, passiveSlot: 0,
+    attackPower: 0, maxHp: 0, moveSpeed: 0, fireRate: 0, critChance: 0, weaponSlot: 0, passiveSlot: 0,
   };
+  // T6: 永久强化价格几何递增系数(可调) — 每购 1 级价格 ×costGrowth
+  const IN_RUN_COST_GROWTH = 1.6;
+  // T6/T7: 击杀直给金币随波次增长系数(可调) — 每过 1 波,击杀金币 +12%
+  const KILL_GOLD_WAVE_GROWTH = 0.12;
+  // T6/T7: 击杀直给基准系数(可调) — 直给金币 = 原掉落基准 × 65%
+  const KILL_GOLD_BASE_RATIO = 0.65;
+
+  // T6: 效果不封顶不递减(可无限叠加);价格几何递增(costGrowth 默认 1.6)
   const IN_RUN_SHOP_ITEMS = [
-    { id: 'attackPower', name: '攻击强化', icon: '⚔️', desc: '+15% 攻击力', cost: 50, maxLevel: 10, effect: (level) => ({ stat: 'attack', op: 'multiply', value: level * 0.15 }) },
-    { id: 'maxHp', name: '生命强化', icon: '❤️', desc: '+20 最大生命', cost: 40, maxLevel: 10, effect: (level) => ({ stat: 'hp', op: 'add', value: level * 20 }) },
-    { id: 'moveSpeed', name: '速度强化', icon: '👟', desc: '+10% 移动速度', cost: 45, maxLevel: 8, effect: (level) => ({ stat: 'speed', op: 'multiply', value: level * 0.10 }) },
-    { id: 'fireRate', name: '射速强化', icon: '🔫', desc: '-12% 射击间隔', cost: 60, maxLevel: 8, effect: (level) => ({ stat: 'attackSpeed', op: 'multiply', value: -level * 0.12 }) },
-    { id: 'critChance', name: '暴击强化', icon: '💥', desc: '+5% 暴击率', cost: 70, maxLevel: 6, effect: (level) => ({ stat: 'critRate', op: 'add', value: level * 0.05 }) },
-    { id: 'pickupRange', name: '拾取范围', icon: '🧲', desc: '+30 拾取半径', cost: 35, maxLevel: 5, effect: (level) => ({ stat: 'pickupRange', op: 'add', value: level * 30 }) },
+    { id: 'attackPower', name: '攻击强化', icon: '⚔️', desc: '+15% 攻击力', cost: 50, costGrowth: 1.6, maxLevel: 10, effect: (level) => ({ stat: 'attack', op: 'multiply', value: level * 0.15 }) },
+    { id: 'maxHp', name: '生命强化', icon: '❤️', desc: '+20 最大生命', cost: 40, costGrowth: 1.6, maxLevel: 10, effect: (level) => ({ stat: 'hp', op: 'add', value: level * 20 }) },
+    { id: 'moveSpeed', name: '速度强化', icon: '👟', desc: '+10% 移动速度', cost: 45, costGrowth: 1.6, maxLevel: 8, effect: (level) => ({ stat: 'speed', op: 'multiply', value: level * 0.10 }) },
+    { id: 'fireRate', name: '射速强化', icon: '🔫', desc: '-12% 射击间隔', cost: 60, costGrowth: 1.6, maxLevel: 8, effect: (level) => ({ stat: 'attackSpeed', op: 'multiply', value: -level * 0.12 }) },
+    { id: 'critChance', name: '暴击强化', icon: '💥', desc: '+5% 暴击率', cost: 70, costGrowth: 1.6, maxLevel: 6, effect: (level) => ({ stat: 'critRate', op: 'add', value: level * 0.05 }) },
     // B2: 武器槽扩展(受当前最大槽数限制)
-    { id: 'weaponSlot', name: '武器槽 +1', icon: '🔫', desc: '增加1个武器槽位', cost: 300, maxLevel: 2, effect: null },
+    { id: 'weaponSlot', name: '武器槽 +1', icon: '🔫', desc: '增加1个武器槽位', cost: 300, costGrowth: 1.6, maxLevel: 2, effect: null },
     // B3: 被动槽扩展(受当前最大槽数限制)
-    { id: 'passiveSlot', name: '被动槽 +1', icon: '🛡️', desc: '增加1个被动槽位', cost: 250, maxLevel: 2, effect: null },
+    { id: 'passiveSlot', name: '被动槽 +1', icon: '🛡️', desc: '增加1个被动槽位', cost: 250, costGrowth: 1.6, maxLevel: 2, effect: null },
   ];
 
   // A1-A8 商店状态
@@ -1550,12 +1523,10 @@ let waveShopLastWave = 0;
   function _purchaseShopItem(itemIndex) {
     var state = window._shopState;
     var item = state.items[itemIndex];
-    if (!item || item.sold) return;
+    if (!item || item.sold) return false;
     var price = item.price;
-    if (inRunGold < price) {
-      ui.showToast('金币不足！', 2000, '#ff4444');
-      return;
-    }
+    // T9: 金币不足时返回 false(由点击绑定统一爆红闪烁 + 提示)
+    if (inRunGold < price) return false;
 
     var success = false;
     switch (item.type) {
@@ -1585,6 +1556,7 @@ let waveShopLastWave = 0;
       if (window.audio) window.audio.playPickup();
       _renderShopItems();
     }
+    return success;
   }
 
   function _purchaseWeaponItem(item) {
@@ -1884,16 +1856,24 @@ let waveShopLastWave = 0;
             : '') +
           (item.sold
             ? '<span class="shop-item-sold">✓ 已购买</span>'
-            // 红字语义: 买不起标红(可买性推导), 与通胀无关; 通胀仅由顶部提示展示
-            : '<button class="shop-item-btn' + (!canAfford ? ' unaffordable' : '') + '" data-item-idx="' + i + '" ' + (canAfford ? '' : 'disabled') + '>💰 ' + item.price + '</button>'
+            // T9: 价格统一黄色(默认样式),不再标红/禁用 — 买不起点击时爆红提示
+            : '<button class="shop-item-btn" data-item-idx="' + i + '">💰 ' + item.price + '</button>'
           ) +
         '</div>';
 
       // 绑定事件监听器
       (function(idx) {
         var buyBtn = div.querySelector('.shop-item-btn');
-        if (buyBtn && canAfford) {
-          buyBtn.addEventListener('click', function() { _purchaseShopItem(idx); });
+        // T9: 无论可买与否都绑定点击;购买失败(金币不足)时统一爆红闪烁 + 提示
+        if (buyBtn) {
+          buyBtn.addEventListener('click', function() {
+            if (!_purchaseShopItem(idx)) {
+              buyBtn.classList.add('flash-red');
+              setTimeout(function() { buyBtn.classList.remove('flash-red'); }, 500);
+              var need = (state.items[idx] && state.items[idx].price) || 0;
+              if (inRunGold < need) ui.showToast('金币不足(需要 ' + need + '💰)', 1500, '#ff4444');
+            }
+          });
         }
         var lockBtn = div.querySelector('.shop-lock-btn');
         if (lockBtn) {
@@ -1924,7 +1904,6 @@ let waveShopLastWave = 0;
       var cost = getInRunUpgradeCost(shopItem.id);
       var itemMax = getInRunItemMaxLevel(shopItem);
       var isMax = level >= itemMax;
-      var canAfford = inRunGold >= cost;
       var div = document.createElement('div');
       div.className = 'shop-item';
       div.innerHTML =
@@ -1932,13 +1911,21 @@ let waveShopLastWave = 0;
         '<div class="shop-item-info"><div class="shop-item-name">' + shopItem.name + ' <span class="shop-item-type">⬆️强化</span></div>' +
         '<div class="shop-item-level">' + formatShopLevelText(level, shopItem.maxLevel) + '</div>' +
         '<div class="shop-item-desc">' + shopItem.desc + '</div></div>' +
-        '<button class="shop-item-btn shop-upgrade-btn" ' + (isMax || !canAfford ? 'disabled' : '') + '>' +
+        // T9: 价格统一黄色,按钮不再 disabled — 买不起点击时爆红提示
+        '<button class="shop-item-btn shop-upgrade-btn">' +
         (isMax ? '已满级' : '💰 ' + cost) + '</button>';
-      if (!isMax && canAfford) {
-        div.querySelector('.shop-upgrade-btn').addEventListener('click', function() {
+      // T9: 无论可买与否都绑定点击;购买失败时统一爆红闪烁 + 提示
+      var upgradeBtn = div.querySelector('.shop-upgrade-btn');
+      if (upgradeBtn && !isMax) {
+        upgradeBtn.addEventListener('click', function() {
           if (purchaseInRunUpgrade(shopItem.id)) {
             if (window.audio) window.audio.playPickup();
             _renderShopItems();
+          } else {
+            upgradeBtn.classList.add('flash-red');
+            setTimeout(function() { upgradeBtn.classList.remove('flash-red'); }, 500);
+            var curCost = getInRunUpgradeCost(shopItem.id);
+            if (inRunGold < curCost) ui.showToast('金币不足(需要 ' + curCost + '💰)', 1500, '#ff4444');
           }
         });
       }
@@ -1975,7 +1962,6 @@ let waveShopLastWave = 0;
       var cost = getInRunUpgradeCost(item.id);
       var itemMax = getInRunItemMaxLevel(item);
       var isMax = level >= itemMax;
-      var canAfford = inRunGold >= cost;
       var div = document.createElement('div');
       div.className = 'shop-item';
       div.innerHTML =
@@ -1983,11 +1969,22 @@ let waveShopLastWave = 0;
         '<div class="shop-item-info"><div class="shop-item-name">' + item.name + '</div>' +
         '<div class="shop-item-level">' + formatShopLevelText(level, item.maxLevel) + '</div>' +
         '<div class="shop-item-desc">' + item.desc + '</div></div>' +
-        '<button class="shop-item-btn ' + (isMax ? 'max-level' : '') + '" ' + (isMax || !canAfford ? 'disabled' : '') + '>' +
+        // T9: 价格统一黄色,按钮不再 disabled — 买不起点击时爆红提示
+        '<button class="shop-item-btn">' +
         (isMax ? '已满级' : '💰 ' + cost) + '</button>';
-      if (!isMax && canAfford) {
-        div.querySelector('.shop-item-btn').addEventListener('click', function() {
-          if (purchaseInRunUpgrade(item.id)) { renderInRunShopItems(); if (window.audio) window.audio.playPickup(); }
+      // T9: 无论可买与否都绑定点击;购买失败时统一爆红闪烁 + 提示
+      var buyBtn = div.querySelector('.shop-item-btn');
+      if (buyBtn && !isMax) {
+        buyBtn.addEventListener('click', function() {
+          if (purchaseInRunUpgrade(item.id)) {
+            renderInRunShopItems();
+            if (window.audio) window.audio.playPickup();
+          } else {
+            buyBtn.classList.add('flash-red');
+            setTimeout(function() { buyBtn.classList.remove('flash-red'); }, 500);
+            var curCost = getInRunUpgradeCost(item.id);
+            if (inRunGold < curCost) ui.showToast('金币不足(需要 ' + curCost + '💰)', 1500, '#ff4444');
+          }
         });
       }
       container.appendChild(div);
@@ -2008,7 +2005,8 @@ let waveShopLastWave = 0;
       var curPMax = (skillManager && skillManager.MAX_PASSIVE_SLOTS) || 6;
       return (cfg.BALANCE.PASSIVE_SLOT_COST && cfg.BALANCE.PASSIVE_SLOT_COST[curPMax]) || 250;
     }
-    return Math.floor(item.cost * Math.pow(1.5, level));
+    // T6: 价格按已购等级几何递增 — price = cost × costGrowth^level (默认 1.6)
+    return Math.floor(item.cost * Math.pow(item.costGrowth || IN_RUN_COST_GROWTH, level));
   }
 
   function purchaseInRunUpgrade(itemId) {
@@ -2385,9 +2383,6 @@ let waveShopLastWave = 0;
       if (!raw) return;
       var purchases = JSON.parse(raw);
       var effects = [];
-      if (purchases.goldMagnet) {
-        effects.push({ stat: 'pickupRange', op: 'add', value: 20 });
-      }
       if (purchases.critRing) {
         effects.push({ stat: 'critRate', op: 'add', value: 0.03 });
       }
@@ -2484,7 +2479,6 @@ let waveShopLastWave = 0;
       moveSpeed: 0,
       fireRate: 0,
       critChance: 0,
-      pickupRange: 0,
       weaponSlot: 0,
       passiveSlot: 0,
     };
@@ -2987,6 +2981,8 @@ let waveShopLastWave = 0;
   // 覆盖 game._update 以加入游戏逻辑
   const originalUpdate = game._update.bind(game);
   game._update = function(dt) {
+    // T5: 帧末统一执行玩家属性重算(dirty 时实际重算,使本帧武器/技能读取到最新 stats)
+    if (playerEntity) playerEntity.flushRecalc();
     originalUpdate(dt);
 
     if (game.scene !== cfg.SCENES.GAMEPLAY || game.isPaused) return;
@@ -3328,49 +3324,10 @@ let waveShopLastWave = 0;
       }
     }
 
-    // 碰撞: 物品 vs 玩家(含磁力拾取范围吸引)
+    // 碰撞: 物品 vs 玩家
     if (itemSpawner) {
-      var _pickupRange = playerEntity.stats.pickupRange || 0;
       for (const item of game.items) {
         if (!item.active || item.collected) continue;
-        // C9/C6: 处理金币与经验球拾取
-        if (item._isGoldCoin || item._isXPOrb) {
-          // 这些物品在 update() 中自行处理磁力吸引
-          var _pdx = playerEntity.x - item.x;
-          var _pdy = playerEntity.y - item.y;
-          var _pDist = Math.sqrt(_pdx * _pdx + _pdy * _pdy);
-          var _pHitRadius = playerEntity.hitRadius || 20;
-          if (_pDist < _pHitRadius + (item.hitRadius || 8)) {
-            if (item._isGoldCoin) {
-              addInRunGold(item.value || 0);
-              if (window.ParticleSystem) window.ParticleSystem.spark(item.x, item.y);
-              if (window.audio) window.audio.playPickup();
-            } else if (item._isXPOrb) {
-              if (skillManager) skillManager.addXp(item.value || 5);
-              if (window.ParticleSystem) {
-                window.ParticleSystem.spawn(item.x, item.y, {
-                  count: 4, speed: 40, life: 400,
-                  colors: ['#4488ff', '#66aaff', '#ffffff'],
-                  size: 2, gravity: -40
-                });
-              }
-              if (window.audio) window.audio.playPickup();
-            }
-            item._deactivate();
-          }
-          continue;
-        }
-        // 磁铁: 吸引拾取范围内的物品
-        if (_pickupRange > 0) {
-          var _idx = item.x - playerEntity.x;
-          var _idy = item.y - playerEntity.y;
-          var _idist = Math.sqrt(_idx * _idx + _idy * _idy);
-          if (_idist < _pickupRange && _idist > 1) {
-            var _attractSpeed = 400 * dt;
-            item.x -= (_idx / _idist) * _attractSpeed;
-            item.y -= (_idy / _idist) * _attractSpeed;
-          }
-        }
         if (game.checkCollision(item, playerEntity)) {
           handleItemPickup(item);
         }
@@ -3884,11 +3841,10 @@ let waveShopLastWave = 0;
     if (window._returnGuideXpMultiplier && window._returnGuideXpMultiplier > 1) {
       xpGain = Math.floor(xpGain * window._returnGuideXpMultiplier);
     }
-    // 仅在自动拾取模式下直接发放经验。当 AUTO_COLLECT_GOLD_XP 为
-    // false 时,改为掉落经验球,拾取时发放经验 — 仅单一来源。
-    if (skillManager && cfg.BALANCE.AUTO_COLLECT_GOLD_XP) skillManager.addXp(xpGain);
+    // T7: 击杀直给 — 经验直接发放,不再生成经验球实体(掉落生成已移除)
+    if (skillManager) skillManager.addXp(xpGain);
 
-    // 金币(局内货币) — 生成实体金币
+    // 金币(局内货币) — 击杀直给,不再生成金币实体
     var goldGain;
     if (enemy.isBoss) {
       goldGain = Math.max(300, Math.floor(inRunGold * 0.3));
@@ -3898,43 +3854,11 @@ let waveShopLastWave = 0;
     // D5: 高等级玩家的金币衰减(防滚雪球)
     var playerLevel = skillManager ? skillManager.level : 1;
     if (playerLevel > 30) goldGain = Math.floor(goldGain * Math.max(0.5, 1 - (playerLevel - 30) * 0.015));
-    // 自动拾取金币与经验(可配置)
-    if (cfg.BALANCE.AUTO_COLLECT_GOLD_XP) {
-      addInRunGold(goldGain);
-    } else {
-      if (typeof GoldCoin !== 'undefined' && GoldCoin) {
-        var coinCount = enemy.isBoss ? 8 + Math.floor(Math.random() * 5) : (enemy.type === 'elite' ? 3 + Math.floor(Math.random() * 3) : 1 + Math.floor(Math.random() * 2));
-        var coinValue = Math.floor(goldGain / coinCount);
-        for (var ci = 0; ci < coinCount; ci++) {
-          var cv = ci < coinCount - 1 ? coinValue : goldGain - coinValue * (coinCount - 1);
-          var angle, speed;
-          if (enemy.isBoss) {
-            angle = (Math.PI * 2 / coinCount) * ci;
-            speed = 80 + Math.random() * 60;
-          } else {
-            angle = Math.random() * Math.PI * 2;
-            speed = 50 + Math.random() * 80;
-          }
-          var coin = window.createGoldCoin(enemy.x, enemy.y, cv, Math.cos(angle) * speed, Math.sin(angle) * speed - 100);
-          if (game.addEntity) game.addEntity(coin);
-        }
-      } else {
-        addInRunGold(goldGain);
-      }
-
-      // 旧版: 生成经验球实体
-      if (typeof XPOrb !== 'undefined' && XPOrb) {
-        var orbCount = enemy.isBoss ? 6 + Math.floor(Math.random() * 5) : (enemy.type === 'elite' ? 2 + Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * 2));
-        var xpOrbValue = Math.max(5, Math.floor(xpGain / orbCount));
-        for (var oi = 0; oi < orbCount; oi++) {
-          var orbVal = oi < orbCount - 1 ? xpOrbValue : xpGain - xpOrbValue * (orbCount - 1);
-          var oAngle = Math.random() * Math.PI * 2;
-          var oSpeed = 40 + Math.random() * 60;
-          var orb = window.createXPOrb(enemy.x, enemy.y, orbVal, Math.cos(oAngle) * oSpeed, Math.sin(oAngle) * oSpeed - 80);
-          if (game.addEntity) game.addEntity(orb);
-        }
-      }
-    }
+    // T6: 直给金币 = 原掉落基准 × KILL_GOLD_BASE_RATIO × (1 + 波次 × KILL_GOLD_WAVE_GROWTH)
+    // (两个系数常量见文件顶部,注释可调)
+    var killWave = waveSpawner ? waveSpawner.waveNumber : 0;
+    var baseGold = Math.floor(goldGain * KILL_GOLD_BASE_RATIO);
+    addInRunGold(Math.floor(baseGold * (1 + (killWave || 0) * KILL_GOLD_WAVE_GROWTH)));
 
     // 立即刷新金币/经验 HUD(尤其在升级暂停期间)
     if (ui && typeof ui.updateHUDResources === 'function') {
@@ -3977,42 +3901,15 @@ let waveShopLastWave = 0;
       window.ParticleSystem.explosion(enemy.x, enemy.y, 'small');
     }
 
-    // Item drop — 动态掉率：难度曲线加成 + 低血量加成
-    var dropChanceMult = playerEntity.stats.dropRate || 1;
-    var dropChance = cfg.BALANCE.ITEM_DROP_CHANCE;
-    if (game.gameTime < cfg.BALANCE.EARLY_GAME_DURATION) {
-      dropChance = cfg.BALANCE.EARLY_ITEM_DROP_RATE;
-    }
-    // 难度曲线：前期掉率×1.5
-    if (game.dropMultiplier && game.dropMultiplier > 1) {
-      dropChance *= game.dropMultiplier;
-    }
-    if (playerEntity && playerEntity.hp / playerEntity.maxHp < cfg.BALANCE.LOW_HP_THRESHOLD) {
-      dropChance += cfg.BALANCE.LOW_HP_DROP_BONUS;
-    }
-    if (itemSpawner && Math.random() < dropChance * dropChanceMult) {
-      itemSpawner.spawnAt(enemy.x, enemy.y);
-    }
+    // T7: 随机物品/稀有物品实体掉落已移除(击杀直给金币与经验替代)
 
-    // Boss 掉落: 保证稀有物品
-    if (enemy.isBoss && itemSpawner) {
-      // 在 Boss 位置周围掉落 3-5 个物品
-      const dropCount = 3 + Math.floor(Math.random() * 3);
-      const rareItems = ['power_up_big', 'health_large', 'shield_item', 'invincible', 'xp_boost_item', 'score_boost'];
-      for (let i = 0; i < dropCount; i++) {
-        const angle = (Math.PI * 2 / dropCount) * i;
-        const dist = 30 + Math.random() * 40;
-        const dx = enemy.x + Math.cos(angle) * dist;
-        const dy = enemy.y + Math.sin(angle) * dist;
-        const itemId = rareItems[Math.floor(Math.random() * rareItems.length)];
-        itemSpawner.spawnById(itemId, dx, dy);
-      }
-      // Boss: 100% 保证掉落融合核心
-      if (skillManager) {
-        skillManager.addFusionCore(1);
-      }
+    // Boss: 100% 保证直给融合核心(实体掉落部分已移除)
+    if (enemy.isBoss && skillManager) {
+      skillManager.addFusionCore(1);
+      if (!window._fusionCores) window._fusionCores = 0;
+      window._fusionCores++;
       // 显示击败 Boss 消息
-      ui.showToast('🎉 首领击败！稀有道具掉落！融合核心 +1', 3000);
+      ui.showToast('🎉 首领击败！融合核心 +1', 3000);
     }
 
     // 精英敌人: 15% 几率掉落融合核心

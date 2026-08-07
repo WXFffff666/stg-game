@@ -1585,6 +1585,7 @@ class Player {
     this._baseStats = {};
     this._modifiers = {};   // { stat: [mod, ...] }
     this.stats = {};        // 计算结果 — 供武器/技能/UI 读取
+    this._recalcDirty = false; // 属性重算 dirty 标记(帧末 flushRecalc 统一执行)
 
     // 护盾回复率(每秒,除非流派授予否则为 0)
     this.shieldRegen = 0;
@@ -1883,7 +1884,7 @@ class Player {
     this.factionColor = faction.color;
     this._baseStats = Object.assign({}, faction.baseStats);
 
-    this._recalculateStats();
+    this.requestRecalc();
 
     // 通过 SkillManager 应用流派核心被动(若可用)
     if (this._skillManager && typeof this._skillManager.applyFactionPassive === 'function') {
@@ -1934,7 +1935,7 @@ class Player {
     // 设置角色颜色色调
     this.characterColor = char.color;
 
-    this._recalculateStats();
+    this.requestRecalc();
   }
 
   /**
@@ -1984,7 +1985,7 @@ class Player {
       this._modifiers[mod.stat].push(mod);
     }
 
-    this._recalculateStats();
+    this.requestRecalc();
   }
 
   /**
@@ -1997,7 +1998,7 @@ class Player {
       this._modifiers[mod.stat] = [];
     }
     this._modifiers[mod.stat].push(mod);
-    this._recalculateStats();
+    this.requestRecalc();
   }
 
   /**
@@ -2011,7 +2012,7 @@ class Player {
     if (idx !== -1) {
       mods.splice(idx, 1);
     }
-    this._recalculateStats();
+    this.requestRecalc();
   }
 
   /**
@@ -2030,8 +2031,37 @@ class Player {
     return true;
   }
 
-  // 从 base + 修正重建 `this.stats`,然后更新派生属性
+  // ====================================================================
+  //  属性重算 — dirty 标记 + 帧末单次执行
+  //  热路径(takeDamage/heal/属性变更)只置 dirty,由帧末 flushRecalc()
+  //  统一执行一次,避免同帧多次 Object.assign + 遍历全部 mods 的
+  //  二次方开销(事件频率 × mods 数量)。
+  // ====================================================================
+
+  // 请求重算属性(仅置 dirty,实际重算延后到帧末 flushRecalc)。
+  // 同帧多次调用只产生一次实际重算。
+  requestRecalc() {
+    this._recalcDirty = true;
+  }
+
+  // 帧末调用: 若本帧有挂起的重算请求,执行一次并清标记。
+  // 由游戏主循环帧末(建议 main.js game._update 包装器开头)调用一次。
+  flushRecalc() {
+    if (!this._recalcDirty) return;
+    this._recalcDirty = false;
+    this._doRecalculateStats();
+  }
+
+  // 公开方法: 立即执行重算(保持旧语义 — skills.js 等外部调用方
+  // 仍可同步调用,无需帧末等待)。若此前有挂起的请求,本次执行已覆盖,
+  // 一并清标记,避免帧末重复重算。
   _recalculateStats() {
+    this._recalcDirty = false;
+    this._doRecalculateStats();
+  }
+
+  // 从 base + 修正重建 `this.stats`,然后更新派生属性
+  _doRecalculateStats() {
     // 从基础属性的克隆开始
     var s = Object.assign({}, this._baseStats);
 
@@ -2244,9 +2274,9 @@ class Player {
     }
 
     // HP 变化 — 重新评估条件(如 lowHp)属性修正。
-    // 仅在存活时重算: _recalculateStats 保留 hp(死亡时含 0)。
+    // 仅在存活时重算: _doRecalculateStats 保留 hp(死亡时含 0)。
     if (this.hp > 0) {
-      this._recalculateStats();
+      this.requestRecalc();
     }
 
     return this.hp > 0;
@@ -2265,7 +2295,7 @@ class Player {
       ParticleSystem.damageNumber(this.x, this.y - 20, '+' + Math.round(actualHeal), '#44ff44');
       ParticleSystem.healEffect(this.x, this.y);
       // HP 变化 — 重新评估条件(如 lowHp)属性修正
-      this._recalculateStats();
+      this.requestRecalc();
     }
   }
 }
