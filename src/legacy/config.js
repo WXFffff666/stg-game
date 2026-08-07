@@ -42,14 +42,8 @@ const GAME_CONFIG = {
     DIFFICULTY_SPAWN_RATE: 0.05,
     ENEMY_BULLET_DAMAGE: 8,
     COLLISION_DAMAGE: 12,
-    ITEM_DROP_CHANCE: 0.15,
     EARLY_GAME_DURATION: 300000, // 5分钟
-    EARLY_ITEM_DROP_RATE: 0.30,  // 前期掉率30%
-    NORMAL_ITEM_DROP_RATE: 0.15, // 正常掉率15%
     LOW_HP_THRESHOLD: 0.3,       // 低血量阈值
-    LOW_HP_DROP_BONUS: 0.20,     // 低血量掉率加成
-    ITEM_LIFETIME: 10000,
-  AUTO_COLLECT_GOLD_XP: true,  // Auto collect gold/xp instead of dropping orbs
     SCREEN_SHAKE_DECAY: 0.9,
     MAX_PARTICLES: 300,
     BOSS_SCORE_THRESHOLD: 5000,
@@ -273,7 +267,7 @@ const GAME_CONFIG = {
     magnet: {
       id: 'magnet', name: '🧲 磁力流', color: '#cc44cc',
       description: '磁力掌控，吸物品弹子弹',
-      baseStats: { attackSpeed: 1.0, attack: 0.85, hp: 105, speed: 285, pickupRange: 120, bulletRepelRadius: 120, bulletRepelChance: 0.3 },
+      baseStats: { attackSpeed: 1.0, attack: 0.85, hp: 105, speed: 285, bulletRepelRadius: 120, bulletRepelChance: 0.3 },
       icon: '🧲'
     },
     mirror: {
@@ -752,10 +746,6 @@ const GAME_CONFIG = {
       effects: [{ stat: 'xpMultiplier', op: 'multiply', value: 0.25 }] },
     { id: 'xp_boost_2', name: '经验加成+', faction: 'any', type: 'passive', rarity: 'rare',
       effects: [{ stat: 'xpMultiplier', op: 'multiply', value: 0.5 }] },
-    { id: 'magnet', name: '拾取范围+', faction: 'any', type: 'passive', rarity: 'common',
-      effects: [{ stat: 'pickupRange', op: 'add', value: 50 }] },
-    { id: 'magnet_2', name: '拾取范围++', faction: 'any', type: 'passive', rarity: 'uncommon',
-      effects: [{ stat: 'pickupRange', op: 'add', value: 100 }] },
     { id: 'heal_on_kill', name: '击杀回血', faction: 'any', type: 'conditional', rarity: 'uncommon',
       trigger: 'onKill', effects: [{ stat: 'hp', op: 'add', value: 3 }] },
     { id: 'heal_on_kill_2', name: '击杀回血+', faction: 'any', type: 'conditional', rarity: 'rare',
@@ -2519,7 +2509,7 @@ const GAME_CONFIG = {
     { id: 'ch_pacifist', name: '和平主义', icon: '☮️', desc: '攻击力-80%，移速+60%', rules: { attackMultiplier: 0.2, speedMultiplier: 1.6 }, reward: 35 },
     { id: 'ch_slow_motion', name: '慢动作', icon: '🐌', desc: '游戏速度-40%，经验+50%', rules: { timeScale: 0.6, xpMultiplier: 1.5 }, reward: 30 },
     { id: 'ch_speedrun', name: '速通', icon: '⚡', desc: '游戏速度+40%，敌人生命-30%', rules: { timeScale: 1.4, enemyHpMultiplier: 0.7 }, reward: 35 },
-    { id: 'ch_magnet_only', name: '磁力大师', icon: '🧲', desc: '拾取范围+300%，攻击力-40%', rules: { pickupRangeBonus: 300, attackMultiplier: 0.6 }, reward: 25 },
+    { id: 'ch_magnet_only', name: '磁力大师', icon: '🧲', desc: '攻击力-40%', rules: { attackMultiplier: 0.6 }, reward: 25 },
     { id: 'ch_double_trouble', name: '双重麻烦', icon: '👥', desc: '敌人生成数量翻倍，掉落翻倍', rules: { enemyCountMultiplier: 2.0, dropRateMultiplier: 2.0 }, reward: 45 },
     { id: 'ch_fragile', name: '脆弱', icon: '💧', desc: '护甲归零，每3秒自动回血5%', rules: { defense: 0, regenPerSec: 0.0167 }, reward: 30 },
     // D3/G5: 新挑战模式
@@ -3725,7 +3715,6 @@ const GAME_CONFIG = {
         ],
         [
           { id: 'utl_2a', name: '疾风', description: '移动速度+20%', effect: { stat: 'speed', op: 'multiply', value: 0.20 } },
-          { id: 'utl_2b', name: '磁铁', description: '拾取范围+50像素', effect: { stat: 'pickupRange', op: 'add', value: 50 } },
           { id: 'utl_2c', name: '猎手', description: '得分+20%', effect: { stat: 'scoreMultiplier', op: 'multiply', value: 0.20 } },
           { id: 'utl_2d', name: '侦察', description: '视野范围+25%', effect: { stat: 'viewRange', op: 'multiply', value: 0.25 } },
         ],
@@ -3738,13 +3727,12 @@ const GAME_CONFIG = {
         [
           { id: 'utl_4a', name: '时空扭曲', description: '技能冷却-20%', effect: { stat: 'cooldownReduction', op: 'add', value: 0.20 } },
           { id: 'utl_4b', name: '赏金猎人', description: '得分+40%', effect: { stat: 'scoreMultiplier', op: 'multiply', value: 0.40 } },
-          { id: 'utl_4c', name: '超级磁铁', description: '拾取范围+100像素', effect: { stat: 'pickupRange', op: 'add', value: 100 } },
           { id: 'utl_4d', name: '幸运星', description: '稀有掉落率+30%', effect: { stat: 'rareDropRate', op: 'multiply', value: 0.30 } },
         ],
         [
           { id: 'utl_5a', name: '超速', description: '移动速度+40%，经验获取+50%', effect: { multi: [{ stat: 'speed', op: 'multiply', value: 0.40 }, { stat: 'xpMultiplier', op: 'multiply', value: 0.50 }] } },
           { id: 'utl_5b', name: '聚宝盆', description: '掉落率+50%，得分+60%', effect: { multi: [{ stat: 'dropRate', op: 'multiply', value: 0.50 }, { stat: 'scoreMultiplier', op: 'multiply', value: 0.60 }] } },
-          { id: 'utl_5c', name: '时空旅者', description: '技能冷却-35%，拾取范围+150像素', effect: { multi: [{ stat: 'cooldownReduction', op: 'add', value: 0.35 }, { stat: 'pickupRange', op: 'add', value: 150 }] } },
+          { id: 'utl_5c', name: '时空旅者', description: '技能冷却-35%', effect: { stat: 'cooldownReduction', op: 'add', value: 0.35 } },
         ],
       ],
     },
@@ -3972,7 +3960,6 @@ const GAME_CONFIG = {
       { id: 'passiveSpeed', name: '速度+5%', icon: '👟', price: 55, description: '移动速度+5%', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'speed', op: 'multiply', value: level * 0.05 }) },
       { id: 'passiveCrit', name: '暴击+3%', icon: '💥', price: 70, description: '暴击率+3%', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'critRate', op: 'add', value: level * 0.03 }) },
       { id: 'passiveFireRate', name: '射速+6%', icon: '🔫', price: 65, description: '射击间隔-6%', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'attackSpeed', op: 'multiply', value: -level * 0.06 }) },
-      { id: 'passivePickup', name: '拾取+20', icon: '🧲', price: 45, description: '拾取范围+20', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'pickupRange', op: 'add', value: level * 20 }) },
     ],
   },
 
@@ -4044,7 +4031,6 @@ const GAME_CONFIG = {
       speedBoost:   { id: 'speedBoost',   name: '移速强化', icon: '💨', price: 100, maxLevel: 3, description: '每级移动速度+3%', effect: { stat: 'speed', op: 'multiply', value: 0.03 } },
       critBoost:    { id: 'critBoost',    name: '暴击强化', icon: '💥', price: 150, maxLevel: 3, description: '每级暴击率+2%', effect: { stat: 'critRate', op: 'add', value: 0.02 } },
       xpBoost:      { id: 'xpBoost',      name: '经验强化', icon: '📈', price: 80,  maxLevel: 5, description: '每级经验获取+8%', effect: { stat: 'xpMultiplier', op: 'multiply', value: 0.08 } },
-      pickupBoost:  { id: 'pickupBoost',  name: '拾取强化', icon: '🧲', price: 60,  maxLevel: 3, description: '每级拾取范围+25', effect: { stat: 'pickupRange', op: 'add', value: 25 } },
       talentPoint:  { id: 'talentPoint',  name: '天赋点', icon: '🧠', price: 2000, maxLevel: 10, description: '永久+1天赋点(每局生效)', effect: { stat: 'talentPoints', op: 'add', value: 1 } },
     },
   },

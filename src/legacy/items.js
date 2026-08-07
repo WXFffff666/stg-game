@@ -465,7 +465,7 @@ var Item = function (x, y, config) {
   this.y = y;
   this.config = config;
 
-  this.lifetime = GAME_CONFIG.BALANCE.ITEM_LIFETIME; // ms
+  this.lifetime = 10000; // ms(掉落系统移除后内联的固定存活时间)
   this.active = true;
 
   this.category = 'item';
@@ -758,14 +758,6 @@ ItemSpawner.prototype = {
   },
 
   /**
-   * 判断是否应掉落物品。
-   * @returns {boolean}
-   */
-  shouldDrop: function () {
-    return Math.random() < GAME_CONFIG.BALANCE.ITEM_DROP_CHANCE;
-  },
-
-  /**
    * 按 id 获取指定物品配置(用于脚本化掉落,如 Boss)。
    * @param {string} id
    * @returns {object|null}
@@ -830,358 +822,6 @@ ItemSpawner.prototype = {
     }
     // 兜底
     return this._itemCfgs[this._itemCfgs.length - 1];
-  },
-
-};
-
-// ==================== GoldCoin(金币) ====================
-
-// 每种物品类型一个径向渐变的模块级缓存。CanvasGradient 是
-// 在填充时按当前用户空间解释的不可变颜色停靠定义,因此
-// 单个对象可在各帧间复用: ctx.translate 重新定位,
-// ctx.scale(r/GRAD_R) 调整其大小(路径与渐变一起缩放,保持
-// 其相对几何形状与逐帧新建的渐变像素级一致)。
-var _gradientCache = {};
-// 缓存渐变定义的固定参考半径;绘制时缩放到动画半径。
-var GRAD_R = 10;
-
-/**
- * 敌人死亡时掉落的实体金币。
- * 受重力下落,落地反弹,被磁铁吸向玩家,
- * 落地 5 秒后自动拾取。
- *
- * 属性:
- *   x, y          — 世界坐标
- *   value         — 拾取时玩家获得的金币数量
- *   vx, vy        — 速度(像素/秒)
- *   gravity       — 向下加速度
- *   active        — 移除后为 false
- *   category      — 'item'(与增益物品使用相同实体跟踪)
- *   hitRadius     — 碰撞半径(8px)
- *   drawLayer     — 4(绘制在敌人与增益物品之上)
- *   _groundTimer  — 落地后经过的秒数
- *   _onGround     — 停稳后为 true
- */
-var GoldCoin = function (x, y, value, vx, vy) {
-  this.x = x;
-  this.y = y;
-  this.value = value || 5;
-  this.vx = vx || 0;
-  this.vy = vy || 0;
-  this.gravity = 500;
-  this.active = true;
-
-  this.category = 'item';
-  this.hitRadius = 8;
-  this.drawLayer = 4;
-  this._isGoldCoin = true;
-
-  // 落地状态
-  this._groundTimer = 0;
-  this._onGround = false;
-  this._bounces = 0;
-
-  // 视觉动画
-  this._pulsePhase = Math.random() * Math.PI * 2;
-};
-
-GoldCoin.prototype = {
-
-  /**
-   * 由游戏循环每帧调用。处理物理、落地检测、
-   * 磁铁吸引与自动拾取移动。
-   * @param {number} dt - 以秒为单位的增量时间
-   */
-  update: function (dt) {
-    if (!this.active) return;
-
-    var game = window.game;
-    if (!game) return;
-
-    // 重力
-    this.vy += this.gravity * dt;
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-
-    // 水平空气摩擦
-    this.vx *= Math.pow(0.9, dt * 60);
-
-    // 地面碰撞反弹
-    var canvasH = GAME_CONFIG.BALANCE.CANVAS_HEIGHT;
-    if (this.y > canvasH - 30) {
-      this.y = canvasH - 30;
-      if (this._bounces < 2) {
-        this.vy = -this.vy * 0.35;
-        this.vx *= 0.5;
-        this._bounces++;
-      } else {
-        this.vy = 0;
-        this.vx = 0;
-        this._onGround = true;
-      }
-    }
-
-    // 落地计时器(用于自动拾取)
-    if (this._onGround) {
-      this._groundTimer += dt;
-    }
-
-    // 磁铁吸引玩家 + 自动拾取
-    var player = game.player;
-    if (player && player.active) {
-      var baseRange = 120;
-      var statRange = (player.stats && player.stats.pickupRange) ? player.stats.pickupRange : 0;
-      var magnetRange = baseRange + statRange;
-      var dx = player.x - this.x;
-      var dy = player.y - this.y;
-      var dist = Math.sqrt(dx * dx + dy * dy);
-
-      // 在磁铁范围内或落地 5 秒后自动拾取时才吸引
-      if (dist > 0 && (dist < magnetRange || this._groundTimer >= 5)) {
-        var pullSpeed = (this._groundTimer >= 5) ? 550 : 350;
-        var factor = Math.min(pullSpeed * dt / dist, 1);
-        this.x += dx * factor;
-        this.y += dy * factor;
-      }
-    }
-
-    // 屏幕外清理
-    if (this.y > canvasH + 100) {
-      this._deactivate();
-    }
-  },
-
-  /**
-   * 在画布上绘制金币。
-   * @param {CanvasRenderingContext2D} ctx
-   */
-  draw: function (ctx) {
-    if (!this.active) return;
-
-    // 脉冲动画
-    var pulse = 1 + Math.sin(this._pulsePhase + performance.now() * 0.006) * 0.12;
-    var r = 6 * pulse;
-
-    // 外发光
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, r + 2, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(218,165,32,0.2)';
-    ctx.fill();
-
-    // 金色渐变主体(缓存渐变;translate+scale 重新定位/缩放)
-    var grad = _gradientCache.coin;
-    if (!grad) {
-      grad = ctx.createRadialGradient(-GRAD_R * 0.2, -GRAD_R * 0.3, 0, 0, 0, GRAD_R);
-      grad.addColorStop(0, '#FFF8DC');
-      grad.addColorStop(0.3, '#FFD700');
-      grad.addColorStop(0.7, '#DAA520');
-      grad.addColorStop(1, '#B8860B');
-      _gradientCache.coin = grad;
-    }
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.scale(r / GRAD_R, r / GRAD_R);
-    ctx.beginPath();
-    ctx.arc(0, 0, GRAD_R, 0, Math.PI * 2);
-    ctx.fillStyle = grad;
-    ctx.fill();
-    ctx.restore();
-
-    // 闪光高光(左上)
-    ctx.beginPath();
-    ctx.arc(this.x - r * 0.25, this.y - r * 0.3, r * 0.3, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.45)';
-    ctx.fill();
-
-    // 金币数值文字(落地时或低速时)
-    if (this._onGround || Math.abs(this.vy) < 50) {
-      ctx.save();
-      ctx.font = 'bold 9px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      ctx.fillStyle = '#FFD700';
-      ctx.fillText(Math.floor(this.value), this.x, this.y - r - 3);
-      ctx.restore();
-    }
-  },
-
-  /** 将金币标记为失效,归还对象池并从游戏引擎移除。 */
-  _deactivate: function () {
-    if (!this.active) return; // 防护:绝不重复归还同一对象
-    this.active = false;
-    var g = window.game;
-    if (g && typeof g.removeEntity === 'function') {
-      g.removeEntity(this);
-    }
-    if (g && g.itemPool) {
-      g.returnToPool(g.itemPool, this, 100);
-    }
-  },
-
-};
-
-// ==================== XPOrb(经验球) ====================
-
-/**
- * C9: 敌人死亡时掉落的经验球。
- * 蓝色,比金币小,带磁铁拾取。
- * 落地 5 秒后自动拾取。
- */
-var XPOrb = function (x, y, value, vx, vy) {
-  this.x = x;
-  this.y = y;
-  this.value = value || 5;
-  this.vx = vx || 0;
-  this.vy = vy || 0;
-  this.gravity = 400;
-  this.active = true;
-
-  this.category = 'item';
-  this.hitRadius = 6;
-  this.drawLayer = 4;
-  this._isXPOrb = true;
-
-  // 落地状态
-  this._groundTimer = 0;
-  this._onGround = false;
-  this._bounces = 0;
-
-  // 视觉动画
-  this._pulsePhase = Math.random() * Math.PI * 2;
-  this._sparkTimer = 0;
-};
-
-XPOrb.prototype = {
-
-  update: function (dt) {
-    if (!this.active) return;
-
-    var game = window.game;
-    if (!game) return;
-
-    // 重力
-    this.vy += this.gravity * dt;
-    this.x += this.vx * dt;
-    this.y += this.vy * dt;
-
-    // 水平空气摩擦
-    this.vx *= Math.pow(0.9, dt * 60);
-
-    // 地面碰撞反弹
-    var canvasH = GAME_CONFIG.BALANCE.CANVAS_HEIGHT;
-    if (this.y > canvasH - 30) {
-      this.y = canvasH - 30;
-      if (this._bounces < 2) {
-        this.vy = -this.vy * 0.3;
-        this.vx *= 0.5;
-        this._bounces++;
-      } else {
-        this.vy = 0;
-        this.vx = 0;
-        this._onGround = true;
-      }
-    }
-
-    // 落地计时器(用于自动拾取)
-    if (this._onGround) {
-      this._groundTimer += dt;
-    }
-
-    // 磁铁吸引玩家 + 5 秒后自动拾取
-    var player = game.player;
-    if (player && player.active) {
-      var baseRange = 50;
-      var statRange = (player.stats && player.stats.pickupRange) ? player.stats.pickupRange : 0;
-      var magnetRange = baseRange + statRange;
-      var dx = player.x - this.x;
-      var dy = player.y - this.y;
-      var dist = Math.sqrt(dx * dx + dy * dy);
-
-      if (dist > 0 && (dist < magnetRange || this._groundTimer >= 5)) {
-        var pullSpeed = (this._groundTimer >= 5) ? 600 : 400;
-        var factor = Math.min(pullSpeed * dt / dist, 1);
-        this.x += dx * factor;
-        this.y += dy * factor;
-      }
-    }
-
-    // 落地时的闪烁粒子
-    this._sparkTimer += dt;
-    if (this._sparkTimer >= 0.4 && window.ParticleSystem) {
-      this._sparkTimer = 0;
-      window.ParticleSystem.spawn(this.x + (Math.random() - 0.5) * 6, this.y - 3, {
-        count: 1, speed: 15, life: 500,
-        colors: ['#4488ff', '#66aaff', '#ffffff'],
-        size: 1.5, gravity: -30
-      });
-    }
-
-    // 屏幕外清理
-    if (this.y > canvasH + 100) {
-      this._deactivate();
-    }
-  },
-
-  draw: function (ctx) {
-    if (!this.active) return;
-
-    // 脉冲动画
-    var pulse = 1 + Math.sin(this._pulsePhase + performance.now() * 0.007) * 0.15;
-    var r = 5 * pulse;
-
-    // 外发光(蓝色)
-    ctx.beginPath();
-    ctx.arc(this.x, this.y, r + 3, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(68,136,255,0.25)';
-    ctx.fill();
-
-    // 蓝色渐变主体(缓存渐变;translate+scale 重新定位/缩放)
-    var grad = _gradientCache.orb;
-    if (!grad) {
-      grad = ctx.createRadialGradient(-GRAD_R * 0.2, -GRAD_R * 0.3, 0, 0, 0, GRAD_R);
-      grad.addColorStop(0, '#cceeff');
-      grad.addColorStop(0.3, '#66aaff');
-      grad.addColorStop(0.7, '#3388ff');
-      grad.addColorStop(1, '#1155cc');
-      _gradientCache.orb = grad;
-    }
-    ctx.save();
-    ctx.translate(this.x, this.y);
-    ctx.scale(r / GRAD_R, r / GRAD_R);
-    ctx.beginPath();
-    ctx.arc(0, 0, GRAD_R, 0, Math.PI * 2);
-    ctx.fillStyle = grad;
-    ctx.fill();
-    ctx.restore();
-
-    // 内部光泽
-    ctx.beginPath();
-    ctx.arc(this.x - r * 0.25, this.y - r * 0.3, r * 0.25, 0, Math.PI * 2);
-    ctx.fillStyle = 'rgba(255,255,255,0.4)';
-    ctx.fill();
-
-    // 落地或低速时显示经验数值
-    if (this._onGround || Math.abs(this.vy) < 40) {
-      ctx.save();
-      ctx.font = 'bold 8px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'bottom';
-      ctx.fillStyle = '#66aaff';
-      ctx.fillText(Math.floor(this.value), this.x, this.y - r - 3);
-      ctx.restore();
-    }
-  },
-
-  _deactivate: function () {
-    if (!this.active) return; // 防护:绝不重复归还同一对象
-    this.active = false;
-    var g = window.game;
-    if (g && typeof g.removeEntity === 'function') {
-      g.removeEntity(this);
-    }
-    if (g && g.itemPool) {
-      g.returnToPool(g.itemPool, this, 100);
-    }
   },
 
 };
@@ -1604,9 +1244,8 @@ _WingmanDrone.prototype = {
 
 // ==================== 对象池支持的创建 ====================
 // 复用 game.itemPool 中的对象。回收对象通过 `.call()` 重新执行
-// 构造函数来完全重新初始化(Item/GoldCoin/XPOrb 均为普通函数
-// 构造函数,每个字段都会重置)。跨类型标志被清除,
-// 以免被回收的金币作为普通 Item 复用时仍保持金币行为。
+// 构造函数来完全重新初始化(Item 为普通函数构造函数,每个字段
+// 都会重置)。
 function _getItemFromPool(reinit, fresh) {
   var g = window.game;
   if (g && typeof g.getFromPool === 'function' && g.itemPool) {
@@ -1621,31 +1260,9 @@ function _getItemFromPool(reinit, fresh) {
 window.createItem = function(x, y, cfg) {
   return _getItemFromPool(
     function(obj) {
-      delete obj._isGoldCoin;
-      delete obj._isXPOrb;
       Item.call(obj, x, y, cfg);
     },
     function() { return new Item(x, y, cfg); }
-  );
-};
-
-window.createGoldCoin = function(x, y, value, vx, vy) {
-  return _getItemFromPool(
-    function(obj) {
-      delete obj._isXPOrb;
-      GoldCoin.call(obj, x, y, value, vx, vy);
-    },
-    function() { return new GoldCoin(x, y, value, vx, vy); }
-  );
-};
-
-window.createXPOrb = function(x, y, value, vx, vy) {
-  return _getItemFromPool(
-    function(obj) {
-      delete obj._isGoldCoin;
-      XPOrb.call(obj, x, y, value, vx, vy);
-    },
-    function() { return new XPOrb(x, y, value, vx, vy); }
   );
 };
 
@@ -1653,5 +1270,3 @@ window.BuffManager = BuffManager;
 window.ActiveItemManager = ActiveItemManager;
 window.Item = Item;
 window.ItemSpawner = ItemSpawner;
-window.GoldCoin = GoldCoin;
-window.XPOrb = XPOrb;

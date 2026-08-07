@@ -195,10 +195,6 @@ class AudioManager {
   }
 
   // ─── 音效: 战斗 ────────────────────────────────────────────
-  playShoot() {
-    this._playTone('square', 800, 400, 0.05, 0.08, 'shoot');
-  }
-
   playExplosion() {
     this._playNoise(0.2, 0.12, 1000, 'explosion');
   }
@@ -617,70 +613,6 @@ class AudioManager {
         this._playTone('square', 800, 1200, 0.1, 0.08);
         this._playTone('square', 1000, 1500, 0.08, 0.06);
         this._playTone('sine', 600, 900, 0.15, 0.1);
-        break;
-    }
-  }
-
-  // ─── SFX: 新武器射击音效 ────────────────────────────────────
-  /**
-   * 播放武器专属射击音效
-   * @param {string} weaponId - 武器ID
-   */
-  playWeaponShoot(weaponId) {
-    switch (weaponId) {
-      case 'missile':
-        // 导弹：推进器点火
-        this._playNoise(0.15, 0.1, 2000);
-        this._playTone('sawtooth', 200, 100, 0.12, 0.08);
-        break;
-      case 'needle':
-        // 针弹：极速穿刺
-        this._playTone('sine', 2000, 1500, 0.04, 0.06);
-        break;
-      case 'gravityWell':
-        // 重力井：引力波
-        this._playTone('sine', 150, 80, 0.3, 0.1);
-        this._playTone('triangle', 100, 50, 0.25, 0.08);
-        break;
-      case 'flame':
-        // 火焰喷射：灼烧声
-        this._playNoise(0.1, 0.08, 3000);
-        this._playTone('sawtooth', 300, 200, 0.08, 0.06);
-        break;
-      case 'shuriken':
-        // 手里剑：旋转飞出
-        this._playTone('square', 600, 400, 0.08, 0.07);
-        this._playNoise(0.05, 0.05, 4000);
-        break;
-      case 'voidRift':
-        // 虚空裂隙：空间撕裂
-        this._playTone('sine', 100, 200, 0.2, 0.1);
-        this._playNoise(0.15, 0.08, 1000);
-        this._playTone('triangle', 80, 160, 0.18, 0.06);
-        break;
-      case 'lightningBolt':
-        // 雷电：电击声
-        this._playNoise(0.08, 0.12, 7000);
-        this._playTone('square', 1200, 400, 0.06, 0.1);
-        break;
-      case 'iceShard':
-        // 冰晶：冰冻碎裂
-        this._playTone('sine', 1500, 800, 0.1, 0.08);
-        this._playNoise(0.06, 0.06, 6000);
-        break;
-      case 'rocketBarrage':
-        // 火箭弹幕：多发火箭齐射
-        this._playNoise(0.2, 0.12, 1500);
-        this._playTone('sawtooth', 300, 100, 0.18, 0.1);
-        this._playTone('square', 200, 80, 0.15, 0.08);
-        break;
-      case 'photonBeam':
-        // 光子束：高频能量束
-        this._playTone('sine', 1800, 2000, 0.08, 0.06);
-        this._playTone('triangle', 1200, 1400, 0.06, 0.05);
-        break;
-      default:
-        this.playShoot();
         break;
     }
   }
