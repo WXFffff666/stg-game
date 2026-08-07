@@ -751,6 +751,14 @@ class Game {
     var now = this.gameTime;
     var fps = rawDt > 0 ? 1000 / rawDt : 60;
 
+    // T38: 每帧喂入实测 FPS 给 deviceProfile(60 帧滑动窗口),
+    // 并评估质量档 —— 降档/回档时立即同步 legacy 字段并应用
+    if (window.deviceProfile && typeof window.deviceProfile.feedFps === 'function') {
+      window.deviceProfile.feedFps(fps);
+      window.deviceProfile.qualityTier();
+      this._syncQualityFromProfile();
+    }
+
     // 收集FPS样本
     this._fpsBuffer.push(fps);
     this._fpsBufferTime += rawDt;
@@ -785,6 +793,34 @@ class Game {
       // 帧率恢复正常，重置检测
       this._lowFpsDetected = false;
       this._lowFpsStartTime = 0;
+    }
+  }
+
+  /**
+   * T38: 将 deviceProfile 的质量判定同步到 legacy 字段。
+   * - isMobile: 非 pc 档(phone/tablet)视为移动端
+   * - effectsQuality: qualityLevel 0/1/2 → low/medium/high
+   * - 降档至 low: 复用 _enableLowPerfMode 调低粒子/实体上限(已有缩容逻辑)
+   * - 回档(非 low): 恢复实体上限(disableLowPerfMode 幂等, 内部有守卫)
+   */
+  _syncQualityFromProfile() {
+    var prof = window.deviceProfile;
+    if (!prof) return;
+    var qMap = { 0: 'low', 1: 'medium', 2: 'high' };
+    var q = qMap[prof.qualityLevel] || 'medium';
+
+    if (this.isMobile !== (prof.tier !== 'pc')) {
+      this.isMobile = prof.tier !== 'pc';
+    }
+
+    if (q !== this.effectsQuality) {
+      this.effectsQuality = q;
+      if (q === 'low' && !this.lowPerfMode) {
+        this._enableLowPerfMode();
+      } else if (q !== 'low' && this.lowPerfMode) {
+        this.disableLowPerfMode();
+      }
+      try { prof.save(); } catch (e) { /* ignore */ }
     }
   }
 
@@ -1125,7 +1161,10 @@ class Game {
 
   _draw() {
     const ctx = this.ctx;
-    const dpr = window.devicePixelRatio || 1;
+    // T38: 与 _onResize 同一 DPR 来源(deviceProfile.effectiveDpr 含档位上限)
+    const dpr = window.deviceProfile && typeof window.deviceProfile.effectiveDpr === 'function'
+      ? window.deviceProfile.effectiveDpr()
+      : (window.devicePixelRatio || 1);
 
     // 清空整个画布(重置为仅 DPR 变换,然后恢复)
     ctx.save();
@@ -1207,7 +1246,11 @@ class Game {
     this.offsetY = 0;
 
     // 应用画布元素尺寸与持久变换
-    const dpr = window.devicePixelRatio || 1;
+    // T38: DPR 上限由 engine deviceProfile 接管(phone<=1.5 tablet<=2 pc<=3),
+    // 降级场景直接减少画布像素数; deviceProfile 缺失时回退原始 devicePixelRatio
+    const dpr = window.deviceProfile && typeof window.deviceProfile.effectiveDpr === 'function'
+      ? window.deviceProfile.effectiveDpr()
+      : (window.devicePixelRatio || 1);
     this.canvas.style.width = vpW + 'px';
     this.canvas.style.height = vpH + 'px';
     this.canvas.width = this.canvasW * dpr;

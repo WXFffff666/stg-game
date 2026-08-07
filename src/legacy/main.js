@@ -46,6 +46,16 @@ let waveShopLastWave = 0;
   let _pauseSeedEl = null;
   let _pauseOverlayShown = false;
 
+  // T39: 性能监控面板 — 显示开关(设置/F2/启动共用)。
+  // 关闭时 _update 仅做一次布尔判断, 不收集计数、不写 DOM(零开销)。
+  window._perfPanelOn = false;
+  window._setPerfPanelVisible = function(on) {
+    window._perfPanelOn = !!on;
+    const el = document.getElementById('perf-panel');
+    if (el) el.style.display = on ? 'block' : 'none';
+    if (on && !window._perfStats) window._perfStats = {};
+  };
+
   // ============ G2: 每日挑战 ============
   function getDailySeed() {
     var today = new Date().toISOString().slice(0, 10);
@@ -309,6 +319,15 @@ let waveShopLastWave = 0;
     game.setScene(cfg.SCENES.MENU);
     ui.showScreen('menu-screen');
 
+    // T39: 设置中开启过性能监控则默认显示面板
+    try {
+      if (window.SettingsManager && typeof SettingsManager.get === 'function' &&
+          SettingsManager.get('perfMonitor') === true &&
+          typeof window._setPerfPanelVisible === 'function') {
+        window._setPerfPanelVisible(true);
+      }
+    } catch (e) { /* 读取失败保持默认关闭 */ }
+
     // 创建背景星空场
     createStarfield();
 
@@ -324,8 +343,11 @@ let waveShopLastWave = 0;
     // 覆盖游戏的 draw 以包含背景
     const originalDraw = game._draw.bind(game);
     game._draw = function() {
+      // T39: 面板开启时统计 draw 耗时(关闭时仅一次布尔判断)
+      var _perfT0 = (window._perfPanelOn && window._perfStats) ? performance.now() : -1;
       drawBackground(game.ctx);
       originalDraw();
+      if (_perfT0 >= 0) window._perfStats.drawMs = performance.now() - _perfT0;
       // 绘制生成警告箭头(敌人生成前的红色箭头)
       if (waveSpawner && waveSpawner.draw) {
         waveSpawner.draw(game.ctx);
@@ -681,6 +703,16 @@ let waveShopLastWave = 0;
         } else if (e.key === '7' || e.key === '8' || e.key === '9') {
           e.preventDefault();
           if (!game.isPaused) _useActiveItemSlot(e.key === '7' ? 0 : (e.key === '8' ? 1 : 2));
+        }
+      }
+    });
+
+    // T39: F2 快捷键切换性能面板(独立于上方对局内按键,任何场景可用)
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'F2') {
+        e.preventDefault();
+        if (typeof window._setPerfPanelVisible === 'function') {
+          window._setPerfPanelVisible(!window._perfPanelOn);
         }
       }
     });
@@ -2992,6 +3024,8 @@ let waveShopLastWave = 0;
   // 覆盖 game._update 以加入游戏逻辑
   const originalUpdate = game._update.bind(game);
   game._update = function(dt) {
+    // T39: 性能监控收集 — 面板开启时每帧采集,每秒写 DOM(关闭时仅一次布尔判断,零开销)
+    var _perfT0 = (window._perfPanelOn && window._perfStats) ? performance.now() : -1;
     // T30: 音频降载 — 每 0.5s 上报一次帧率(内部已有阈值与自愈,避免每帧调用开销)
     if (window.audio && window.audio.setFrameStats) {
       var _audioNow = Date.now();
@@ -3003,6 +3037,61 @@ let waveShopLastWave = 0;
     // T5: 帧末统一执行玩家属性重算(dirty 时实际重算,使本帧武器/技能读取到最新 stats)
     if (playerEntity) playerEntity.flushRecalc();
     originalUpdate(dt);
+    if (_perfT0 >= 0) {
+      var _ps = window._perfStats;
+      var _now = performance.now();
+      _ps.updateMs = _now - _perfT0;
+      // FPS: 1000/dt 的 EMA(与 audio 上报口径一致)
+      _ps.fps = (_ps.fps || 60) * 0.9 + Math.min(240, dt > 0 ? (1 / dt) : 60) * 0.1;
+      // 实体计数(游戏运行期数组始终存在)
+      _ps.enemies = game.enemies.length;
+      _ps.playerBullets = game.playerBullets.length;
+      _ps.enemyBullets = game.enemyBullets.length;
+      _ps.particles = game.particles.length;
+      _ps.obstacles = game.obstacles.length;
+      _ps.totalEntities = game.entities.length;
+      // 特效粒子: 带增强效果(_customDraw/_customUpdate/_data)或拖尾的粒子
+      var _fx = 0;
+      for (var _pi = 0; _pi < game.particles.length; _pi++) {
+        var _pa = game.particles[_pi];
+        if (_pa._customDraw || _pa._customUpdate || _pa._data || _pa._tailWidth > 0) _fx++;
+      }
+      _ps.effects = _fx;
+      // 池统计: 优先 window.poolRegistry.listPools()(新架构),回退 game 各池
+      if (window.poolRegistry && typeof window.poolRegistry.listPools === 'function') {
+        try { _ps.pools = window.poolRegistry.listPools(); } catch (e) { _ps.pools = null; }
+      } else {
+        var _poolMap = [
+          ['enemy', game.enemyPool, game.enemies],
+          ['bullet', game.bulletPool, null],
+          ['particle', game.particlePool, game.particles],
+          ['item', game.itemPool, game.items],
+          ['damageNumber', game.damageNumberPool, null]
+        ];
+        var _pools = [];
+        for (var _pmi = 0; _pmi < _poolMap.length; _pmi++) {
+          var _pl = _poolMap[_pmi][1];
+          if (!_pl) continue;
+          var _idle = typeof _pl.length === 'number' ? _pl.length : 0;
+          var _act = 0;
+          if (_poolMap[_pmi][2] && _poolMap[_pmi][2].length) _act = _poolMap[_pmi][2].length;
+          else if (_poolMap[_pmi][0] === 'bullet') _act = game.playerBullets.length + game.enemyBullets.length;
+          else if (_poolMap[_pmi][0] === 'damageNumber' && window.ParticleSystem &&
+                   typeof window.ParticleSystem._countActiveDamageNumbers === 'function') {
+            try { _act = window.ParticleSystem._countActiveDamageNumbers(); } catch (e) { _act = 0; }
+          }
+          _pools.push({ name: _poolMap[_pmi][0] + 'Pool', active: _act, idle: _idle });
+        }
+        _ps.pools = _pools;
+      }
+      // 每秒写 DOM(节流,避免每帧 DOM 写入)
+      if (!game._lastPerfRender || _now - game._lastPerfRender >= 1000) {
+        game._lastPerfRender = _now;
+        if (window.ui && typeof window.ui.renderPerfPanel === 'function') {
+          try { window.ui.renderPerfPanel(); } catch (e) { /* 面板渲染失败不影响游戏 */ }
+        }
+      }
+    }
 
     if (game.scene !== cfg.SCENES.GAMEPLAY || game.isPaused) return;
     // 重置每帧特效预算

@@ -89,6 +89,9 @@ class UIManager {
     this.elToast = gid('toast');
     this.elPauseOverlay = gid('pause-overlay');
 
+    // T39: 性能监控面板(默认隐藏;设置开启或 F2 切换,数据由 main.js 每帧收集)
+    this.elPerfPanel = gid('perf-panel');
+
     // 菜单按钮
     this.elBtnStart = gid('btn-start');
     this.elBtnLeaderboard = gid('btn-leaderboard');
@@ -388,6 +391,25 @@ class UIManager {
         }
       });
       // 注意: fullscreenchange 同步由 core.js init() 全局处理
+    }
+
+    // T39: 性能监控开关(默认关闭;持久化到 stg_settings.perfMonitor,开启后立即生效)
+    const perfMonitorToggle = document.getElementById('perf-monitor-toggle');
+    if (perfMonitorToggle) {
+      try {
+        if (window.SettingsManager && typeof SettingsManager.load === 'function') {
+          var savedPerf = SettingsManager.load().perfMonitor;
+          if (savedPerf === true) perfMonitorToggle.checked = true;
+        }
+      } catch (e) { /* 读取失败保持默认关闭 */ }
+      perfMonitorToggle.addEventListener('change', () => {
+        var on = perfMonitorToggle.checked;
+        if (window.SettingsManager) SettingsManager.update({ perfMonitor: on });
+        if (typeof window._setPerfPanelVisible === 'function') {
+          window._setPerfPanelVisible(on);
+        }
+        this.showToast(on ? '📊 性能监控已开启 (F2 开关)' : '📊 性能监控已关闭', 1500);
+      });
     }
 
     // 重置数据按钮
@@ -2995,6 +3017,76 @@ class UIManager {
     }
 
     this.showScreen('leaderboard');
+  }
+
+  // ====================================================================
+  //  T39: 性能监控面板(调试用,默认关闭)
+  //  数据由 main.js 在 game._update 每帧收集到 window._perfStats,
+  //  本方法每秒调用一次写 DOM,避免每帧 DOM 写入。
+  // ====================================================================
+
+  renderPerfPanel() {
+    if (!this.elPerfPanel) return;
+    const s = window._perfStats || {};
+    const g = window.game;
+    const fmt = (v) => (v === undefined || v === null || isNaN(v)) ? '—' : v;
+
+    // 设备档位 + 质量档(守卫: window.deviceProfile 由 main.ts 接入,缺失时回退)
+    let tierTxt = '—';
+    let qualityTxt = '—';
+    try {
+      if (typeof window.deviceProfile !== 'undefined' && window.deviceProfile) {
+        const dp = window.deviceProfile;
+        if (dp.tier) {
+          tierTxt = ({ pc: 'PC', tablet: '平板', phone: '手机' })[dp.tier] || String(dp.tier);
+        }
+        if (typeof dp.qualityLevel === 'number') {
+          qualityTxt = ['低', '中', '高'][dp.qualityLevel] || String(dp.qualityLevel);
+        } else if (dp.effectsQuality) {
+          qualityTxt = dp.effectsQuality;
+        }
+      } else if (g && g.effectsQuality) {
+        qualityTxt = g.effectsQuality;
+      }
+    } catch (e) { /* 读取失败保持占位符 */ }
+
+    // 运行时长(game.gameTime 为 ms)
+    const runMs = g && typeof g.gameTime === 'number' ? g.gameTime : 0;
+    const runSec = Math.floor(runMs / 1000);
+    const runTime = ('0' + Math.floor(runSec / 60)).slice(-2) + ':' + ('0' + (runSec % 60)).slice(-2);
+
+    // 池统计 active/idle(优先 window.poolRegistry.listPools(),回退 game 各池)
+    let poolsHtml = '<div class="pp-row"><span class="pp-k">池</span><span class="pp-v">—</span></div>';
+    const pools = s.pools;
+    if (Array.isArray(pools) && pools.length > 0) {
+      poolsHtml = '';
+      for (let i = 0; i < pools.length; i++) {
+        const p = pools[i];
+        if (p && typeof p === 'object') {
+          poolsHtml += '<div class="pp-row"><span class="pp-k">' + (p.name || 'pool' + i) +
+            '</span><span class="pp-v">' + fmt(p.active) + '/' + fmt(p.idle) + '</span></div>';
+        } else {
+          poolsHtml += '<div class="pp-row"><span class="pp-k">池' + i +
+            '</span><span class="pp-v">' + fmt(p) + '</span></div>';
+        }
+      }
+    }
+
+    this.elPerfPanel.innerHTML =
+      '<div class="pp-row pp-title">📊 性能监控</div>' +
+      '<div class="pp-row"><span class="pp-k">FPS</span><span class="pp-v">' + Math.round(fmt(s.fps)) + '</span></div>' +
+      '<div class="pp-row"><span class="pp-k">敌人</span><span class="pp-v">' + fmt(s.enemies) + '</span></div>' +
+      '<div class="pp-row"><span class="pp-k">玩家弹</span><span class="pp-v">' + fmt(s.playerBullets) + '</span></div>' +
+      '<div class="pp-row"><span class="pp-k">敌方弹</span><span class="pp-v">' + fmt(s.enemyBullets) + '</span></div>' +
+      '<div class="pp-row"><span class="pp-k">粒子</span><span class="pp-v">' + fmt(s.particles) + '</span></div>' +
+      '<div class="pp-row"><span class="pp-k">特效</span><span class="pp-v">' + fmt(s.effects) + '</span></div>' +
+      '<div class="pp-row"><span class="pp-k">实体总数</span><span class="pp-v">' + fmt(s.totalEntities) + '</span></div>' +
+      '<div class="pp-row"><span class="pp-k">障碍物</span><span class="pp-v">' + fmt(s.obstacles) + '</span></div>' +
+      '<div class="pp-row"><span class="pp-k">设备档位</span><span class="pp-v">' + tierTxt + ' / ' + qualityTxt + '</span></div>' +
+      '<div class="pp-row"><span class="pp-k">运行时长</span><span class="pp-v">' + runTime + '</span></div>' +
+      poolsHtml +
+      '<div class="pp-row"><span class="pp-k">Update/Draw</span><span class="pp-v">' +
+      fmt(s.updateMs) + 'ms/' + fmt(s.drawMs) + 'ms</span></div>';
   }
 
   // ====================================================================

@@ -421,6 +421,14 @@
           <span class="toggle-slider"></span>
         </label>
       </div>
+      <!-- T39: 性能监控开关(默认关闭,测试时可在此开启) -->
+      <div class="setting-item">
+        <label>📊 性能监控</label>
+        <label class="toggle">
+          <input type="checkbox" id="perf-monitor-toggle">
+          <span class="toggle-slider"></span>
+        </label>
+      </div>
     </div>
     <div class="settings-divider"></div>
     <div class="settings-content">
@@ -453,6 +461,9 @@
 
   <!-- Dynamic overlays (融合确认、重置数据等) -->
   <div id="ui-overlay" style="position:absolute;inset:0;pointer-events:none;z-index:30;"></div>
+
+  <!-- T39: 性能监控面板(默认关闭;设置开启或 F2 切换;内容由 ui.renderPerfPanel 填充) -->
+  <div id="perf-panel" style="display:none;position:absolute;top:8px;left:8px;z-index:9990;"></div>
 
 </div>
 

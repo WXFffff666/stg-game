@@ -12,6 +12,12 @@ function patchMobileDetect(): void {
     const g = (window as StgWindow).game;
     if (!g) return;
     if (g._mobileDetectDone) return;
+    // T38: deviceProfile(engine 接入)已接管移动端检测 —— 档位判定/质量档/
+    // DPR 上限全部以它为准, 此处不再硬编码 isMobile/effectsQuality, 避免冲突
+    if ((window as StgWindow).deviceProfile) {
+      g._mobileDetectDone = true;
+      return;
+    }
     const coarse = window.matchMedia('(pointer: coarse)').matches;
     const narrow = window.innerWidth < 1024;
     if (coarse || narrow) g.isMobile = true;
@@ -123,6 +129,7 @@ interface GameLike {
 
 interface StgWindow extends Window {
   game?: { isMobile?: boolean; _mobileDetectDone?: boolean; effectsQuality?: string };
+  deviceProfile?: { tier?: string };
   GAME_CONFIG?: { BALANCE?: Record<string, unknown> };
   ParticleSystem?: {
     damageNumber: (x: number, y: number, value: number | string, color?: string, isCrit?: boolean, isReact?: boolean) => void;

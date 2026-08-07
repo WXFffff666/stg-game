@@ -3,6 +3,7 @@ import './styles/season-pass.css';
 import { startLoadingScreen } from './loading';
 import { bootstrapEngine } from './engine/bootstrap';
 import { initSeasonPass } from './features/season-pass';
+import { deviceProfile } from './core/DeviceProfile';
 
 // Legacy modules — config MUST be first (sets window.GAME_CONFIG)
 import './legacy/config.js';
@@ -47,6 +48,25 @@ window.addEventListener('error', (event) => {
 });
 
 startLoadingScreen();
+
+// T38: 设备分级接入 —— detect(档位/DPR上限/默认质量) + load(持久化质量偏好)。
+// 必须在渲染前完成, 以便 core.js 的 _onResize/_draw 读取 effectiveDpr()。
+// 失败不崩溃: 任何环境异常均被吞掉, legacy 检测继续兜底。
+try {
+  deviceProfile.detect();
+  deviceProfile.load();
+  (window as StgWindow).deviceProfile = deviceProfile;
+  // 同步 legacy 字段: isMobile/effectsQuality 以 deviceProfile 判定为准
+  // (core.js 运行期 _checkLowPerformance 亦会持续同步, 此处为首帧对齐)
+  const g = (window as StgWindow).game;
+  if (g) {
+    g.isMobile = deviceProfile.tier !== 'pc';
+    g.effectsQuality = deviceProfile.effectsQuality;
+  }
+} catch (e) {
+  console.warn('[STG] deviceProfile init failed, falling back to legacy detect:', e);
+}
+
 bootstrapEngine();
 initSeasonPass();
 
@@ -58,6 +78,8 @@ document.getElementById('btn-close-status')?.addEventListener('click', () => {
 
 interface StgWindow extends Window {
   ui?: { closeStatusPanel?: () => void };
+  game?: { isMobile?: boolean; effectsQuality?: string };
+  deviceProfile?: { tier: string; effectsQuality: string };
 }
 
 declare const window: StgWindow;

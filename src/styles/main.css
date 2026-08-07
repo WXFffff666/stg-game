@@ -45,6 +45,33 @@ canvas {
 }
 #ui-overlay > * { pointer-events: auto; }
 
+/* T39: 性能监控面板(调试用,默认 display:none;设置开启或 F2 切换) */
+#perf-panel {
+  min-width: 176px; max-width: 260px;
+  padding: 8px 10px;
+  background: rgba(4, 8, 18, 0.72);
+  border: 1px solid rgba(110, 150, 255, 0.28);
+  border-radius: 6px;
+  color: #dce8ff;
+  font-family: Consolas, "Courier New", Menlo, monospace;
+  font-size: 11px; line-height: 1.5;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.85);
+  pointer-events: none; user-select: none;
+  -webkit-user-select: none;
+  backdrop-filter: blur(2px);
+}
+#perf-panel .pp-title {
+  font-weight: bold; color: #7fd0ff;
+  border-bottom: 1px solid rgba(110, 150, 255, 0.22);
+  padding-bottom: 3px; margin-bottom: 4px;
+}
+#perf-panel .pp-row {
+  display: flex; justify-content: space-between; gap: 12px;
+  white-space: nowrap;
+}
+#perf-panel .pp-k { color: #8fa6d8; }
+#perf-panel .pp-v { color: #eef4ff; }
+
 /* HUD */
 #hud {
   position: absolute; top: 0; left: 0; right: 0; bottom: 0;
