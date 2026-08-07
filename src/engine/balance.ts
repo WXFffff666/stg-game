@@ -45,7 +45,7 @@ export function applyBalancePatch(): void {
   b.PLAYER_POINTER_LERP_MOBILE = 0.72;
   b.PLAYER_BULLET_SPEED_DEFAULT = 520;
 
-  cfg.VERSION = '2.1.7';
+  cfg.VERSION = '3.0.1';
 
 
 
