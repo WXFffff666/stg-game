@@ -6095,8 +6095,10 @@ class WaveSpawner {
     // 调整生成间隔: 后期波次生成更快
     const waveSpeedFactor = 1 + (this.waveNumber - 1) * 0.04;
     var endlessAccel = 1;
-    if (window.game && window.game.__endlessMode && this.waveNumber > 30 && GAME_CONFIG.ENDLESS_MODE) {
-      endlessAccel = Math.pow(GAME_CONFIG.ENDLESS_MODE.postWave30SpawnAccel || 1.02, this.waveNumber - 30);
+    if (window.game && window.game.__endlessMode && this.waveNumber > 30) {
+      // Keep late-game pressure readable and bounded instead of exponentially
+      // shortening spawn intervals until every wave becomes a permanent swarm.
+      endlessAccel = Math.min(1 + (this.waveNumber - 30) * 0.012, 1.6);
     }
     this.spawnInterval = Math.max(
       GAME_CONFIG.WAVES.spawnRules.minInterval * 1.5,

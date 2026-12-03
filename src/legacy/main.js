@@ -3197,17 +3197,16 @@ let waveShopLastWave = 0;
     // G4: 无尽模式 30 波后难度缩放
     if (isEndlessMode() && waveSpawner && waveSpawner.waveNumber > 30) {
       var wavesBeyond30 = waveSpawner.waveNumber - 30;
-      var endlessScale = Math.pow(cfg.ENDLESS_MODE.postWave30DiffScale || 1.085, wavesBeyond30);
-      game.hpMultiplier = (game.hpMultiplier || 1) * endlessScale;
-      game.difficulty = Math.floor(game.difficulty * endlessScale);
+      // Endless challenge grows on a bounded curve. Exponential HP/difficulty
+      // made late waves numerically impossible and amplified every entity cost.
+      var endlessScale = Math.min(1 + Math.sqrt(wavesBeyond30) * 0.035, 1.75);
+      game.hpMultiplier = Math.min((game.hpMultiplier || 1) * endlessScale, 6);
+      game.difficulty = Math.min(Math.floor(game.difficulty + Math.sqrt(wavesBeyond30) * 1.5), cfg.BALANCE.MAX_DIFFICULTY || 120);
       if (waveSpawner.waveNumber > 50) {
         var wavesBeyond50 = waveSpawner.waveNumber - 50;
-        var hp50 = Math.pow(cfg.ENDLESS_MODE.postWave50HpScale || 1.05, wavesBeyond50);
-        game.hpMultiplier = (game.hpMultiplier || 1) * hp50;
+        var lateHpStep = cfg.ENDLESS_MODE.postWave50HpScale || 0.008;
+        game.hpMultiplier = Math.min(game.hpMultiplier * (1 + Math.sqrt(wavesBeyond50) * lateHpStep), 6);
       }
-      // hpMultiplier 复合增长封顶：防止无限波次下 HP → Infinity。
-      // 上限 500（约 wave 60+ 才会触顶），1-30 波完全不受影响。
-      game.hpMultiplier = Math.min(game.hpMultiplier, 500);
     }
 
     // G4: 无尽模式 — 处理敌人修正(再生/易爆) (T15: 节流,每 1.0s 扫描一次;regen 本就按 1.0s tick,累积 1.0 保持等效)
