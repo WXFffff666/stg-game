@@ -25,6 +25,7 @@ class Particle {
     this.rotationSpeed = 0;
     this.active = false;
     this.category = 'particle';
+    this._pooledParticle = true;
     this.drawLayer = 6;
     this.hitRadius = 0;
     this.isSquare = false;
@@ -371,7 +372,7 @@ var ParticleSystem = {
   spawn: function(x, y, config) {
     // 实体上限: 场景过载时跳过非必要粒子
     var g = window.game;
-    if (g && g.entities && g.entities.length > 800) return;
+    if (!g || !g.entities || g.entities.length >= 800 || g.particles.length >= g.ENTITY_LIMITS.particles) return;
 
     var count = config.count || 1;
     for (var i = 0; i < count; i++) {

@@ -76,5 +76,18 @@ function ok(msg) { console.log('OK:', msg); }
   }
 }
 
+// --- 3. Legacy particle rejection must return acquired objects to the pool ---
+{
+  const core = read('src/legacy/core.js');
+  const particles = read('src/legacy/particles.js');
+  if (core.includes("cat === 'particle' && entity._pooledParticle") &&
+      core.includes('this.returnToPool(this.particlePool, entity, GAME_CONFIG.BALANCE.MAX_PARTICLES)') &&
+      particles.includes('this._pooledParticle = true')) {
+    ok('legacy addEntity 触及粒子上限时回收已取出的粒子对象');
+  } else {
+    fail('legacy addEntity 拒绝粒子时未归还对象池');
+  }
+}
+
 console.log(errors ? `\n${errors} pools verification error(s)` : '\nPools verification passed');
 process.exit(errors ? 1 : 0);

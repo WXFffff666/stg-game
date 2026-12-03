@@ -308,15 +308,26 @@ class Game {
     // 每类别的实体上限
     var cat = entity.category;
     var limits = this.ENTITY_LIMITS;
-    if (cat === 'enemy' && this.enemies.length >= limits.enemies) return;
-    if (cat === 'playerBullet' && this.playerBullets.length >= limits.playerBullets) return;
+    const reject = () => {
+      // Effects can be initialized before reaching this shared cap. Return
+      // pooled particles instead of letting overload cause allocation churn.
+      if (cat === 'particle' && entity._pooledParticle) {
+        entity.active = false;
+        entity._customDraw = null;
+        entity._customUpdate = null;
+        entity._data = null;
+        this.returnToPool(this.particlePool, entity, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+      }
+    };
+    if (cat === 'enemy' && this.enemies.length >= limits.enemies) { reject(); return; }
+    if (cat === 'playerBullet' && this.playerBullets.length >= limits.playerBullets) { reject(); return; }
     if (cat === 'enemyBullet') {
       // 敌方弹幕保底: 上限不低于 ENEMY_BULLET_FLOOR,防止性能缩容把敌方弹幕饿死
       var enemyCap = Math.max(limits.enemyBullets, limits.ENEMY_BULLET_FLOOR);
-      if (this.enemyBullets.length >= enemyCap) return;
+      if (this.enemyBullets.length >= enemyCap) { reject(); return; }
     }
-    if (cat === 'particle' && this.particles.length >= limits.particles) return;
-    if (cat === 'item' && this.items.length >= limits.items) return;
+    if (cat === 'particle' && this.particles.length >= limits.particles) { reject(); return; }
+    if (cat === 'item' && this.items.length >= limits.items) { reject(); return; }
     if (cat === 'damageNumber') {
       var dnMax = this.isMobile ? 30 : 48;
       if (typeof GAME_CONFIG !== 'undefined' && GAME_CONFIG.BALANCE) {
@@ -327,7 +338,7 @@ class Game {
       // `_countActiveDamageNumbers` 是 particles.js 模块作用域内的函数(ES 模块,
       // 不在 window 上);通过暴露的 ParticleSystem API 访问。
       if (window.ParticleSystem && typeof window.ParticleSystem._countActiveDamageNumbers === 'function' &&
-          window.ParticleSystem._countActiveDamageNumbers() >= dnMax) return;
+          window.ParticleSystem._countActiveDamageNumbers() >= dnMax) { reject(); return; }
     }
 
     // 限制实体总数,防止内存爆炸
@@ -354,7 +365,7 @@ class Game {
         // 下次添加会重新检查换入的槽位(它可能也是非活跃的)。
         this._inactiveHint = moved.active ? (i + 1) % list.length : i;
       }
-      if (this.entities.length >= 800) return; // 全部活跃,拒绝新增
+      if (this.entities.length >= 800) { reject(); return; } // 全部活跃,拒绝新增
     }
     this.pendingAdd.push(entity);
   }
