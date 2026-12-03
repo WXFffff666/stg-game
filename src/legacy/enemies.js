@@ -3652,9 +3652,9 @@ class Enemy {
       case 'thunderElement': this._drawElement(ctx, color, '#ffff44'); break;
       case 'poisonElement': this._drawElement(ctx, color, '#66ff66'); break;
       case 'berserker':     this._drawEliteUnit(ctx, color, '#ff4400'); break;
-      case 'guardian':      this._drawArmoredBomber(ctx, color); break;
+      case 'guardian':      this._drawGuardian(ctx, color); break;
       case 'healer':        this._drawSupportUnit(ctx, color); break;
-      case 'summoner':      this._drawCarrier(ctx, color); break;
+      case 'summoner':      this._drawSummoner(ctx, color); break;
       case 'invisible':     this._drawStealthFighter(ctx, color); break;
       case 'splitMaster':   this._drawDroneCarrier(ctx, color); break;
       case 'parasite':      this._drawParasite(ctx, color); break;
@@ -3667,10 +3667,10 @@ class Enemy {
       case 'bat':           this._drawBat(ctx, color); break;
       case 'ghost':         this._drawGhost(ctx, color); break;
       case 'dragon':        this._drawDragon(ctx, color); break;
-      case 'titan':         this._drawHeavyBomber(ctx, color); break;
-      case 'colossus':      this._drawHeavyBomber(ctx, color); break;
-      case 'fortress':      this._drawTurret(ctx, color); break;
-      case 'hive':          this._drawCarrier(ctx, color); break;
+      case 'titan':         this._drawTitan(ctx, color); break;
+      case 'colossus':      this._drawColossus(ctx, color); break;
+      case 'fortress':      this._drawFortress(ctx, color); break;
+      case 'hive':          this._drawHive(ctx, color); break;
       case 'phantom':       this._drawStealthFighter(ctx, color); break;
       case 'mirror':        this._drawMirror(ctx, color); break;
       case 'magnet':        this._drawMagnet(ctx, color); break;
@@ -5494,6 +5494,126 @@ class Enemy {
     ctx.quadraticCurveTo(0, r * 0.5, r * 0.5, 0);
     ctx.quadraticCurveTo(0, r * 0.2, -r * 0.5, 0);
     ctx.fill();
+  }
+
+  // 六翼护卫机：外置盾翼与中央舰桥形成清晰的防御型轮廓。
+  _drawGuardian(ctx, color) {
+    const r = this.size;
+    ctx.fillStyle = color;
+    ctx.strokeStyle = 'rgba(230,250,255,0.72)';
+    ctx.lineWidth = Math.max(1, r * 0.07);
+    for (let side = -1; side <= 1; side += 2) {
+      ctx.beginPath();
+      ctx.moveTo(side * r * 0.2, -r * 0.65);
+      ctx.lineTo(side * r * 1.05, -r * 0.25);
+      ctx.lineTo(side * r * 1.3, r * 0.15);
+      ctx.lineTo(side * r * 0.8, r * 0.55);
+      ctx.lineTo(side * r * 0.32, r * 0.25);
+      ctx.closePath(); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = '#d9fbff';
+      ctx.beginPath(); ctx.arc(side * r * 0.88, r * 0.05, r * 0.1, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = color;
+    }
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.15); ctx.lineTo(r * 0.38, -r * 0.35);
+    ctx.lineTo(r * 0.3, r * 0.75); ctx.lineTo(0, r * 0.95);
+    ctx.lineTo(-r * 0.3, r * 0.75); ctx.lineTo(-r * 0.38, -r * 0.35);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    this._drawCockpit(ctx, 0, -r * 0.18, r * 0.2);
+    if (this.shieldHp > 0 && !this.shieldDepleted) {
+      ctx.strokeStyle = this.shieldColor || '#8cf6ff';
+      ctx.globalAlpha *= 0.35 + 0.45 * (this.shieldHp / Math.max(1, this.shieldMaxHp));
+      ctx.lineWidth = Math.max(1, r * 0.06);
+      ctx.beginPath(); ctx.arc(0, 0, r * 1.48, -0.85, Math.PI + 0.85); ctx.stroke();
+      ctx.globalAlpha /= Math.max(0.01, 0.35 + 0.45 * (this.shieldHp / Math.max(1, this.shieldMaxHp)));
+    }
+  }
+
+  // 召唤师：核心配合三枚不同轨道的召唤舱，直接表现支援/召唤定位。
+  _drawSummoner(ctx, color) {
+    const r = this.size;
+    const phase = this.moveTimer * 0.0015;
+    ctx.strokeStyle = 'rgba(255,235,170,0.7)'; ctx.lineWidth = Math.max(1, r * 0.055);
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 1.18, r * 0.58, 0, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      const a = phase + i * Math.PI * 2 / 3;
+      const x = Math.cos(a) * r * 0.95, y = Math.sin(a) * r * 0.55;
+      ctx.fillStyle = '#ffe08a'; ctx.beginPath(); ctx.arc(x, y, r * 0.16, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, r * 0.045);
+      ctx.beginPath(); ctx.moveTo(x * 0.62, y * 0.62); ctx.lineTo(x, y); ctx.stroke();
+    }
+    ctx.fillStyle = color; ctx.beginPath();
+    ctx.moveTo(0, -r); ctx.lineTo(r * 0.55, -r * 0.15); ctx.lineTo(r * 0.42, r * 0.72);
+    ctx.lineTo(0, r * 0.95); ctx.lineTo(-r * 0.42, r * 0.72); ctx.lineTo(-r * 0.55, -r * 0.15);
+    ctx.closePath(); ctx.fill();
+    this._drawCockpit(ctx, 0, -r * 0.12, r * 0.22);
+  }
+
+  // 泰坦：长矛舰首与双侧重炮，和扁宽轰炸机明确区分。
+  _drawTitan(ctx, color) {
+    const r = this.size;
+    ctx.fillStyle = color; ctx.strokeStyle = 'rgba(255,255,255,0.65)'; ctx.lineWidth = Math.max(1, r * 0.06);
+    ctx.beginPath(); ctx.moveTo(0, -r * 1.55); ctx.lineTo(r * 0.5, -r * 0.25);
+    ctx.lineTo(r * 0.62, r * 0.65); ctx.lineTo(0, r); ctx.lineTo(-r * 0.62, r * 0.65);
+    ctx.lineTo(-r * 0.5, -r * 0.25); ctx.closePath(); ctx.fill(); ctx.stroke();
+    for (let side = -1; side <= 1; side += 2) {
+      ctx.fillStyle = '#394653'; ctx.fillRect(side * r * 0.48 - r * 0.12, -r * 0.05, r * 0.24, r * 0.78);
+      ctx.fillStyle = '#ffca62'; ctx.beginPath(); ctx.arc(side * r * 0.6, r * 0.65, r * 0.11, 0, Math.PI * 2); ctx.fill();
+      this._drawEngineGlow(ctx, side * r * 0.34, r * 0.84, r * 0.12, '#ff8844');
+    }
+    this._drawCockpit(ctx, 0, -r * 0.42, r * 0.18);
+  }
+
+  // 巨像：六角重甲与分层装甲板，弱点核心随着受损显露。
+  _drawColossus(ctx, color) {
+    const r = this.size, hpRatio = Math.max(0, Math.min(1, this.hp / Math.max(1, this.maxHp)));
+    ctx.fillStyle = '#26313b'; ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, r * 0.09);
+    ctx.beginPath(); ctx.moveTo(0, -r * 1.2); ctx.lineTo(r * 0.92, -r * 0.62);
+    ctx.lineTo(r * 1.02, r * 0.42); ctx.lineTo(r * 0.48, r * 1.05);
+    ctx.lineTo(-r * 0.48, r * 1.05); ctx.lineTo(-r * 1.02, r * 0.42);
+    ctx.lineTo(-r * 0.92, -r * 0.62); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = color;
+    for (let side = -1; side <= 1; side += 2) {
+      ctx.beginPath(); ctx.moveTo(side * r * 0.12, -r * 0.62); ctx.lineTo(side * r * 0.72, -r * 0.42);
+      ctx.lineTo(side * r * 0.82, r * 0.12); ctx.lineTo(side * r * 0.2, r * 0.05); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = hpRatio < 0.35 ? '#ff6048' : '#ffd66e';
+    ctx.beginPath(); ctx.arc(0, r * 0.35, r * (0.17 + (1 - hpRatio) * 0.08), 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = Math.max(1, r * 0.045);
+    ctx.beginPath(); ctx.moveTo(-r * 0.55, r * 0.68); ctx.lineTo(0, r * 0.9); ctx.lineTo(r * 0.55, r * 0.68); ctx.stroke();
+  }
+
+  // Fortress：多层炮台+十字炮口，静态几何绘制，不创建逐帧渐变或粒子。
+  _drawFortress(ctx, color) {
+    const r = this.size;
+    ctx.fillStyle = '#3d4650'; ctx.strokeStyle = 'rgba(255,255,255,0.55)'; ctx.lineWidth = Math.max(1, r * 0.06);
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = Math.PI / 8 + i * Math.PI / 4, x = Math.cos(a) * r, y = Math.sin(a) * r;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = color; ctx.fillRect(-r * 0.16, -r * 0.95, r * 0.32, r * 0.82);
+    ctx.fillRect(-r * 0.78, -r * 0.12, r * 0.34, r * 0.72);
+    ctx.fillRect(r * 0.44, -r * 0.12, r * 0.34, r * 0.72);
+    ctx.strokeStyle = '#ffe7a0'; ctx.lineWidth = Math.max(1, r * 0.07);
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.36, 0, Math.PI * 2); ctx.stroke();
+    ctx.fillStyle = '#ffcf66'; ctx.beginPath(); ctx.arc(0, 0, r * 0.15, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // Hive：蜂巢母舰以六个孵化舱取代 carrier 的轨道小飞机。
+  _drawHive(ctx, color) {
+    const r = this.size, pulse = 0.92 + Math.sin(this.moveTimer * 0.006) * 0.06;
+    ctx.fillStyle = '#323b2c'; ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, r * 0.06);
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.72 * pulse, r * 0.96 * pulse, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    for (let i = 0; i < 6; i++) {
+      const a = i * Math.PI / 3 + Math.PI / 6, x = Math.cos(a) * r * 0.92, y = Math.sin(a) * r * 0.92;
+      ctx.fillStyle = i % 2 ? '#d9b65a' : color;
+      ctx.beginPath(); ctx.moveTo(x, y - r * 0.17); ctx.lineTo(x + r * 0.15, y);
+      ctx.lineTo(x, y + r * 0.17); ctx.lineTo(x - r * 0.15, y); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = 'rgba(255,235,160,0.4)'; ctx.beginPath(); ctx.moveTo(x * 0.65, y * 0.65); ctx.lineTo(x, y); ctx.stroke();
+    }
+    ctx.fillStyle = '#ffdf73'; ctx.beginPath(); ctx.arc(0, 0, r * 0.25 * pulse, 0, Math.PI * 2); ctx.fill();
   }
 
   _drawTurret(ctx, color) {

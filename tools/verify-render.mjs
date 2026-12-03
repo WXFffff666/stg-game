@@ -91,5 +91,22 @@ function ok(msg) { console.log('OK:', msg); }
   if (outside > 0) fail(`skills.js ${outside}/${total} 处渐变在 draw 回调外`);
 }
 
+// --- 5. Enemy silhouette pass: high-threat units use dedicated vector art ---
+{
+  const src = read('src/legacy/enemies.js');
+  const enemies = [
+    ['guardian', '_drawGuardian'], ['summoner', '_drawSummoner'],
+    ['titan', '_drawTitan'], ['colossus', '_drawColossus'],
+    ['fortress', '_drawFortress'], ['hive', '_drawHive'],
+  ];
+  for (const [type, draw] of enemies) {
+    if (src.includes(`case '${type}':`) && src.includes(`${draw}(ctx, color)`)) ok(`${type} 使用专属敌机轮廓 ${draw}`);
+    else fail(`${type} 缺少专属敌机轮廓 ${draw}`);
+  }
+  if (!/ParticleSystem\.(?:spawn|explosion)\(/.test(src.slice(src.indexOf('_drawGuardian(ctx, color) {'), src.indexOf('_drawTurret(ctx, color) {')))) {
+    ok('新增敌机轮廓不创建额外粒子效果');
+  } else fail('新增敌机轮廓包含高频粒子创建');
+}
+
 console.log(errors ? `\n${errors} render verification error(s)` : '\nRender verification passed');
 process.exit(errors ? 1 : 0);
