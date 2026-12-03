@@ -342,10 +342,10 @@ let waveShopLastWave = 0;
 
     // 覆盖游戏的 draw 以包含背景
     const originalDraw = game._draw.bind(game);
+    game._drawBackground = drawBackground;
     game._draw = function() {
       // T39: 面板开启时统计 draw 耗时(关闭时仅一次布尔判断)
       var _perfT0 = (window._perfPanelOn && window._perfStats) ? performance.now() : -1;
-      drawBackground(game.ctx);
       originalDraw();
       if (_perfT0 >= 0) window._perfStats.drawMs = performance.now() - _perfT0;
       // 绘制生成警告箭头(敌人生成前的红色箭头)

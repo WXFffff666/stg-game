@@ -108,5 +108,17 @@ function ok(msg) { console.log('OK:', msg); }
   } else fail('新增敌机轮廓包含高频粒子创建');
 }
 
+// --- 6. Scene background must be drawn after clear and before entities ---
+{
+  const core = read('src/legacy/core.js');
+  const main = read('src/legacy/main.js');
+  const clearAt = core.indexOf("ctx.fillStyle = '#000'");
+  const bgAt = core.indexOf('this._drawBackground(ctx)', clearAt);
+  const entityAt = core.indexOf('// 按图层绘制实体', clearAt);
+  if (clearAt >= 0 && bgAt > clearAt && entityAt > bgAt && main.includes('game._drawBackground = drawBackground;') && !/drawBackground\(game\.ctx\);\s*originalDraw\(\)/.test(main)) {
+    ok('场景背景在清屏后、实体前绘制，不会被逐帧清屏覆盖');
+  } else fail('场景背景绘制顺序错误或仍在实体绘制前被清屏覆盖');
+}
+
 console.log(errors ? `\n${errors} render verification error(s)` : '\nRender verification passed');
 process.exit(errors ? 1 : 0);

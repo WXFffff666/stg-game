@@ -1207,6 +1207,10 @@ class Game {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, this.width, this.height);
 
+    // Optional scene background belongs between the clear and entity layers;
+    // drawing it outside this method gets erased by the next frame's clear.
+    if (typeof this._drawBackground === 'function') this._drawBackground(ctx);
+
     // 按图层绘制实体
     // 图层 0: 背景效果(背后的粒子)
     // 图层 1: 物品
