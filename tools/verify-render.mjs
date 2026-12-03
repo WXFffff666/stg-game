@@ -98,6 +98,11 @@ function ok(msg) { console.log('OK:', msg); }
     ['guardian', '_drawGuardian'], ['summoner', '_drawSummoner'],
     ['titan', '_drawTitan'], ['colossus', '_drawColossus'],
     ['fortress', '_drawFortress'], ['hive', '_drawHive'],
+    ['boss_tank', '_drawBossTank'], ['boss_void', '_drawBossVoid'],
+    ['boss_steelColossus', '_drawBossSteelColossus'],
+    ['boss_shadowAssassin', '_drawBossShadowAssassin'],
+    ['boss_elementLord', '_drawBossElementLord'],
+    ['boss_hiveMother', '_drawBossHiveMother'], ['boss_timeLord', '_drawBossTimeLord'],
   ];
   for (const [type, draw] of enemies) {
     if (src.includes(`case '${type}':`) && src.includes(`${draw}(ctx, color)`)) ok(`${type} 使用专属敌机轮廓 ${draw}`);

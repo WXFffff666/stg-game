@@ -3646,6 +3646,13 @@ class Enemy {
       case 'boss_summoner': this._drawBattleshipSummoner(ctx, color); break;
       case 'boss_dragon':   this._drawBattleshipDragon(ctx, color); break;
       case 'boss_phantom':  this._drawBattleshipPhantom(ctx, color); break;
+      case 'boss_tank': this._drawBossTank(ctx, color); break;
+      case 'boss_void': this._drawBossVoid(ctx, color); break;
+      case 'boss_steelColossus': this._drawBossSteelColossus(ctx, color); break;
+      case 'boss_shadowAssassin': this._drawBossShadowAssassin(ctx, color); break;
+      case 'boss_elementLord': this._drawBossElementLord(ctx, color); break;
+      case 'boss_hiveMother': this._drawBossHiveMother(ctx, color); break;
+      case 'boss_timeLord': this._drawBossTimeLord(ctx, color); break;
       // 30种新敌人绘制
       case 'fireElement':   this._drawElement(ctx, color, '#ff6600'); break;
       case 'iceElement':    this._drawElement(ctx, color, '#88ddff'); break;
@@ -5614,6 +5621,125 @@ class Enemy {
       ctx.strokeStyle = 'rgba(255,235,160,0.4)'; ctx.beginPath(); ctx.moveTo(x * 0.65, y * 0.65); ctx.lineTo(x, y); ctx.stroke();
     }
     ctx.fillStyle = '#ffdf73'; ctx.beginPath(); ctx.arc(0, 0, r * 0.25 * pulse, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 钢铁巨兽：横向重装舰体与四门外露炮管，轮廓和普通轰炸机区分。
+  _drawBossTank(ctx, color) {
+    const r = this.size;
+    ctx.fillStyle = '#333b49'; ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, r * 0.075);
+    ctx.beginPath(); ctx.moveTo(-r * 0.52, -r); ctx.lineTo(r * 0.52, -r);
+    ctx.lineTo(r, -r * 0.38); ctx.lineTo(r * 0.88, r * 0.62);
+    ctx.lineTo(r * 0.5, r); ctx.lineTo(-r * 0.5, r);
+    ctx.lineTo(-r * 0.88, r * 0.62); ctx.lineTo(-r, -r * 0.38); ctx.closePath(); ctx.fill(); ctx.stroke();
+    for (let side = -1; side <= 1; side += 2) {
+      ctx.fillStyle = '#778397'; ctx.fillRect(side * r * 0.72 - r * 0.11, -r * 0.55, r * 0.22, r * 1.25);
+      ctx.fillStyle = '#ffcb70'; ctx.fillRect(side * r * 0.74 - r * 0.07, -r * 0.78, r * 0.14, r * 0.22);
+      ctx.fillStyle = '#8995a8'; ctx.fillRect(side * r * 0.32 - r * 0.12, r * 0.15, r * 0.24, r * 0.5);
+    }
+    ctx.fillStyle = '#202633'; ctx.fillRect(-r * 0.23, -r * 0.55, r * 0.46, r * 0.9);
+    ctx.fillStyle = '#a8d8ff'; ctx.beginPath(); ctx.arc(0, -r * 0.12, r * 0.2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 虚空领主：折角暗核与三道裂隙环，首领核心清晰而不依赖渐变。
+  _drawBossVoid(ctx, color) {
+    const r = this.size, spin = this.moveTimer * 0.00035;
+    ctx.fillStyle = '#160d28'; ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, r * 0.07);
+    ctx.beginPath(); ctx.moveTo(0, -r * 1.25); ctx.lineTo(r * 0.9, -r * 0.35);
+    ctx.lineTo(r * 0.62, r * 0.85); ctx.lineTo(0, r * 1.12);
+    ctx.lineTo(-r * 0.62, r * 0.85); ctx.lineTo(-r * 0.9, -r * 0.35); ctx.closePath(); ctx.fill(); ctx.stroke();
+    for (let i = 0; i < 3; i++) {
+      ctx.strokeStyle = i === 1 ? '#b08aff' : 'rgba(160,110,255,0.65)';
+      ctx.lineWidth = Math.max(1.5, r * 0.045);
+      ctx.beginPath(); ctx.ellipse(0, 0, r * (0.42 + i * 0.2), r * (0.2 + i * 0.11), spin + i, 0.15, Math.PI * 1.8); ctx.stroke();
+    }
+    ctx.fillStyle = '#05030a'; ctx.beginPath(); ctx.arc(0, 0, r * 0.28, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#d6b8ff'; ctx.beginPath(); ctx.arc(0, 0, r * 0.1, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 钢铁巨像：分层六角盾甲与暴露的低血量核心。
+  _drawBossSteelColossus(ctx, color) {
+    const r = this.size, hp = Math.max(0, Math.min(1, this.hp / Math.max(1, this.maxHp)));
+    ctx.fillStyle = '#252e3a'; ctx.strokeStyle = '#bac8d9'; ctx.lineWidth = Math.max(2, r * 0.08);
+    ctx.beginPath(); ctx.moveTo(0, -r * 1.25); ctx.lineTo(r, -r * 0.72); ctx.lineTo(r * 1.08, r * 0.38);
+    ctx.lineTo(r * 0.62, r * 1.08); ctx.lineTo(-r * 0.62, r * 1.08); ctx.lineTo(-r * 1.08, r * 0.38);
+    ctx.lineTo(-r, -r * 0.72); ctx.closePath(); ctx.fill(); ctx.stroke();
+    for (let side = -1; side <= 1; side += 2) {
+      ctx.fillStyle = side < 0 ? '#586779' : '#435164';
+      ctx.beginPath(); ctx.moveTo(side * r * 0.08, -r * 0.65); ctx.lineTo(side * r * 0.78, -r * 0.48);
+      ctx.lineTo(side * r * 0.82, r * 0.1); ctx.lineTo(side * r * 0.2, r * 0.25); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = color; ctx.lineWidth = Math.max(1, r * 0.04);
+      ctx.beginPath(); ctx.moveTo(side * r * 0.92, -r * 0.2); ctx.lineTo(side * r * 1.02, r * 0.35); ctx.stroke();
+    }
+    ctx.fillStyle = hp < 0.3 ? '#ff4b45' : '#ffca68';
+    ctx.beginPath(); ctx.arc(0, r * 0.4, r * (0.22 + (1 - hp) * 0.08), 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 暗影刺客：细长双刃与残影切线，强调高速突进和隐身威胁。
+  _drawBossShadowAssassin(ctx, color) {
+    const r = this.size, lean = Math.sin(this.moveTimer * 0.008) * r * 0.12;
+    ctx.strokeStyle = 'rgba(170,150,255,0.42)'; ctx.lineWidth = Math.max(2, r * 0.12);
+    for (let i = 1; i <= 2; i++) {
+      ctx.beginPath(); ctx.moveTo(-lean * i, -r * 1.25 + i * r * 0.12); ctx.lineTo(lean * i, r * 1.2 - i * r * 0.12); ctx.stroke();
+    }
+    ctx.fillStyle = '#171729'; ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, r * 0.06);
+    ctx.beginPath(); ctx.moveTo(lean, -r * 1.45); ctx.lineTo(r * 0.38, -r * 0.25);
+    ctx.lineTo(r * 0.86, r * 0.72); ctx.lineTo(r * 0.2, r * 0.48); ctx.lineTo(0, r * 1.2);
+    ctx.lineTo(-r * 0.2, r * 0.48); ctx.lineTo(-r * 0.86, r * 0.72); ctx.lineTo(-r * 0.38, -r * 0.25);
+    ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = '#f1eaff'; ctx.beginPath(); ctx.ellipse(0, -r * 0.28, r * 0.1, r * 0.24, 0, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 元素领主：四枚不同颜色的元素核心围绕棱角舰体排列。
+  _drawBossElementLord(ctx, color) {
+    const r = this.size, colors = ['#ff744e', '#75dcff', '#ffe45c', '#b780ff'];
+    ctx.fillStyle = '#342343'; ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, r * 0.065);
+    ctx.beginPath(); ctx.moveTo(0, -r * 1.1); ctx.lineTo(r * 0.72, -r * 0.25);
+    ctx.lineTo(r * 0.62, r * 0.78); ctx.lineTo(0, r * 1.05); ctx.lineTo(-r * 0.62, r * 0.78);
+    ctx.lineTo(-r * 0.72, -r * 0.25); ctx.closePath(); ctx.fill(); ctx.stroke();
+    for (let i = 0; i < 4; i++) {
+      const a = this.moveTimer * 0.0004 + i * Math.PI / 2, x = Math.cos(a) * r * 0.9, y = Math.sin(a) * r * 0.9;
+      ctx.strokeStyle = colors[i]; ctx.lineWidth = Math.max(1.5, r * 0.04);
+      ctx.beginPath(); ctx.moveTo(x * 0.28, y * 0.28); ctx.lineTo(x, y); ctx.stroke();
+      ctx.fillStyle = colors[i]; ctx.beginPath(); ctx.moveTo(x, y - r * 0.13); ctx.lineTo(x + r * 0.13, y);
+      ctx.lineTo(x, y + r * 0.13); ctx.lineTo(x - r * 0.13, y); ctx.closePath(); ctx.fill();
+    }
+    ctx.fillStyle = '#fff4be'; ctx.beginPath(); ctx.arc(0, 0, r * 0.2, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // 虫巢母体：八个卵舱与中心母核，明显区别普通六舱蜂巢。
+  _drawBossHiveMother(ctx, color) {
+    const r = this.size, pulse = 0.96 + Math.sin(this.moveTimer * 0.004) * 0.04;
+    ctx.fillStyle = '#29351e'; ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, r * 0.07);
+    ctx.beginPath(); ctx.ellipse(0, 0, r * 0.64 * pulse, r * 0.88 * pulse, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4, x = Math.cos(a) * r * 0.92, y = Math.sin(a) * r * 0.92;
+      ctx.strokeStyle = 'rgba(226,245,160,0.48)'; ctx.lineWidth = Math.max(1, r * 0.035);
+      ctx.beginPath(); ctx.moveTo(x * 0.48, y * 0.48); ctx.lineTo(x, y); ctx.stroke();
+      ctx.fillStyle = i % 2 ? '#b9cc62' : '#e4bd54';
+      ctx.beginPath(); ctx.ellipse(x, y, r * 0.17, r * 0.23, a, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.fillStyle = '#f6d875'; ctx.strokeStyle = '#4c5c2d'; ctx.lineWidth = Math.max(2, r * 0.05);
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.3 * pulse, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  }
+
+  // 时间领主：可读的时钟环与双指针，直观提示减速/回溯机制。
+  _drawBossTimeLord(ctx, color) {
+    const r = this.size, phase = this.moveTimer * 0.001;
+    ctx.fillStyle = '#332d21'; ctx.strokeStyle = color; ctx.lineWidth = Math.max(2, r * 0.07);
+    ctx.beginPath(); ctx.moveTo(0, -r * 0.96); ctx.lineTo(r * 0.68, -r * 0.52);
+    ctx.lineTo(r * 0.9, r * 0.28); ctx.lineTo(r * 0.42, r * 0.86);
+    ctx.lineTo(-r * 0.42, r * 0.86); ctx.lineTo(-r * 0.9, r * 0.28);
+    ctx.lineTo(-r * 0.68, -r * 0.52); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = '#ffe8a1'; ctx.lineWidth = Math.max(1.5, r * 0.045);
+    ctx.beginPath(); ctx.arc(0, 0, r * 0.52, 0, Math.PI * 2); ctx.stroke();
+    for (let i = 0; i < 8; i++) {
+      const a = i * Math.PI / 4, x1 = Math.cos(a) * r * 0.42, y1 = Math.sin(a) * r * 0.42;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(Math.cos(a) * r * 0.52, Math.sin(a) * r * 0.52); ctx.stroke();
+    }
+    ctx.strokeStyle = '#fff5cf'; ctx.lineWidth = Math.max(2, r * 0.06);
+    ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(phase) * r * 0.38, Math.sin(phase) * r * 0.38);
+    ctx.moveTo(0, 0); ctx.lineTo(Math.cos(-phase * 0.5) * r * 0.24, Math.sin(-phase * 0.5) * r * 0.24); ctx.stroke();
+    ctx.fillStyle = '#fff0a8'; ctx.beginPath(); ctx.arc(0, 0, r * 0.1, 0, Math.PI * 2); ctx.fill();
   }
 
   _drawTurret(ctx, color) {
