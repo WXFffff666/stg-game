@@ -317,6 +317,12 @@ class Game {
         entity._customUpdate = null;
         entity._data = null;
         this.returnToPool(this.particlePool, entity, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+      } else if (cat === 'enemy' && !entity.isBoss && !entity._isClone && !entity._isAfterimage && !entity._inPool) {
+        entity.active = false;
+        entity._inPool = true;
+        this.returnToPool(this.enemyPool, entity, 120);
+      } else if ((cat === 'playerBullet' || cat === 'enemyBullet') && typeof entity._deactivate === 'function') {
+        entity._deactivate();
       }
     };
     if (cat === 'enemy' && this.enemies.length >= limits.enemies) { reject(); return; }

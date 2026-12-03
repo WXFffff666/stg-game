@@ -55,7 +55,7 @@ const perfSrc = read('src/engine/perf-ext.ts');
 {
   const addIdx = coreSrc.indexOf('addEntity(entity) {');
   assert(addIdx !== -1, 'core.js 存在 addEntity 定义');
-  const addBlock = addIdx === -1 ? '' : coreSrc.slice(addIdx, addIdx + 1500);
+  const addBlock = addIdx === -1 ? '' : coreSrc.slice(addIdx, addIdx + 2500);
   assert(!/playerBullets\.length\s*\+\s*this\.enemyBullets\.length/.test(addBlock),
     'addEntity 不再使用 (playerBullets.length + enemyBullets.length) 共用上限');
   assert(/limits\.playerBullets/.test(addBlock), 'addEntity 玩家子弹查 limits.playerBullets');

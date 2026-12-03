@@ -157,5 +157,13 @@ function defStart(src, name) {
   }
 }
 
+// --- 5. core.js: 被敌人上限拒绝的已池化敌机必须失活并归还池 ---
+{
+  const src = read('src/legacy/core.js');
+  const enemyReject = /cat === 'enemy'[\s\S]{0,220}entity\._inPool\)[\s\S]{0,180}this\.returnToPool\(this\.enemyPool, entity, 120\)/;
+  if (enemyReject.test(src)) ok('core.js 拒绝超上限敌机时失活并归还敌人池');
+  else fail('core.js 拒绝超上限敌机后未归还敌人池(可能持续耗尽池对象)');
+}
+
 console.log(errors ? `\n${errors} freeze-residue verification error(s)` : '\nFreeze-residue verification passed');
 process.exit(errors ? 1 : 0);
