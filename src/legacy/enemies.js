@@ -4605,6 +4605,10 @@ class Enemy {
   _drawStealthFighter(ctx, color) {
     const r = this.size;
 
+    // Keep a faint trackable outline during the cloak phase so the special
+    // enemy remains readable without losing its stealth visual.
+    ctx.save();
+    ctx.globalAlpha = Math.max(ctx.globalAlpha, 0.32);
     // 传送效果 - 虚线环
     ctx.setLineDash([4, 4]);
     ctx.strokeStyle = color;
@@ -4613,6 +4617,7 @@ class Enemy {
     ctx.arc(0, 0, r, 0, Math.PI * 2);
     ctx.stroke();
     ctx.setLineDash([]);
+    ctx.restore();
 
     // 棱角隐形机身(俯视 B-2 风格)
     ctx.beginPath();
@@ -4627,9 +4632,10 @@ class Enemy {
     ctx.lineTo(-r * 0.8, -r * 0.3);
     ctx.closePath();
     ctx.fillStyle = color;
-    ctx.globalAlpha = 0.75;
+    ctx.save();
+    ctx.globalAlpha *= 0.75;
     ctx.fill();
-    ctx.globalAlpha = 1;
+    ctx.restore();
     ctx.strokeStyle = 'rgba(255,255,255,0.4)';
     ctx.lineWidth = 1.2;
     ctx.stroke();

@@ -165,5 +165,21 @@ function defStart(src, name) {
   else fail('core.js 拒绝超上限敌机后未归还敌人池(可能持续耗尽池对象)');
 }
 
+// --- 6. stealth rendering must preserve the outer alpha set by Enemy.draw ---
+{
+  const src = read('src/legacy/enemies.js');
+  const start = defStart(src, '_drawStealthFighter');
+  if (start === -1) {
+    fail('enemies.js 未找到 _drawStealthFighter');
+  } else {
+    const body = braceBody(src, start);
+    if (/ctx\.globalAlpha\s*\*=\s*0\.75/.test(body) && !/ctx\.globalAlpha\s*=\s*1\s*;/.test(body)) {
+      ok('隐形战机绘制叠加透明度且不覆盖 Enemy.draw 的状态透明度');
+    } else {
+      fail('隐形战机绘制覆盖外层 alpha，隐身状态可能无法正确显示');
+    }
+  }
+}
+
 console.log(errors ? `\n${errors} freeze-residue verification error(s)` : '\nFreeze-residue verification passed');
 process.exit(errors ? 1 : 0);
