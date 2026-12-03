@@ -14,6 +14,8 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const read = (p) => {
@@ -86,6 +88,142 @@ function ok(msg) { console.log('OK:', msg); }
   const EXPECTED_MAX = 8;
   if (legacyRaf <= EXPECTED_MAX) ok(`src/legacy requestAnimationFrame 总数 ${legacyRaf} ≤ ${EXPECTED_MAX}(无第二处主循环)`);
   else fail(`src/legacy requestAnimationFrame 总数 ${legacyRaf} > ${EXPECTED_MAX}(疑似新增主循环自链)`);
+}
+
+// --- 3. combo fade timer must not be restarted by each HUD tick ---
+{
+  const ui = read('src/legacy/ui.js');
+  const buffStart = ui.indexOf('  updateBuffBar() {');
+  const buffEnd = ui.indexOf('\n  // ====================================================================', buffStart);
+  const buffBody = ui.slice(buffStart, buffEnd);
+  assert.match(buffBody, /this\._buffBarItems\s*\|\|\s*\(this\._buffBarItems\s*=/,
+    'buff bar should reuse its snapshot array');
+  assert.match(buffBody, /this\._buffBarItemCache\s*\|\|\s*\(this\._buffBarItemCache\s*=/,
+    'buff bar should reuse per-type item objects');
+  assert.match(buffBody, /Math\.round\(remaining\s*\/\s*duration\s*\*\s*100\)/,
+    'buff ring snapshot should use the displayed percentage precision');
+  assert.doesNotMatch(buffBody, /JSON\.stringify/,
+    'buff bar should not stringify transient objects on each HUD tick');
+  ok('增益栏复用快照/条目,按显示百分比比较而不 stringify');
+
+  const signature = '  updateCombo(combo) {';
+  const start = ui.indexOf(signature);
+  let open = ui.indexOf('{', start), depth = 0, end = -1;
+  for (let i = open; i < ui.length; i++) {
+    if (ui[i] === '{') depth++;
+    else if (ui[i] === '}' && --depth === 0) { end = i + 1; break; }
+  }
+  if (start < 0 || end < 0) {
+    fail('UIManager.updateCombo(combo) 不存在或无法提取');
+  } else {
+    const method = ui.slice(start, end).replace(signature, 'function updateCombo(combo) {');
+    const timers = new Map();
+    let nextTimer = 0, clearedTimers = 0;
+    const context = {
+      GAME_CONFIG: { BALANCE: { COMBO_MULTIPLIER: 0.02, COMBO_TIMEOUT: 3000 } },
+      setTimeout(fn, delay) { const id = ++nextTimer; timers.set(id, { fn, delay }); return id; },
+      clearTimeout(id) { if (timers.delete(id)) clearedTimers++; },
+    };
+    vm.runInNewContext(`this.updateCombo = (${method});`, context);
+    const classes = new Set(['combo-text']);
+    let className = 'combo-text';
+    const el = { textContent: '', offsetWidth: 0 };
+    Object.defineProperty(el, 'className', {
+      get() { return className; },
+      set(value) { className = value; classes.clear(); value.split(/\s+/).filter(Boolean).forEach((name) => classes.add(name)); },
+    });
+    el.classList = {
+      contains(name) { return classes.has(name); },
+      add(name) { classes.add(name); className = [...classes].join(' '); },
+      remove(name) { classes.delete(name); className = [...classes].join(' '); },
+    };
+    const manager = { elComboText: el };
+
+    context.updateCombo.call(manager, 0);
+    assert.equal(timers.size, 0, 'idle combo should not schedule a fade');
+    context.updateCombo.call(manager, 5);
+    assert.match(el.textContent, /5 COMBO/);
+    context.updateCombo.call(manager, 1);
+    assert.equal(timers.size, 1, 'combo end should schedule exactly one fade');
+    const fade = [...timers.values()][0];
+    assert.equal(fade.delay, 3000);
+    for (let i = 0; i < 120; i++) context.updateCombo.call(manager, i % 2);
+    assert.equal(timers.size, 1, 'idle HUD ticks must preserve the original fade timer');
+    assert.equal(clearedTimers, 0, 'idle HUD ticks must not cancel and recreate the timer');
+    timers.clear();
+    fade.fn();
+    assert.equal(el.textContent, '', 'fade callback should clear stale combo text');
+    assert.equal(manager._comboFadeTimer, null);
+    context.updateCombo.call(manager, 3);
+    assert.match(el.textContent, /3 COMBO/);
+    assert(classes.has('active') && /\bactive\b/.test(el.className), 'a new combo should reactivate the HUD label');
+    ok('连击结束只安排一个淡出计时器,连续空闲 HUD tick 不会重置计时');
+  }
+}
+
+// --- 4. buff HUD reuses snapshots and only syncs visible percentage changes ---
+{
+  const ui = read('src/legacy/ui.js');
+  const signature = '  updateBuffBar() {';
+  const start = ui.indexOf(signature);
+  const open = ui.indexOf('{', start);
+  let depth = 0, end = -1;
+  for (let i = open; i < ui.length; i++) {
+    if (ui[i] === '{') depth++;
+    else if (ui[i] === '}' && --depth === 0) { end = i + 1; break; }
+  }
+  if (start < 0 || end < 0) {
+    fail('UIManager.updateBuffBar() 不存在或无法提取');
+  } else {
+    const method = ui.slice(start, end).replace(signature, 'function updateBuffBar() {');
+    let styleWrites = 0;
+    function element(tagName) {
+      const node = {
+        tagName: tagName.toUpperCase(), children: [], className: '', title: '', textContent: '',
+        style: { cssText: '', setProperty() { styleWrites++; } },
+        get lastChild() { return this.children[this.children.length - 1] || null; },
+        appendChild(child) { this.children.push(child); return child; },
+        removeChild(child) { const index = this.children.indexOf(child); if (index >= 0) this.children.splice(index, 1); return child; },
+        querySelector(selector) { return selector === 'span' ? this.children.find((child) => child.tagName === 'SPAN') || null : null; },
+      };
+      return node;
+    }
+    const activeBuffs = new Map([['haste', {
+      config: { type: 'buff', icon: '⚡' }, remaining: 8, duration: 10,
+    }]]);
+    const context = {
+      buffManager: { activeBuffs },
+      window: { STG_I18N: null },
+      document: { createElement: element },
+    };
+    vm.runInNewContext(`this.updateBuffBar = (${method});`, context);
+    const bar = element('div');
+    const manager = { elBuffBar: bar };
+
+    context.updateBuffBar.call(manager);
+    const items = manager._buffBarItems;
+    const firstItem = items[0];
+    assert.equal(bar.children.length, 1);
+    assert.equal(bar.children[0].title, 'haste (80%)');
+    const writesAt80 = styleWrites;
+
+    activeBuffs.get('haste').remaining = 7.96; // still displays 80%
+    context.updateBuffBar.call(manager);
+    assert.equal(manager._buffBarItems, items, 'snapshot array should be reused');
+    assert.equal(manager._buffBarItems[0], firstItem, 'per-type item object should be reused');
+    assert.equal(styleWrites, writesAt80, 'same displayed percent should not rewrite ring styles');
+
+    activeBuffs.get('haste').remaining = 7.94; // display changes to 79%
+    context.updateBuffBar.call(manager);
+    assert.equal(bar.children[0].title, 'haste (79%)');
+    assert.equal(manager._buffBarItems[0], firstItem, 'percentage update should retain the cached item');
+    assert.equal(styleWrites, writesAt80 + 2, 'changed percent should update both ring properties');
+
+    activeBuffs.clear();
+    context.updateBuffBar.call(manager);
+    assert.equal(bar.children.length, 0, 'expired buffs should be removed from the HUD');
+    ok('增益 HUD 复用运行时快照,相同显示百分比跳过 DOM,过期条目回收');
+  }
 }
 
 console.log(errors ? `\n${errors} loop verification error(s)` : '\nLoop verification passed');

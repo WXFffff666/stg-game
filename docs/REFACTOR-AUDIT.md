@@ -265,9 +265,12 @@ src/
 - main.js:365-387：`createLinearGradient` + 120 星 `fillRect` 每帧。改法：离屏 Canvas 预渲染静态星图一层 + 半透明动态星一层（预渲染 2-3 帧后仅平移绘制）。
 - skills.js 28 处 `createRadialGradient`（含 firePillar 4598）：按"颜色 + 半径"字典缓存 `CanvasGradient`，或离屏位图。
 
-### 7.4 HUD 差量更新（修复每 3 帧 20+ DOM 写）
-- 现状：core.js:927-931 每 3 帧（低性能每 5 帧）调 ui.js:1731-1893 `updateHUD`，内部无条件调用 20+ 次 `update*`（1737-1892）：`updateHP/updateHPColor/updateScore/updateLevel/updateXP/updateKills/updateTime/updateCombo`（1737-1751）、金币 1754-1757、**2 次全敌扫描**（1761-1768 找 Boss、1786-1791 数活跃敌）、全部 `learnedSkills` 迭代（1801-1823）再 `updateSkillBar`（1824）、6 槽武器重建 `updateWeaponBar`（1828-1879）。
-- 改法：每个元素记上次写入值，`textContent` 仅当值变化时写（ui.js 增量槽位已有先例：1453/1469/1493/1586/1597 用了 `!==` 判断，应推广到全部 HUD 字段）；Boss 扫描只在新敌人加入/死亡时更新；技能栏在 `learnedSkills` 变化时重建。
+### 7.4 HUD 差量更新（主体已落地，仍有热路径分配）
+- 当前 `core.js` 每 3 帧（低性能每 5 帧）调 `UIManager.updateHUD()`；HP、分数、等级、经验、击杀、时间、金币和武器槽静态字段均有缓存，只在显示值变化时更新 DOM。
+- Boss 与普通敌人数扫描合并为每 30 次 HUD tick 扫描一次，技能栏按技能数量/栈数签名决定是否重建，武器槽 `getSlots()` 结果按槽位签名复用。
+- 剩余成本：每个 HUD tick 仍遍历已学技能计算轻量签名和刷新主动技能冷却；`updateBuffBar()` 已复用条目/快照数组，以整数百分比签名跳过未变化的 DOM 同步，但仍遍历活跃增益并拼接签名。商店/状态等子面板也有按需读取路径。
+- 连击计时器曾在每个 HUD tick 重置，现已改为转入 idle 时只安排一次淡出，并由 `verify-loop` 假时钟行为断言覆盖。
+- 下一步：减少重复冷却/属性查询，保留可见冷却环所需更新频率，避免为减少 DOM 写入造成反馈延迟。
 
 ### 7.5 反向寻敌场（flow-field）方案（用户提出）
 
@@ -386,7 +389,7 @@ config.js、codex.js、faction-effects.js、faction-talents.js、faction-weapon-
 |---|---|---|---|
 | S1 | `_nearbyScratch` 复用缓冲 | 每次 `_getNearbyEntities` 仍 push 引用，旧引用靠 `length=0` 清；`_getNearbyInRadius` 用调用方 out 缓冲 | core.js:659-675、688-709 |
 | S2 | 共享寻敌 `homingTargets` | `tick` 只共享全局目标；`findNearestTo` 仍逐弹调用 | homing.js:20-27、bullets.js:130 |
-| S3 | HUD 降频每 3 帧 | 每 3 帧仍 20+ 无条件 DOM 写 + 2 次全敌扫描 + 全 learnedSkills 迭代 | core.js:927-931、ui.js:1731-1893 |
+| S3 | HUD 降频每 3 帧 | 主要数值字段有差量缓存，敌人扫描降为每 30 次 tick；活跃增益栏复用快照并按整数百分比做差量同步，仍有 Map 遍历与签名拼接 | `UIManager.updateHUD/updateBuffBar` |
 | S4 | `_hitTargets` Set 复用 | 每次 `clear()` 复用，但 Set 扩容过留内存 | bullets.js:120-123 |
 | S5 | scratch 条件效果数组 | `_condScratchByChance/_condScratchGuaranteed` 复用，`length=0` 清理 | skills.js:2606-2609 |
 | S6 | 渐变色缓存（enemies） | 仅 enemies.js 17 处按类型缓存；skills.js 28 处未缓存 | verify-perf.mjs 确认 enemies 已缓存，skills 未 |
@@ -398,7 +401,7 @@ config.js、codex.js、faction-effects.js、faction-talents.js、faction-weapon-
 2. **BUG-3 经济失控**（main.js:1014-1025 动态价 + 叠乘上限）—— 事件频率爆炸的源头，数据层改动即可。
 3. **BUG-1 残余**（skills.js 双入口 temp buff 去重 + duration 兜底）—— 无界增长燃料。
 4. **BUG-2 残余**（perf-ext.ts:92-104 驱逐路径统一）—— 池抖动。
-5. **7.4 HUD 差量**（ui.js:1731-1893）—— 手机端每帧最大单点开销。
+5. **7.4 HUD 剩余遍历**（`updateBuffBar`、主动技能冷却刷新）—— 减少重复 Map/属性查询，降低长局每帧成本。
 6. **7.3 渲染零分配**（main.js:365 + skills.js 28 渐变）—— GC 压力。
 7. **7.5 反向寻敌场**（bullets.js:126-141 + homing.js）—— 弹幕上限场景的增量优化。
 8. **2.2 BGM**（audio.js 380-514 去 setTimeout 自链）—— 消除"嘟嘟"，低成本。

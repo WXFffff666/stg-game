@@ -1275,21 +1275,19 @@ class UIManager {
 
   updateCombo(combo) {
     if (!this.elComboText) return;
-
-    // 清除任何挂起的淡出
-    if (this._comboFadeTimer) {
-      clearTimeout(this._comboFadeTimer);
-      this._comboFadeTimer = null;
-    }
-
     if (combo > 1) {
+      // 连击恢复时才取消结束淡出,避免普通 HUD 刷新反复重置计时器。
+      if (this._comboFadeTimer) {
+        clearTimeout(this._comboFadeTimer);
+        this._comboFadeTimer = null;
+      }
       let comboText = combo + ' COMBO!';
       if (combo >= 5) {
         const mult = Math.min(3, 1 + combo * (GAME_CONFIG.BALANCE.COMBO_MULTIPLIER || 0));
         comboText = combo + ' COMBO! x' + mult.toFixed(2);
       }
-      this.elComboText.textContent = comboText;
-      this.elComboText.className = 'combo-text active';
+      if (this.elComboText.textContent !== comboText) this.elComboText.textContent = comboText;
+      if (!this.elComboText.classList.contains('active')) this.elComboText.classList.add('active');
       // 每次新连击计时时缩放弹出(重复时不弹)
       if (combo !== this._lastCombo) {
         this.elComboText.classList.remove('combo-pop');
@@ -1297,8 +1295,14 @@ class UIManager {
         this.elComboText.classList.add('combo-pop');
         this._lastCombo = combo;
       }
-    } else if (combo <= 1) {
-      // 连击刚结束 — 安排淡出
+      this._lastCombo = combo;
+      return;
+    }
+
+    if (this._lastCombo === undefined) {
+      this._lastCombo = combo;
+    } else if (this._lastCombo > 1 && !this._comboFadeTimer) {
+      // 连击刚结束 — 安排一次淡出,后续低频 HUD tick 不延后淡出时刻。
       this._lastCombo = combo;
       this._comboFadeTimer = setTimeout(() => {
         if (this.elComboText) {
@@ -1307,6 +1311,8 @@ class UIManager {
         }
         this._comboFadeTimer = null;
       }, GAME_CONFIG.BALANCE.COMBO_TIMEOUT || 3000);
+    } else {
+      this._lastCombo = combo;
     }
   }
 
@@ -2333,19 +2339,30 @@ class UIManager {
       return;
     }
 
-    var items = [];
+    var items = this._buffBarItems || (this._buffBarItems = []);
+    var itemCache = this._buffBarItemCache || (this._buffBarItemCache = Object.create(null));
+    var keyParts = this._buffBarKeyParts || (this._buffBarKeyParts = []);
+    items.length = 0;
+    keyParts.length = 0;
     buffMgr.activeBuffs.forEach(function (buff, type) {
       var cfg = buff.config;
       var remaining = Math.max(0, buff.remaining);
       var duration = Math.max(0.001, buff.duration);
-      var pct = remaining / duration;
+      var pct = Math.max(0, Math.min(100, Math.round(remaining / duration * 100)));
       var isDebuff = (cfg.type === 'debuff' ||
         ['poison', 'speedDown', 'damageDown', 'blind', 'curse', 'reverseControl'].indexOf(type) >= 0);
       var icon = cfg.icon || cfg.emoji || '💠';
-      items.push({ type: type, icon: icon, pct: pct, isDebuff: isDebuff });
+      var item = itemCache[type];
+      if (!item) item = itemCache[type] = { type: type, icon: icon, pct: pct, isDebuff: isDebuff };
+      item.icon = icon;
+      item.pct = pct;
+      item.isDebuff = isDebuff;
+      items.push(item);
+      keyParts.push(type, icon, pct, isDebuff ? 1 : 0);
     });
 
-    var cacheKey = JSON.stringify(items);
+    // 百分比精度已足够表达倒计时,复用快照并避免每 tick stringify 临时对象数组。
+    var cacheKey = keyParts.join('|');
     if (!this._buffBarDirty && this._buffBarCache === cacheKey) return;
     this._buffBarDirty = false;
     this._buffBarCache = cacheKey;
@@ -2372,10 +2389,10 @@ class UIManager {
       var div = bar.children[i];
       div.className = 'buff-icon' + (item.isDebuff ? ' debuff' : '');
       var typeZh = (window.STG_I18N && window.STG_I18N.BUFF_ZH && window.STG_I18N.BUFF_ZH[item.type]) || item.type;
-      div.title = typeZh + ' (' + Math.ceil(item.pct * 100) + '%)';
+      div.title = typeZh + ' (' + item.pct + '%)';
 
       // CSS 锥形渐变环(取代逐帧画布环形绘制)
-      div.style.setProperty('--ring-pct', Math.round(item.pct * 100) + '%');
+      div.style.setProperty('--ring-pct', item.pct + '%');
       div.style.setProperty('--ring-color', item.isDebuff ? '#ff4444' : '#44ff44');
 
       var span = div.querySelector('span');
