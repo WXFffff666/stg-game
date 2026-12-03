@@ -83,7 +83,7 @@ npm run dev
 ### 构建与校验
 
 ```bash
-npm run verify   # 31 个脚本串行回归（数据/性能/设备/玩法一致性）
+npm run verify   # 36 个脚本串行回归（数据/性能/设备/玩法一致性）
 npm run build    # 输出 dist/
 npm run preview  # 预览 dist/
 ```
@@ -106,6 +106,9 @@ npm run preview   # 预览 dist/，默认 http://localhost:4173
 | 暂停/恢复 | `P` 或 `ESC` |
 | 全屏切换 | `F11`（局内 `F` 为融合合成表） |
 | 融合合成表 | `F`（局内） |
+| 聚焦武器 | `1`-`6`（该武器射速 +30%；再次按下取消；可点击 HUD 武器槽） |
+| 使用一次性道具 | `Q` / `E` / `7` / `8` / `9` |
+| 战斗商店 / 状态面板 | `B` / `C` |
 | 性能监控面板 | `F2`（默认关闭） |
 | 选择技能 | 点击技能卡片 |
 
@@ -153,7 +156,7 @@ stg-game/
 │       ├── secondary-factions.js # 多流派附加（v3）
 │       └── …
 ├── tools/
-│   ├── verify-*.mjs        # 31 个 verify 脚本（含 verify-data/device/recalc 等）
+│   ├── verify-*.mjs        # 36 个 verify 脚本（含 verify-data/device/recalc 等）
 │   └── validate-factions.js
 └── wrangler.toml             # Cloudflare Pages 本地预览（可选）
 ```
@@ -211,7 +214,7 @@ stg-game/
 | 性能补丁（导弹/碰撞/HUD） | ✅ |
 | 回放 / 成就 / 每日任务扩展 | ⏳ 后续迭代 |
 
-运行 `npm run verify`（31 个脚本）可自动检查模块、DOM、赛季钩子、目录结构、数据一致性（`verify-data`）、性能与设备分级断言。
+运行 `npm run verify`（36 个脚本）可自动检查模块、DOM、赛季钩子、目录结构、数据一致性（`verify-data`）、性能、设备分级与聚焦射击断言。
 
 ---
 

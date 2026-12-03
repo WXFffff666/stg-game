@@ -368,6 +368,12 @@ canvas {
   border-color: #ffaa00;
   box-shadow: 0 0 6px rgba(255,170,0,0.45);
 }
+.hud-weapon-slot.focused-weapon {
+  border-color: #ffdf55;
+  box-shadow: 0 0 0 2px rgba(255,221,0,0.28), 0 0 14px rgba(255,170,0,0.62);
+  transform: translateY(-2px);
+  z-index: 1;
+}
 .hud-weapon-passive-row {
   display: none; flex-direction: column; gap: 4px; align-items: center; margin-top: 2px;
 }

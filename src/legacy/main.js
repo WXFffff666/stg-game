@@ -647,7 +647,7 @@ let waveShopLastWave = 0;
       });
     }
 
-    // B6: 快速切换武器聚焦('1'-'6' 键) + 面板快捷键
+    // 快速切换武器聚焦('1'-'6' 键) + 面板快捷键
     // 使用一次性道具槽(消费 window.ActiveItemManager;无 API 时静默忽略)
     function _useActiveItemSlot(slotIdx) {
       if (game && game.isPaused) return;
@@ -682,14 +682,19 @@ let waveShopLastWave = 0;
           e.preventDefault();
           if (typeof window._toggleInRunShop === 'function') window._toggleInRunShop();
         }
-        // B6: 数字键查看武器信息（不再切换聚焦）
+        // 数字键聚焦武器：该武器射速 +30%，再次按同一键取消聚焦。
         if (e.key >= '1' && e.key <= '6' && !game.isPaused) {
           var slotIdx = parseInt(e.key) - 1;
           if (weaponManager && weaponManager.weaponSlots[slotIdx]) {
+            weaponManager.toggleFocusedSlot(slotIdx);
             var slot = weaponManager.weaponSlots[slotIdx];
             var wCfg = GAME_CONFIG.WEAPONS[slot.weaponId];
             if (wCfg && window.ui) {
-              window.ui.showToast((wCfg.icon || '🔫') + ' ' + wCfg.name + ' — ' + (wCfg.description || ''), 2000, '#ffdd00');
+              var focused = weaponManager.getFocusedSlot() === slotIdx;
+              if (window.ui._markWeaponBarDirty) window.ui._markWeaponBarDirty();
+              window.ui.showToast(focused
+                ? '🎯 聚焦 ' + (wCfg.icon || '🔫') + ' ' + wCfg.name + ' · 射速 +30%'
+                : '已取消武器聚焦 · 所有武器恢复齐射', 1800, focused ? '#ffdd00' : '#aaddff');
             }
           }
         }

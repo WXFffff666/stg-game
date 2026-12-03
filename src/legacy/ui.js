@@ -1715,8 +1715,17 @@ class UIManager {
         if (!el || el.classList.contains('empty')) return;
         var wId = el.dataset.weaponId;
         var cfg = (window.GAME_CONFIG && wId) ? window.GAME_CONFIG.WEAPONS[wId] : null;
+        var wm = window.weaponManager;
+        var slotIdx = Number(el.dataset.slotIdx);
+        if (wm && Number.isInteger(slotIdx) && typeof wm.toggleFocusedSlot === 'function') {
+          wm.toggleFocusedSlot(slotIdx);
+          if (window.ui && window.ui._markWeaponBarDirty) window.ui._markWeaponBarDirty();
+        }
         if (cfg && window.ui && typeof window.ui.showToast === 'function') {
-          window.ui.showToast((cfg.icon || '🔫') + ' ' + cfg.name + ' — ' + (cfg.description || ''), 2200, '#aaddff');
+          var focused = wm && wm.getFocusedSlot() === slotIdx;
+          window.ui.showToast(focused
+            ? '🎯 聚焦 ' + (cfg.icon || '🔫') + ' ' + cfg.name + ' · 射速 +30%'
+            : '已取消武器聚焦 · 所有武器恢复齐射', 1800, focused ? '#ffdd00' : '#aaddff');
         }
       });
     }
@@ -1733,6 +1742,7 @@ class UIManager {
         else if (w.level >= 5) rarityClass = ' rarity-2';
         else if (w.level >= 3) rarityClass = ' rarity-1';
         var wantClass = 'hud-weapon-slot' +
+          (focusedSlot === i ? ' focused-weapon' : '') +
           (fusionGlowSlots.indexOf(i) !== -1 ? ' fusion-glow' : '') + rarityClass;
         if (slot.className !== wantClass) slot.className = wantClass;
         slot.dataset.weaponId = w.id;
@@ -1757,7 +1767,8 @@ class UIManager {
         if (shortName.length > 5) shortName = shortName.slice(0, 5);
         if (nameNode.textContent !== shortName) nameNode.textContent = shortName;
         if (wCfg) {
-          slot.title = wCfg.name + '\n' + (wCfg.description || '');
+          slot.title = wCfg.name + '\n' + (wCfg.description || '') +
+            (focusedSlot === i ? '\n聚焦中：射速 +30% · 再按数字键或点击取消' : '\n点击或按数字键聚焦');
         }
 
         var cd = slot.querySelector('.weapon-cooldown-overlay');

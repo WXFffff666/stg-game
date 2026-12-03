@@ -792,6 +792,9 @@ class WeaponManager {
    * @param {number} dt - 以秒为单位的增量时间
    */
   update(dt) {
+    if (this.focusedSlot >= 0 && (!this.weaponSlots[this.focusedSlot] || this.focusedSlot >= (this.maxWeaponSlots || this.weaponSlots.length))) {
+      this.focusedSlot = -1;
+    }
     var stats = this._getStats();
     var dtMs = dt * 1000;
     var hasOrbital = false;
@@ -819,7 +822,8 @@ class WeaponManager {
       if (skillMgr) {
         effectiveFireRate *= skillMgr.getWeaponFireRateMult(slot.weaponId);
       }
-      // B6: 已取消聚焦射速加成 — 所有武器同时开火
+      // Focus fire trades some coverage for stronger single-target pressure.
+      if (this.focusedSlot === i) effectiveFireRate /= 1.3;
       if (effectiveFireRate < 30) effectiveFireRate = 30;
 
       // 每个槽位有自己独立的开火计时器

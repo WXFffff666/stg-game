@@ -65,7 +65,7 @@ export interface GameConfig {
  * 键顺序与 config.js 字面量一致（PERMANENT_UPGRADES 以生效的第二次定义为准）。
  */
 export const GAME_CONFIG = {
-  VERSION: '1.0.0',
+  VERSION: '3.0.1',
 
   BALANCE,
   SCENES,
