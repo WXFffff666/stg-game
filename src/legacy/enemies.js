@@ -383,15 +383,31 @@ class Enemy {
     // 统一按 baseChance 概率触发(不硬编码精英波 30%)
     if (Math.random() > (affixCfg.baseChance || 0.3)) return;
 
-    // 从配置的词缀池挑选,最多 maxAffixes 个
+    // 从配置的词缀池按权重抽取, 最多 maxAffixes 个
     const pool = (affixCfg.pool && affixCfg.pool.length) ? affixCfg.pool : this._getDefaultAffixPool();
     const maxAffixes = Math.max(1, affixCfg.maxAffixes || 2);
-    const shuffled = pool.slice().sort(() => Math.random() - 0.5);
-    const count = Math.min(maxAffixes, shuffled.length);
-    for (let i = 0; i < count; i++) {
-      const entry = shuffled[i];
-      if (!entry) continue;
-      const affix = this._buildAffix(entry);
+    const want = Math.min(maxAffixes, pool.length);
+    const pickedIds = [];
+    for (let n = 0; n < want; n++) {
+      // 加权无放回抽取: 配置里的 weight 决定稀有度, 此前被等概率打乱忽略
+      let totalWeight = 0;
+      for (let i = 0; i < pool.length; i++) {
+        const cand = pool[i];
+        if (!cand || pickedIds.indexOf(cand.id) >= 0) continue;
+        totalWeight += (cand.weight && cand.weight > 0) ? cand.weight : 1;
+      }
+      if (totalWeight <= 0) break;
+      let roll = Math.random() * totalWeight;
+      let chosen = null;
+      for (let i = 0; i < pool.length; i++) {
+        const cand = pool[i];
+        if (!cand || pickedIds.indexOf(cand.id) >= 0) continue;
+        roll -= (cand.weight && cand.weight > 0) ? cand.weight : 1;
+        if (roll <= 0) { chosen = cand; break; }
+      }
+      if (!chosen) break;
+      pickedIds.push(chosen.id);
+      const affix = this._buildAffix(chosen);
       if (affix && !this.affixes.find(a => a.id === affix.id)) {
         this.affixes.push(affix);
         affix.effect();

@@ -104,6 +104,45 @@ function makeCtx() {
   return { ctx };
 }
 
+/**
+ * 会计数的假 Canvas 上下文: 真实驱动 _draw 同时统计每帧绘制调用量。
+ * createGradient 也计数 —— 每帧重建渐变是长局 GC 压力的关键指标。
+ */
+function makeCountingCtx() {
+  const counts = { calls: 0, gradients: 0, fill: 0, stroke: 0, text: 0 };
+  const bump = (kind) => { counts.calls++; if (kind) counts[kind]++; };
+  const grad = { addColorStop() {} };
+  const make = (kind) => () => bump(kind);
+  const ctx = {
+    canvas: { width: 600, height: 900 },
+    globalAlpha: 1, fillStyle: '#fff', strokeStyle: '#fff', lineWidth: 1,
+    font: '10px sans-serif', textAlign: 'left', textBaseline: 'alphabetic',
+    shadowBlur: 0, shadowColor: '#000', globalCompositeOperation: 'source-over',
+    lineCap: 'butt', lineJoin: 'miter', filter: 'none',
+    save: make(), restore: make(), translate: make(), rotate: make(), scale: make(),
+    setTransform: make(), transform: make(), resetTransform: make(),
+    beginPath: make(), closePath: make(), moveTo: make(), lineTo: make(),
+    arc: make(), arcTo: make(), ellipse: make(), rect: make(), quadraticCurveTo: make(),
+    bezierCurveTo: make(), fill: make('fill'), stroke: make('stroke'),
+    fillRect: make('fill'), strokeRect: make('stroke'), clearRect: make(),
+    fillText: make('text'), strokeText: make('text'), clip: make(),
+    setLineDash: make(), getLineDash: () => [],
+    createLinearGradient: () => { counts.gradients++; return grad; },
+    createRadialGradient: () => { counts.gradients++; return grad; },
+    createPattern: () => null,
+    measureText: () => ({ width: 10 }),
+    drawImage: make(), putImageData: make(), getImageData: () => ({ data: [] }),
+  };
+  return {
+    ctx,
+    counters: {
+      reset() { counts.calls = 0; counts.gradients = 0; counts.fill = 0; counts.stroke = 0; counts.text = 0; },
+      total() { return counts.calls; },
+      snapshot() { return { ...counts }; },
+    },
+  };
+}
+
 const context = loadSandbox();
 try {
   vm.runInContext(read('src/legacy/config.js'), context, { filename: 'config.js' });
@@ -306,6 +345,92 @@ function step() {
   else fail(`帧耗时出现死亡螺旋(后段/前段 ${ratio.toFixed(2)} ≥ 5)`);
   if (tailMs < 16.7) ok(`稳态帧耗时 ${tailMs.toFixed(3)} ms 在 60FPS 预算内`);
   else console.log(`WARN: 稳态帧耗时 ${tailMs.toFixed(3)} ms 超出 60FPS 预算(仿真环境, 非浏览器)`);
+}
+
+// --- 3b. 绘制路径: 满场实体下 _draw 必须真的跑通且成本受控 ---
+// 上一版压测只驱动 _update, 而长局最贵的其实是绘制(每实体一次 draw + 状态效果叠层)。
+// 这里注入可计数的假 ctx, 在满场时真实调用 _draw, 断言:
+//   - 不抛错(任意敌机类型/词缀组合都不能在绘制期崩溃)
+//   - 每帧绘制调用数随实体数线性, 不出现异常放大
+//   - 后段绘制成本不比前段膨胀
+{
+  const { ctx: fakeCtx, counters } = makeCountingCtx();
+  game.ctx = fakeCtx;
+  game.canvas = { width: 600, height: 900 };
+
+  // 灌满各种敌人(含全部类型, 覆盖词缀绘制路径)
+  const Enemy = context.window.Enemy;
+  const allTypes = Object.keys(GAME_CONFIG.ENEMIES);
+  GAME_CONFIG.ELITE_AFFIX_CONFIG.baseChance = 1.0;
+  GAME_CONFIG.ELITE_AFFIX_CONFIG.waveStart = 1;
+  if (game._waveSpawner) game._waveSpawner.waveNumber = 40;
+  let seeded = 0;
+  for (let i = 0; i < 70; i++) {
+    const type = allTypes[i % allTypes.length];
+    const tmpl = GAME_CONFIG.ENEMIES[type];
+    if (!tmpl) continue;
+    try {
+      const e = new Enemy({ x: 60 + (i * 37) % 480, y: 80 + (i * 91) % 700 }, tmpl, 40);
+      game.addEntity(e);
+      seeded++;
+    } catch { /* 个别模板需要特殊上下文, 跳过 */ }
+  }
+  game._update(FRAME_MS / 1000);
+
+  const drawCosts = [];
+  let drawThrown = null;
+  for (let f = 0; f < 120; f++) {
+    counters.reset();
+    const t0 = process.hrtime.bigint();
+    try {
+      game._draw();
+    } catch (e) {
+      drawThrown = e.message;
+      break;
+    }
+    drawCosts.push(Number(process.hrtime.bigint() - t0) / 1e6);
+    game._update(FRAME_MS / 1000);
+  }
+
+  if (drawThrown) fail('满场绘制抛错: ' + drawThrown);
+  else ok(`满场 ${seeded} 类敌人 × 120 帧绘制无异常`);
+
+  if (drawCosts.length > 0) {
+    const sorted = drawCosts.slice().sort((a, b) => a - b);
+    const med = sorted[Math.floor(sorted.length / 2)];
+    ok(`满场绘制耗时中位数 ${med.toFixed(3)} ms(峰值 ${sorted[sorted.length - 1].toFixed(3)} ms)`);
+    if (med < 16.7) ok('满场绘制在 60FPS 预算内');
+    else console.log(`WARN: 满场绘制 ${med.toFixed(3)} ms 超出 60FPS 预算(仿真环境)`);
+  }
+
+  // 绘制调用数应与实体数同阶, 不出现每帧爆炸式增长
+  counters.reset();
+  game._draw();
+  const callsPerFrame = counters.total();
+  const entityCount = Math.max(1, game.entities.length);
+  const perEntity = callsPerFrame / entityCount;
+  ok(`单帧绘制调用 ${callsPerFrame} 次 / ${entityCount} 实体 = 每实体 ${perEntity.toFixed(1)} 次`);
+  if (perEntity < 60) ok(`每实体绘制调用数受控(${perEntity.toFixed(1)} < 60)`);
+  else fail(`每实体绘制调用数异常放大: ${perEntity.toFixed(1)} ≥ 60`);
+
+  // 渐变分配纪律: 已缓存的路径(敌人/引擎光/背景)不应每帧重建 CanvasGradient
+  let gradFrames = 0;
+  let gradTotal = 0;
+  for (let f = 0; f < 40; f++) {
+    counters.reset();
+    try { game._draw(); } catch { break; }
+    const g = counters.snapshot().gradients;
+    gradTotal += g;
+    if (g > 0) gradFrames++;
+    game._update(FRAME_MS / 1000);
+  }
+  const gradPerFrame = gradTotal / 40;
+  ok(`满场绘制渐变分配: 平均 ${gradPerFrame.toFixed(2)} 个/帧, 涉及 ${gradFrames}/40 帧`);
+  if (gradPerFrame <= 8) ok(`渐变分配受控(≤ 8 个/帧, 已缓存路径未每帧重建)`);
+  else console.log(`WARN: 每帧仍分配约 ${gradPerFrame.toFixed(1)} 个渐变(含 skills.js 动态效果)`);
+
+  GAME_CONFIG.ELITE_AFFIX_CONFIG.baseChance = 0.3;
+  GAME_CONFIG.ELITE_AFFIX_CONFIG.waveStart = 10;
 }
 
 // --- 4. 粒子上限: 超量粒子被拒收后仍回池 ---

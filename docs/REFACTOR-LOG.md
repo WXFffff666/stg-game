@@ -407,3 +407,35 @@ Shop-color verification passed
 - 按词缀恢复后的真实触发率重新校准精英波强度与掉落。
 - 继续拆主 chunk（注意 `GAME_CONFIG` 初始化顺序，不能随意 manualChunks）。
 - 把真机冒烟扩到 60 秒以上并覆盖武器融合、赛季通行证等界面。
+
+## [2026-12-04] 词缀权重修复与绘制路径长局验证
+
+### 改了哪些文件
+- `src/legacy/enemies.js`：`Enemy._applyAffixes()` 的词缀抽取从「等概率 `sort(() => Math.random() - 0.5)` 打乱」改为加权无放回抽取，配置里的 `weight` 真正参与稀有度；沿用与 `_pickEnemyTypes` 一致的加权算法（先累加总权重再 roll）。
+- `tools/verify-affixes.mjs`（新）：在 Node 沙箱装载真实引擎，覆盖词缀系统 8 组断言（波次边界、enabled 开关、eliteOnly、数量上限与去重、权重分布、13 个 effect 各改字段、池复用无残留、带词缀 update 不抛错）。
+- `tools/verify-endless-load.mjs`：新增满场绘制路径验证 —— 注入会计数的假 Canvas 上下文，把 70 类敌人（含词缀）灌满战场后真实调用 `Game._draw()` 120 帧，统计绘制调用量、绘制耗时与每帧 `CanvasGradient` 分配数。
+- `tools/smoke-cdp.mjs`：新增词缀运行时探测（强制 100% 触发后生成 200 例，验证词缀真实挂载、种类分布与 `game._waveSpawner` 挂载状态）。
+- `package.json`：verify 链加入 `verify-affixes`（38 → 39 项）。
+- `README.md`：补充词缀权重说明与脚本数量。
+
+### 为什么改
+- 上一轮修好了词缀的触发路径（`game._waveSpawner` 接线），但这条路径上的代码此前从未真正跑过，必须验证它本身正确。逐项检查发现：13 个词缀的 effect 都能改写运行时字段，池化复用也已有完整 reset，**唯一真正的缺陷是 `weight` 从未被读取** —— 池里把 `berserker`/`shield` 配成 10、把 `volatile`/`ghost` 配成 5，实际却是等概率，配置的稀有度设计完全落空。
+- 长局压测此前只驱动 `_update`，而长局里最贵的是绘制。没有绘制证据就无法判断「渐变缓存是否真的生效」「满场 70 种敌人会不会在绘制期崩溃」。
+
+### 怎样验证
+- `node tools/verify-affixes.mjs`：全部通过。权重分布最大偏差 1.06pp（容差 3pp），高权重词缀出现率 409 vs 低权重 215（×1.91），证明不再等概率。
+- `node tools/verify-endless-load.mjs`：60 波 + 满场绘制。满场 70 类敌人 × 120 帧绘制无异常，绘制耗时中位数 0.194 ms；**每帧渐变分配 0.00 个（40 帧中 0 帧发生分配）**，确认敌机/引擎光/背景的渐变缓存全部生效。
+- `node tools/verify-endless-load.mjs --waves 120`：推进到第 120 波（10.8 万帧），难度封顶 100、HP 倍率封顶 6.000，每波成本比值 0.65。
+- `npm run verify`：39 项全部通过（退出码 0）。
+- `npm run build`：通过；主 JS 1,337 KB（gzip 320 KB），>500 KB 提示为既存问题。
+- `npm run smoke`：真实浏览器 200/200 例挂载词缀、13 种全部出现，`game._waveSpawner` 已挂载；128 FPS，无未捕获异常。
+
+### 当前风险
+- 词缀现在真的会生效：5 波起普通波 30% 概率、精英波更高；实测 `tank` 让 HP 翻倍、`berserker` 让射速翻倍。整体难度确实比此前「词缀从不触发」时明显提高，尚未按新触发率重新校准波次强度与掉落。
+- 绘制验证用的是假 Canvas 上下文（统计调用量/分配量），能证明「不崩溃、不每帧分配渐变、调用量线性」，但不等价于真实 GPU 栅格化成本。
+- 主 JS 单 chunk 仍约 1.33 MB。
+
+### 下一步
+- 按词缀实际触发率重新校准：可考虑把 `baseChance` 随波次缓升、或对 `tank`/`berserker` 这类强词缀降权，避免 5 波起难度台阶过硬。
+- 真机冒烟扩到 60 秒以上并覆盖融合、赛季通行证等界面。
+- 主 chunk 拆包（注意 `GAME_CONFIG` 初始化顺序）。

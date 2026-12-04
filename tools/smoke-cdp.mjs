@@ -246,6 +246,46 @@ try {
   if (lateErrs.length) bad('运行期异常: ' + lateErrs.slice(0, 3).join(' | '));
   else ok('运行期无未捕获异常');
 
+  // --- 词缀系统: 强制 100% 触发, 在真实浏览器里生成敌人并确认词缀真的挂上 ---
+  const affixProbe = await cdp.evaluate(`(function(){
+    var CFG = window.GAME_CONFIG, Enemy = window.Enemy, g = window.game;
+    if (!CFG || !Enemy || !g) return { error: 'runtime not ready' };
+    var saved = {
+      chance: CFG.ELITE_AFFIX_CONFIG.baseChance,
+      start: CFG.ELITE_AFFIX_CONFIG.waveStart,
+      enabled: CFG.ELITE_AFFIX_CONFIG.enabled
+    };
+    CFG.ELITE_AFFIX_CONFIG.baseChance = 1.0;
+    CFG.ELITE_AFFIX_CONFIG.waveStart = 1;
+    CFG.ELITE_AFFIX_CONFIG.enabled = true;
+    var seen = {}, withAffix = 0, thrown = null;
+    for (var i = 0; i < 200; i++) {
+      try {
+        var e = new Enemy({x: 300, y: 200}, CFG.ENEMIES.small, 0);
+        if (e.affixes && e.affixes.length) {
+          withAffix++;
+          for (var k = 0; k < e.affixes.length; k++) seen[e.affixes[k].id] = (seen[e.affixes[k].id] || 0) + 1;
+        }
+      } catch (err) { thrown = err.message; break; }
+    }
+    CFG.ELITE_AFFIX_CONFIG.baseChance = saved.chance;
+    CFG.ELITE_AFFIX_CONFIG.waveStart = saved.start;
+    CFG.ELITE_AFFIX_CONFIG.enabled = saved.enabled;
+    return { withAffix: withAffix, distinct: Object.keys(seen).length, ids: Object.keys(seen), thrown: thrown,
+             waveSpawnerMounted: !!(window.game && window.game._waveSpawner) };
+  })()`);
+  console.log('affixProbe:', JSON.stringify(affixProbe));
+  if (affixProbe && affixProbe.error) bad('词缀探测失败: ' + affixProbe.error);
+  else if (affixProbe && affixProbe.thrown) bad('词缀生成抛错: ' + affixProbe.thrown);
+  else {
+    if (affixProbe.withAffix >= 150) ok(`词缀已真实挂载: 200 例中 ${affixProbe.withAffix} 例带词缀`);
+    else bad(`词缀未生效: 仅 ${affixProbe.withAffix}/200 例带词缀`);
+    if (affixProbe.distinct >= 8) ok(`词缀种类丰富: ${affixProbe.distinct} 种(${affixProbe.ids.slice(0, 6).join(',')}…)`);
+    else bad(`词缀种类过少: ${affixProbe.distinct}`);
+  }
+  if (affixProbe && affixProbe.waveSpawnerMounted) ok('game._waveSpawner 已在运行时挂载(词缀读取路径可用)');
+  else bad('game._waveSpawner 未挂载 — 词缀仍不会触发');
+
   // --- 长局观察: 快进到高波次, 检查实体与帧率是否守住 ---
   const soak = await cdp.evaluate(`(function(){
     var g = window.game;

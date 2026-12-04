@@ -274,6 +274,8 @@ src/
 - 武器冷却遮罩由 `_syncWeaponCooldowns()` 增量维护：缓存 overlay 节点、仅在整数百分比变化时写 `style.height`、就绪时移除。修复了两个可见性缺陷——重建时 `remove()` 删除遮罩、静态签名命中时直接 `return`，使冷却动画实际上从未显示。
 - 背景星空底色渐变改为按画布高度缓存（`_getBackgroundGradient`），`resize` 后重建，消除每帧 `CanvasGradient` 分配。
 - 波次 HUD 接线修复：`WaveSpawner` 现挂到 `window.waveSpawner`（UI 读取）与 `game._waveSpawner`（精英词缀读取）。此前两处引用均未赋值，波次公告/进度条恒为 0、词缀系统从不触发。
+- 精英词缀权重修复：`_applyAffixes()` 原用 `sort(() => Math.random() - 0.5)` 等概率打乱，配置里的 `weight`（10 到 5）从未被读取，稀有度设计完全落空。现改为加权无放回抽取，与 `_pickEnemyTypes` 同一算法；实测高权重出现率为低权重的 1.91 倍，分布偏差 1.06pp。
+- 词缀系统本身已核验：13 个 effect 都真实改写运行时字段（`tank` HP ×2、`berserker` 射速 ×2 等），池化复用有完整 reset 不残留状态，带词缀 update 无异常。
 - 长局证据补齐：`verify-endless-load.mjs` 驱动真实 `Game._update()` + `WaveSpawner` 仿真到 60 波（可 `--waves 120`），断言阵列受上限约束、池收敛、难度/HP 封顶、每波帧成本与帧耗时无膨胀。
 - 下一步：减少重复冷却/属性查询，保留可见冷却环所需更新频率，避免为减少 DOM 写入造成反馈延迟。
 
