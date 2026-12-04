@@ -246,6 +246,67 @@ try {
   if (lateErrs.length) bad('运行期异常: ' + lateErrs.slice(0, 3).join(' | '));
   else ok('运行期无未捕获异常');
 
+  // --- 非战斗界面: 逐个打开并检查是否真的渲染出内容 ---
+  // 这些界面都是动态生成的(innerHTML / createElement), 最容易的失败模式是
+  // 「界面打开了但一片空白」——只有真的去数节点才能发现。
+  const screens = [
+    { id: 'codex-screen', open: `window.ui && window.ui.showCodex && window.ui.showCodex()`, label: '图鉴',
+      content: '#codex-content', expect: 'tab' },
+    { id: 'meta-shop-screen', open: `window.ui && window.ui.showMetaShop && window.ui.showMetaShop()`, label: '商店',
+      content: '#meta-shop-items', expect: 'item' },
+    { id: 'season-pass-screen', open: `(function(){ var b=document.getElementById('btn-season-pass'); if(b){b.click();return true;} return false; })()`, label: '赛季通行证',
+      content: '#season-pass-list', expect: 'item' },
+    { id: 'leaderboard', open: `window.ui && window.ui.showLeaderboard && window.ui.showLeaderboard()`, label: '排行榜',
+      content: '#lb-list', expect: 'any' },
+    // 设置界面是静态标记, 用 querySelectorAll 全部计数(单个 querySelector 只会取到第一个)
+    { id: 'settings-screen', open: `(function(){ var b=document.getElementById('btn-settings'); if(b){b.click();return true;} return false; })()`, label: '设置',
+      content: '#settings-screen .setting-item', all: true, expect: 'setting' },
+    // 背包没有 showBackpack, 真实入口是工具栏/键盘共用的 toggleBackpack
+    { id: 'backpack-screen', open: `(function(){ if(!window.ui || typeof window.ui.toggleBackpack!=='function') return false; window.ui.toggleBackpack(); return true; })()`, label: '背包',
+      content: '#backpack-screen', expect: 'any' },
+  ];
+
+  for (const s of screens) {
+    const r = await cdp.evaluate(`(function(){
+      var opened = false, err = null;
+      try { opened = ${s.open}; } catch (e) { err = e.message; }
+      var el = document.getElementById('${s.id}');
+      var visible = el ? (el.style.display !== 'none' && el.getClientRects().length > 0) : false;
+      var nodes = 0, text = 0, contentFound = false;
+      if (${s.all ? 'true' : 'false'}) {
+        var list = document.querySelectorAll('${s.content}');
+        contentFound = list.length > 0;
+        nodes = list.length;
+        for (var i = 0; i < list.length; i++) text += (list[i].textContent || '').trim().length;
+      } else {
+        var content = document.querySelector('${s.content}');
+        contentFound = !!content;
+        if (content) {
+          nodes = content.childElementCount !== undefined ? content.childElementCount : (content.children ? content.children.length : 0);
+          if (nodes === 0 && content.children) nodes = content.children.length;
+          text = (content.textContent || '').trim().length;
+        }
+      }
+      return { opened: !!opened, err: err, exists: !!el, visible: visible,
+               contentFound: contentFound, nodes: nodes, textLen: text };
+    })()`);
+    if (r.err) { bad(`${s.label}: 打开时抛错 ${r.err}`); continue; }
+    if (!r.exists) { bad(`${s.label}: 容器 #${s.id} 不存在`); continue; }
+    if (!r.visible) { bad(`${s.label}: 界面未显示(opened=${r.opened})`); continue; }
+    if (!r.contentFound) { bad(`${s.label}: 内容容器 ${s.content} 不存在`); continue; }
+    if (r.nodes < 1 && r.textLen < 10) { bad(`${s.label}: 界面打开但内容为空白(nodes=${r.nodes} textLen=${r.textLen})`); continue; }
+    ok(`${s.label}: 已渲染 ${r.nodes} 个节点 / ${r.textLen} 字`);
+    // 关闭, 避免影响后续界面
+    await cdp.evaluate(`(function(){
+      var ui = window.ui;
+      if (ui && typeof ui.hideAllScreens === 'function') { ui.hideAllScreens(); }
+      var m = document.getElementById('menu-screen');
+      if (m) m.style.display = 'flex';
+      return true;
+    })()`);
+    await sleep(200);
+  }
+
   // --- 词缀系统: 强制 100% 触发, 在真实浏览器里生成敌人并确认词缀真的挂上 ---
   const affixProbe = await cdp.evaluate(`(function(){
     var CFG = window.GAME_CONFIG, Enemy = window.Enemy, g = window.game;
@@ -364,6 +425,23 @@ try {
   const soak = await cdp.evaluate(`(function(){
     var g = window.game;
     if (!g || !g.player) return { error: 'not in gameplay' };
+
+    // 上面的界面探测会打开商店/排行榜等界面, 这些界面会暂停游戏。
+    // 压测前必须把状态恢复成「战斗进行中」, 否则 _update 不跑, 注入的敌人会被堆在 pendingAdd 里。
+    if (typeof g.resume === 'function') { try { g.resume(); } catch (e) {} }
+    g.isPaused = false;
+    g.scene = (window.GAME_CONFIG && window.GAME_CONFIG.SCENES) ? window.GAME_CONFIG.SCENES.GAMEPLAY : g.scene;
+    var hud = document.getElementById('hud');
+    if (hud) hud.style.display = 'flex';
+    var menu = document.getElementById('menu-screen');
+    if (menu) menu.style.display = 'none';
+    var pauseOverlay = document.getElementById('pause-overlay');
+    if (pauseOverlay) pauseOverlay.style.display = 'none';
+    // 让 pendingAdd 立即落地, 确认实体管线真的是通的
+    g._update(0.0167);
+    if ((g.enemies || []).length === 0 && (g.entities || []).length === 0) {
+      return { error: 'after resume the entity pipeline is still empty' };
+    }
     // 开无尽并观察真实波次推进(waveSpawner 是 main.js 模块内变量, 波次从 HUD 读取)
     g.__endlessMode = true;
 
