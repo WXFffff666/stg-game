@@ -370,3 +370,40 @@ Shop-color verification passed
 ### 怎样验证
 - `node tools/verify-loop.mjs`：通过真实方法体加假时钟断言，验证仅创建单个淡出计时器、空闲 tick 不清除重设、新连击仍可恢复提示。
 - 同一脚本确认增益栏复用条目与签名缓存，不在 HUD tick 中 stringify 临时快照；假 DOM 行为断言验证冷却环与实体槽同步。
+
+## [2026-12-04] 波次 HUD 接线修复、渲染热路径与冷却可见性
+
+### 改了哪些文件
+- `src/legacy/main.js`：开战时把 `WaveSpawner` 同时挂到 `window.waveSpawner`（UI 读取）与 `game._waveSpawner`（精英词缀读取），退出战斗时一并清空；星空背景渐变改为按画布高度缓存的 `_getBackgroundGradient()`，不再每帧 `createLinearGradient`。
+- `src/legacy/ui.js`：`updateHUD()` 改为从 `window.waveSpawner` 安全读取波次生成器；HP 颜色与低血量警告改为分段缓存；武器冷却百分比抽成 `_weaponCooldownPct()` 方法并复用每 tick 射速 `Map`；新增 `_syncWeaponCooldowns()` 增量维护冷却遮罩（缓存 overlay 节点，不再每 tick `querySelector`）。
+- `src/legacy/enemies.js`：`splitMaster`、`marksman`、`flyingSwarm`、`timeBomb` 四种此前复用通用绘制函数的敌机新增专属矢量轮廓 `_drawSplitMaster` / `_drawMarksman` / `_drawFlyingSwarm` / `_drawTimeBomb`，并接入绘制分发。
+- `tools/verify-loop.mjs`：新增背景渐变缓存、HP/低血量段位缓存、武器冷却同步（含假 DOM 运行时行为）、波次生成器接线共 4 组断言。
+- `tools/verify-render.mjs`：新增四种敌机专属轮廓的分发与「已脱离通用绘制」断言。
+- `tools/verify-enemy-art.mjs`（新）：在 Node 沙箱装载 `config.js` + `enemies.js`，用假 Canvas 上下文真实执行 `Enemy.draw()`，断言四种轮廓不抛错、图元指纹互不相同、与旧通用函数不同、绘制期无渐变/粒子分配、定时炸弹引信环随引爆状态变化。
+- `tools/verify-endless-load.mjs`（新）：驱动真实 `Game._update()` 与 `WaveSpawner` 仿真长局，默认 60 波（可 `--waves 120`），断言实体/敌机数组受上限约束、敌机池收敛、难度与 HP 倍率封顶、分批发散队列无残留、每波帧成本无膨胀、帧耗时无死亡螺旋。
+- `tools/smoke-cdp.mjs`（新）：本机 Chrome + CDP 真机冒烟，自动走完 角色→流派→天赋→起始武器 流程进入战斗，采样 FPS/实体/背景像素/冷却遮罩/敌机绘制/控制台异常，并做 12 秒长局观察。
+- `package.json`：`verify` 链加入 `verify-enemy-art` 与 `verify-endless-load`（36 → 38 项），新增 `npm run smoke`。
+- `README.md`：同步性能项、敌人轮廓、波次 HUD、verify 脚本数量与长局加压用法。
+
+### 为什么改
+- 浏览器实测发现 `window.waveSpawner` 与 `game._waveSpawner` 都没有被赋值：UI 的波次公告/进度条一直读不到生成器（波次恒为 0），精英词缀系统同样因 `game._waveSpawner` 恒为 `undefined` 而从不触发。这是两个「代码在、功能不在」的静默失效。
+- 背景星空底色渐变原本每帧重建 `CanvasGradient`，是长局里稳定存在的 GC 压力源。
+- 武器栏重建时用 `cd.remove()` 删掉冷却遮罩，而静态签名命中时又直接 `return`，导致冷却动画实际上永远不可见——玩家看不到武器何时就绪。
+- `splitMaster` / `marksman` / `flyingSwarm` / `timeBomb` 与其它单位共用绘制函数，外形无法传达「会分裂 / 站桩狙击 / 蜂群 / 延时爆炸」的威胁差异。
+
+### 怎样验证
+- `npm run verify`：38 个脚本全部通过（退出码 0），其中新增的 `verify-enemy-art` 与 `verify-endless-load` 一并通过。
+- `node tools/verify-endless-load.mjs --waves 120`：推进到第 120 波、约 10.4 万帧；难度封顶 100、HP 倍率封顶 6.000，每波帧成本后段/前段 0.66，帧耗时中位数前段 0.012ms → 后段 0.012ms。
+- `npm run build`：退出码 0；主 JS 1,337 KB（gzip 320 KB），仍有 >500 KB 提示（既存，非本轮回归）。
+- `npm run smoke`（本地 `vite preview` + 无头 Chrome）：进入战斗后 104–129 FPS，实体 38–110，背景像素非纯黑，武器冷却遮罩可见（实测 17%/92%），四种敌机在真实浏览器中绘制成功，运行期无未捕获异常；波次读数从修复前的 `-1` 变为 `1`。
+- 修复前后对照：同一冒烟脚本在修复前 `wave: -1`、`samples: []`；修复后 `wave: 1`，波次公告可正常触发。
+
+### 当前风险
+- 长局验证是 Node 仿真（真实引擎逻辑 + 假时间），不等价于真机数小时挂机；浏览器侧只做了 12 秒窗口观察。
+- 精英词缀修复后会在 5 波起真正生效，实际难度体感会比此前更硬，尚未按新触发率重新调平衡。
+- 主 JS 单 chunk 仍约 1.33 MB，未做模块拆包。
+
+### 下一步
+- 按词缀恢复后的真实触发率重新校准精英波强度与掉落。
+- 继续拆主 chunk（注意 `GAME_CONFIG` 初始化顺序，不能随意 manualChunks）。
+- 把真机冒烟扩到 60 秒以上并覆盖武器融合、赛季通行证等界面。

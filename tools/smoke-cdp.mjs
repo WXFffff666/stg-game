@@ -1,0 +1,322 @@
+/**
+ * smoke-cdp.mjs — 用本机 Chrome(CDP)做真机冒烟:加载构建产物,进入战斗,
+ * 采样 FPS/实体数/背景像素/冷却遮罩/控制台错误。
+ *
+ * 用法: node tools/smoke-cdp.mjs [url]
+ * 依赖: 本机 Chrome + Node 内置 WebSocket(无需 npm 包)
+ */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+
+const URL_UNDER_TEST = process.argv[2] || 'http://localhost:4173/';
+const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const PORT = 9333;
+const profileDir = path.join(os.tmpdir(), 'stg-smoke-profile-' + Date.now());
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+function launch() {
+  const args = [
+    '--headless=new', '--disable-gpu-sandbox', '--no-first-run', '--no-default-browser-check',
+    '--disable-extensions', '--mute-audio', '--hide-scrollbars',
+    '--remote-debugging-port=' + PORT,
+    '--user-data-dir=' + profileDir,
+    '--window-size=1280,900',
+    'about:blank',
+  ];
+  const child = spawn(CHROME, args, { stdio: 'ignore', detached: false });
+  return child;
+}
+
+async function fetchJson(url, tries = 40) {
+  for (let i = 0; i < tries; i++) {
+    try {
+      const res = await fetch(url);
+      if (res.ok) return await res.json();
+    } catch { /* retry */ }
+    await sleep(250);
+  }
+  throw new Error('CDP not reachable: ' + url);
+}
+
+class Cdp {
+  constructor(ws) { this.ws = ws; this.id = 0; this.pending = new Map(); this.events = []; }
+  static async connect(wsUrl) {
+    const ws = new WebSocket(wsUrl);
+    await new Promise((resolve, reject) => { ws.onopen = resolve; ws.onerror = reject; });
+    const cdp = new Cdp(ws);
+    ws.onmessage = (ev) => {
+      const msg = JSON.parse(ev.data);
+      if (msg.id && cdp.pending.has(msg.id)) {
+        const { resolve, reject } = cdp.pending.get(msg.id);
+        cdp.pending.delete(msg.id);
+        msg.error ? reject(new Error(JSON.stringify(msg.error))) : resolve(msg.result);
+      } else if (msg.method) {
+        cdp.events.push(msg);
+      }
+    };
+    return cdp;
+  }
+  send(method, params = {}) {
+    const id = ++this.id;
+    this.ws.send(JSON.stringify({ id, method, params }));
+    return new Promise((resolve, reject) => {
+      this.pending.set(id, { resolve, reject });
+      setTimeout(() => { if (this.pending.delete(id)) reject(new Error('timeout: ' + method)); }, 20000);
+    });
+  }
+  async evaluate(expression) {
+    const r = await this.send('Runtime.evaluate', {
+      expression, returnByValue: true, awaitPromise: true, userGesture: true,
+    });
+    if (r.exceptionDetails) throw new Error('eval: ' + JSON.stringify(r.exceptionDetails.exception?.description || r.exceptionDetails.text));
+    return r.result.value;
+  }
+  close() { try { this.ws.close(); } catch { /* ignore */ } }
+}
+
+let child, cdp, failures = 0;
+const ok = (m) => console.log('OK:', m);
+const bad = (m) => { console.error('FAIL:', m); failures++; };
+
+try {
+  child = launch();
+  const tabs = await fetchJson(`http://127.0.0.1:${PORT}/json/list`);
+  const target = tabs.find((t) => t.type === 'page');
+  cdp = await Cdp.connect(target.webSocketDebuggerUrl);
+  await cdp.send('Page.enable');
+  await cdp.send('Runtime.enable');
+  await cdp.send('Log.enable');
+
+  await cdp.send('Page.navigate', { url: URL_UNDER_TEST });
+  await sleep(2500);
+
+  const errs = cdp.events
+    .filter((e) => e.method === 'Runtime.exceptionThrown' || (e.method === 'Log.entryAdded' && e.params.entry.level === 'error'))
+    .map((e) => JSON.stringify(e.params).slice(0, 300));
+  if (errs.length) bad('控制台错误: ' + errs.slice(0, 3).join(' | '));
+  else ok('加载期无控制台错误');
+
+  // 启动游戏: 直接调用内部开战入口
+  const started = await cdp.evaluate(`(function(){
+    try {
+      if (typeof window.startGame === 'function') { window.startGame(); return 'startGame'; }
+      var btn = document.getElementById('btn-start');
+      if (btn) { btn.click(); return 'btn-start'; }
+      return 'none';
+    } catch (e) { return 'err:' + e.message; }
+  })()`);
+  if (started === 'none' || String(started).startsWith('err:')) bad('无法进入战斗: ' + started);
+  else ok('已触发开战入口: ' + started);
+
+  await sleep(1200);
+
+  // 逐层推进真实 UI: 角色 -> 流派 -> 天赋 -> 起始武器 -> 战斗
+  const steps = [
+    ['角色选择', "document.querySelector('#character-select .character-card:not(.locked)')"],
+    ['流派选择', "document.querySelector('#char-select .char-card')"],
+    ['天赋确认', "document.getElementById('btn-talent-confirm')"],
+    ['起始武器', "document.querySelector('.loadout-confirm')"],
+  ];
+  for (const [label, selector] of steps) {
+    const r = await cdp.evaluate(`(function(){
+      var el = ${selector};
+      if (!el) return 'missing';
+      if (el.offsetParent === null && el.getClientRects().length === 0) return 'hidden';
+      el.click();
+      return 'clicked';
+    })()`);
+    if (r === 'clicked') ok(`${label}: 已点击`);
+    else bad(`${label}: ${r}`);
+    await sleep(900);
+  }
+
+  await sleep(1800);
+
+  // 状态采样
+  const state = await cdp.evaluate(`(function(){
+    var g = window.game || {};
+    return {
+      scene: g.scene,
+      running: !!g.isRunning,
+      entities: (g.entities||[]).length,
+      enemies: (g.enemies||[]).length,
+      particles: (g.particles||[]).length,
+      player: !!(g.player && g.player.active),
+      hasBackdrop: typeof g._drawBackground === 'function',
+      hasUI: !!window.ui,
+    };
+  })()`);
+  console.log('state:', JSON.stringify(state));
+  if (!state.player) bad('玩家未生成(可能仍在选择界面)');
+  else ok('玩家已进入战场');
+  if (!state.hasBackdrop) bad('背景绘制钩子未注册');
+  else ok('背景绘制钩子已注册');
+
+  // 强制进入无尽模式并快进一段时间, 观察长局实体/帧耗时
+  const perf = await cdp.evaluate(`(function(){
+    var t0 = performance.now();
+    var frames = 0;
+    return new Promise(function(resolve){
+      function tick(){
+        frames++;
+        if (performance.now() - t0 > 2000) {
+          var g = window.game || {};
+          resolve({
+            fps: Math.round(frames / ((performance.now()-t0)/1000)),
+            entities: (g.entities||[]).length,
+            enemies: (g.enemies||[]).length,
+            particles: (g.particles||[]).length,
+            playerBullets: (g.playerBullets||[]).length,
+            enemyBullets: (g.enemyBullets||[]).length,
+            frameMs: window._perfStats ? window._perfStats.drawMs : null
+          });
+          return;
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    });
+  })()`);
+  console.log('perf:', JSON.stringify(perf));
+  if (perf && perf.fps > 20) ok(`战斗中帧率 ${perf.fps} FPS(实体 ${perf.entities})`);
+  else bad('战斗中帧率过低: ' + JSON.stringify(perf));
+
+  // 背景像素: 采样画布上部, 不应为纯黑
+  const bg = await cdp.evaluate(`(function(){
+    var c = document.getElementById('game-canvas');
+    if (!c) return null;
+    var ctx = c.getContext('2d');
+    var data = ctx.getImageData(Math.floor(c.width*0.5), Math.floor(c.height*0.05), 1, 1).data;
+    return [data[0], data[1], data[2], data[3]];
+  })()`);
+  console.log('bgPixel:', JSON.stringify(bg));
+  if (bg && (bg[0] + bg[1] + bg[2]) > 0) ok('背景已有星空渐变(非纯黑)');
+  else bad('背景为纯黑(渐变星空未绘制)');
+
+  // 武器冷却遮罩: 装备后应有 overlay 或明确无冷却
+  const cd = await cdp.evaluate(`(function(){
+    var grid = document.getElementById('weapon-grid');
+    if (!grid) return { error: 'no grid' };
+    var slots = grid.children.length;
+    var overlays = grid.querySelectorAll('.weapon-cooldown-overlay').length;
+    var heights = [];
+    for (var i=0;i<grid.children.length;i++){
+      var o = grid.children[i].querySelector('.weapon-cooldown-overlay');
+      heights.push(o ? o.style.height : null);
+    }
+    return { slots: slots, overlays: overlays, heights: heights };
+  })()`);
+  console.log('cooldown:', JSON.stringify(cd));
+  if (cd && cd.slots > 0) ok(`武器 HUD 存在 ${cd.slots} 个槽位, 冷却遮罩 ${cd.overlays} 个`);
+  else bad('武器 HUD 槽位缺失: ' + JSON.stringify(cd));
+
+  // 每种敌机轮廓能否真实绘制(通过注入假上下文直接调用)
+  const art = await cdp.evaluate(`(function(){
+    var Enemy = window.Enemy;
+    if (!Enemy || !window.GAME_CONFIG) return { error: 'no Enemy class' };
+    var types = ['splitMaster','marksman','flyingSwarm','timeBomb'];
+    var out = {};
+    var canvas = document.createElement('canvas');
+    canvas.width = 600; canvas.height = 900;
+    var ctx = canvas.getContext('2d');
+    for (var i=0;i<types.length;i++){
+      var t = types[i];
+      try {
+        var tmpl = window.GAME_CONFIG.ENEMIES[t];
+        var e = new Enemy({x:300,y:200}, tmpl, 0);
+        e.moveTimer = 500;
+        e.draw(ctx);
+        out[t] = 'ok';
+      } catch (err) { out[t] = 'err:' + err.message; }
+    }
+    return out;
+  })()`);
+  console.log('art:', JSON.stringify(art));
+  for (const [k, v] of Object.entries(art || {})) {
+    if (v === 'ok') ok(`${k} 在真实浏览器中绘制成功`);
+    else bad(`${k} 在真实浏览器中绘制失败: ${v}`);
+  }
+
+  const lateErrs = cdp.events
+    .filter((e) => e.method === 'Runtime.exceptionThrown')
+    .map((e) => JSON.stringify(e.params).slice(0, 240));
+  if (lateErrs.length) bad('运行期异常: ' + lateErrs.slice(0, 3).join(' | '));
+  else ok('运行期无未捕获异常');
+
+  // --- 长局观察: 快进到高波次, 检查实体与帧率是否守住 ---
+  const soak = await cdp.evaluate(`(function(){
+    var g = window.game;
+    if (!g || !g.player) return { error: 'not in gameplay' };
+    // 开无尽并观察真实波次推进(waveSpawner 是 main.js 模块内变量, 波次从 HUD 读取)
+    g.__endlessMode = true;
+    var waveEl = document.getElementById('wave-display');
+    // 波次公告会淡出清空文本, 优先读 UIManager 记录的最近波次
+    function readWave(){
+      var ui = window.ui;
+      if (ui && typeof ui._lastWaveNumber === 'number' && ui._lastWaveNumber > 0) return ui._lastWaveNumber;
+      if (waveEl) {
+        var m = /(\\d+)/.exec(waveEl.textContent || '');
+        if (m) return Number(m[1]);
+      }
+      return -1;
+    }
+    var t0 = performance.now();
+    var frames = 0;
+    var samples = [];
+    var lastWave = readWave();
+    return new Promise(function(resolve){
+      function tick(){
+        frames++;
+        var w = readWave();
+        if (w !== lastWave && w > 0) {
+          lastWave = w;
+          samples.push({ wave: w, entities: (g.entities||[]).length, t: Math.round(performance.now()-t0) });
+        }
+        var elapsed = performance.now() - t0;
+        if (elapsed > 12000) {
+          resolve({
+            fps: Math.round(frames / (elapsed/1000)),
+            entities: (g.entities||[]).length,
+            enemies: (g.enemies||[]).length,
+            particles: (g.particles||[]).length,
+            playerBullets: (g.playerBullets||[]).length,
+            enemyBullets: (g.enemyBullets||[]).length,
+            enemyPool: g.enemyPool ? g.enemyPool.length : -1,
+            particlePool: g.particlePool ? g.particlePool.length : -1,
+            wave: lastWave,
+            difficulty: g.difficulty,
+            hpMultiplier: g.hpMultiplier,
+            samples: samples.slice(-6)
+          });
+          return;
+        }
+        requestAnimationFrame(tick);
+      }
+      requestAnimationFrame(tick);
+    });
+  })()`);
+  console.log('soak:', JSON.stringify(soak));
+  if (soak && soak.error) bad('长局观察失败: ' + soak.error);
+  else {
+    if (soak.fps >= 30) ok(`12s 长局观察帧率 ${soak.fps} FPS(波次 ${soak.wave}, 实体 ${soak.entities})`);
+    else bad(`长局帧率过低: ${soak.fps} FPS`);
+    if (soak.entities <= 800) ok(`长局实体数受控: ${soak.entities} ≤ 800`);
+    else bad(`长局实体数失控: ${soak.entities} > 800`);
+    if (soak.enemyPool >= 0 && soak.enemyPool <= 400) ok(`敌机池未扩张: ${soak.enemyPool}`);
+    else if (soak.enemyPool > 400) bad(`敌机池膨胀: ${soak.enemyPool}`);
+    if (!soak.samples || soak.samples.length === 0) ok('12s 内未跨波(计时内波次稳定)');
+    else ok(`12s 内推进到第 ${soak.samples[soak.samples.length - 1].wave} 波`);
+  }
+} catch (e) {
+  bad('冒烟脚本异常: ' + e.message);
+} finally {
+  try { cdp?.close(); } catch { /* ignore */ }
+  try { child?.kill(); } catch { /* ignore */ }
+  try { fs.rmSync(profileDir, { recursive: true, force: true }); } catch { /* ignore */ }
+}
+
+console.log(failures ? `\n${failures} smoke failure(s)` : '\nSmoke passed');
+process.exit(failures ? 1 : 0);

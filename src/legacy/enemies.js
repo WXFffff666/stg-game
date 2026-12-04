@@ -3663,14 +3663,14 @@ class Enemy {
       case 'healer':        this._drawSupportUnit(ctx, color); break;
       case 'summoner':      this._drawSummoner(ctx, color); break;
       case 'invisible':     this._drawStealthFighter(ctx, color); break;
-      case 'splitMaster':   this._drawDroneCarrier(ctx, color); break;
+      case 'splitMaster':   this._drawSplitMaster(ctx, color); break;
       case 'parasite':      this._drawParasite(ctx, color); break;
       case 'devourer':      this._drawDevourer(ctx, color); break;
-      case 'marksman':      this._drawPrecisionBomber(ctx, color); break;
+      case 'marksman':      this._drawMarksman(ctx, color); break;
       case 'turret':        this._drawTurret(ctx, color); break;
       case 'missileCar':    this._drawMissileCar(ctx, color); break;
       case 'laserTower':    this._drawLaserTower(ctx, color); break;
-      case 'flyingSwarm':   this._drawDroneSwarm(ctx, color); break;
+      case 'flyingSwarm':   this._drawFlyingSwarm(ctx, color); break;
       case 'bat':           this._drawBat(ctx, color); break;
       case 'ghost':         this._drawGhost(ctx, color); break;
       case 'dragon':        this._drawDragon(ctx, color); break;
@@ -3684,7 +3684,7 @@ class Enemy {
       case 'time':          this._drawTimeUnit(ctx, color); break;
       case 'voidEnemy':     this._drawVoidUnit(ctx, color); break;
       case 'chaos':         this._drawChaosUnit(ctx, color); break;
-      case 'timeBomb':      this._drawSuicideDrone(ctx, color); break;
+      case 'timeBomb':      this._drawTimeBomb(ctx, color); break;
       default:            this._drawFighter(ctx, color, false); break;
     }
 
@@ -4777,6 +4777,198 @@ class Enemy {
     ctx.arc(0, -1.5, 1, 0, Math.PI * 2);
     ctx.fill();
     ctx.restore();
+  }
+
+  // 'splitMaster': 多级分裂者 - 三层可断裂舱段 + 预裂纹, 一眼看出会分裂
+  _drawSplitMaster(ctx, color) {
+    const r = this.size;
+    const pulse = 0.94 + Math.sin(this.moveTimer * 0.008) * 0.06;
+    const levels = Math.max(1, this.splitLevels || 1);
+
+    // 主体: 六角舱段(纵向分层, 层数提示分裂级数)
+    ctx.fillStyle = color;
+    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+    ctx.lineWidth = Math.max(1, r * 0.07);
+    for (let i = 0; i < 3; i++) {
+      const cy = (i - 1) * r * 0.52;
+      const w = r * (0.66 - i * 0.1) * pulse;
+      ctx.beginPath();
+      ctx.moveTo(0, cy - r * 0.34);
+      ctx.lineTo(w, cy);
+      ctx.lineTo(0, cy + r * 0.34);
+      ctx.lineTo(-w, cy);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+
+    // 预裂纹: 段间横向断口(分裂越多越亮)
+    ctx.strokeStyle = levels > 1 ? 'rgba(255,230,255,0.85)' : 'rgba(255,255,255,0.4)';
+    ctx.lineWidth = Math.max(1, r * 0.06);
+    for (let i = 0; i < 2; i++) {
+      const cy = (i === 0 ? -0.52 : 0.52) * r;
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.4, cy);
+      ctx.lineTo(r * 0.4, cy);
+      ctx.stroke();
+    }
+
+    // 分裂级数标记: 顶部小三角数量
+    ctx.fillStyle = '#ffd0ee';
+    for (let i = 0; i < Math.min(levels, 4); i++) {
+      const a = -Math.PI / 2 + (i - (Math.min(levels, 4) - 1) / 2) * 0.42;
+      const dx = Math.cos(a) * r * 1.05;
+      const dy = Math.sin(a) * r * 1.05;
+      ctx.beginPath();
+      ctx.moveTo(dx, dy - r * 0.12);
+      ctx.lineTo(dx + r * 0.11, dy + r * 0.09);
+      ctx.lineTo(dx - r * 0.11, dy + r * 0.09);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  // 'marksman': 神射手 - 长轨炮管 + 瞄准镜环, 静止站桩狙击定位
+  _drawMarksman(ctx, color) {
+    const r = this.size;
+    const player = window.game ? window.game.player : null;
+
+    // 机体: 窄后座 + 长炮管(朝下指向玩家方向)
+    ctx.fillStyle = color;
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = Math.max(1, r * 0.06);
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.85);
+    ctx.lineTo(r * 0.62, -r * 0.1);
+    ctx.lineTo(r * 0.34, r * 0.42);
+    ctx.lineTo(-r * 0.34, r * 0.42);
+    ctx.lineTo(-r * 0.62, -r * 0.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 炮管
+    ctx.fillStyle = '#d9e8ff';
+    ctx.fillRect(-r * 0.1, r * 0.32, r * 0.2, r * 1.15);
+    ctx.fillStyle = '#a9c4e8';
+    ctx.fillRect(-r * 0.17, r * 1.28, r * 0.34, r * 0.2);
+
+    // 瞄准镜环(固定在机身上, 静态)
+    ctx.strokeStyle = '#ffe08a';
+    ctx.lineWidth = Math.max(1, r * 0.09);
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.24, r * 0.26, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.4, -r * 0.24);
+    ctx.lineTo(r * 0.4, -r * 0.24);
+    ctx.stroke();
+
+    // 极细瞄准虚线(仅在有目标时, 与 bomber 的长虚线区分: 更短更淡)
+    if (player && player.active) {
+      const dx = player.x - this.x;
+      const dy = player.y - this.y;
+      const dist = Math.sqrt(dx * dx + dy * dy);
+      if (dist > 0) {
+        const len = Math.min(dist * 0.45, 90);
+        ctx.strokeStyle = 'rgba(255,120,120,0.35)';
+        ctx.lineWidth = 0.8;
+        ctx.setLineDash([2, 6]);
+        ctx.beginPath();
+        ctx.moveTo(0, r * 1.35);
+        ctx.lineTo((dx / dist) * len, r * 1.35 + (dy / dist) * len);
+        ctx.stroke();
+        ctx.setLineDash([]);
+      }
+    }
+  }
+
+  // 'flyingSwarm': 飞行蜂群 - 紧密的三机纵列小群(区别于 4 机环形无人机群)
+  _drawFlyingSwarm(ctx, color) {
+    const r = Math.max(3, this.size);
+    const buzz = Math.sin(this.moveTimer * 0.02 + this.swarmPhase) * 0.5;
+    ctx.fillStyle = color;
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = Math.max(0.4, r * 0.12);
+
+    for (let i = 0; i < 3; i++) {
+      const t = i - 1;
+      const cx = t * r * 0.85 + buzz * r * 0.4;
+      const cy = Math.abs(t) * r * 0.55;
+      ctx.beginPath();
+      ctx.moveTo(cx, cy - r * 0.8);
+      ctx.lineTo(cx + r * 0.46, cy + r * 0.42);
+      ctx.lineTo(cx, cy + r * 0.12);
+      ctx.lineTo(cx - r * 0.46, cy + r * 0.42);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 振翅: 两片快速抖动的横翼
+      const flap = r * (0.5 + 0.28 * Math.sin(this.moveTimer * 0.05 + i));
+      ctx.beginPath();
+      ctx.moveTo(cx - flap, cy - r * 0.05);
+      ctx.lineTo(cx, cy + r * 0.1);
+      ctx.lineTo(cx + flap, cy - r * 0.05);
+      ctx.stroke();
+    }
+  }
+
+  // 'timeBomb': 定时炸弹 - 引信刻度环 + 中央危险符, 剩余引信越短环越亮
+  _drawTimeBomb(ctx, color) {
+    const r = this.size;
+    const fuseTotal = (this.timeBombDelay || 2000);
+    // 已引爆(血量归零后进入延时爆炸)时引信环全亮并加速脉动
+    const armed = this.hp <= 0;
+    const pulse = armed ? (0.5 + 0.5 * Math.sin(this.moveTimer * 0.03)) : 0.3;
+
+    // 弹体: 圆角六边
+    ctx.fillStyle = color;
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = Math.max(1, r * 0.08);
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = Math.PI / 6 + i * Math.PI / 3;
+      const px = Math.cos(a) * r * 0.86;
+      const py = Math.sin(a) * r * 0.86;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 引信刻度环: 12 格, 前段亮
+    const lit = Math.round(12 * (armed ? pulse : 0.25));
+    for (let i = 0; i < 12; i++) {
+      const a = -Math.PI / 2 + (i / 12) * Math.PI * 2;
+      ctx.strokeStyle = i < lit ? '#ffe066' : 'rgba(255,255,255,0.25)';
+      ctx.lineWidth = Math.max(1, r * 0.1);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.98, Math.sin(a) * r * 0.98);
+      ctx.lineTo(Math.cos(a) * r * 1.16, Math.sin(a) * r * 1.16);
+      ctx.stroke();
+    }
+
+    // 中央危险符: 三角形感叹号
+    ctx.fillStyle = armed ? '#fff3a8' : '#ffd166';
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.36);
+    ctx.lineTo(r * 0.34, r * 0.3);
+    ctx.lineTo(-r * 0.34, r * 0.3);
+    ctx.closePath();
+    ctx.fill();
+    ctx.fillStyle = '#3a2200';
+    ctx.fillRect(-r * 0.06, -r * 0.14, r * 0.12, r * 0.26);
+    ctx.fillRect(-r * 0.06, r * 0.16, r * 0.12, r * 0.08);
+
+    // 引信时长指示(小圆点数量 = 剩余秒数, 上限 4)
+    const dots = Math.min(4, Math.max(0, Math.ceil(fuseTotal / 1000)));
+    ctx.fillStyle = '#ffef9c';
+    for (let i = 0; i < dots; i++) {
+      const px = (i - (dots - 1) / 2) * r * 0.3;
+      ctx.beginPath();
+      ctx.arc(px, r * 1.32, r * 0.08, 0, Math.PI * 2);
+      ctx.fill();
+    }
   }
 
   // 'obstacle': 小行星/碎片 - 不规则岩石形状

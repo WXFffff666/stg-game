@@ -384,13 +384,26 @@ let waveShopLastWave = 0;
     }
   }
 
-  function drawBackground(ctx) {
-    // 渐变背景
-    const grad = ctx.createLinearGradient(0, 0, 0, game.height);
+  // 背景渐变与星星颜色按画布尺寸缓存: createLinearGradient 每帧重建会产生
+  // 持续 GC 压力(长局尤其明显), 尺寸不变时复用同一 CanvasGradient。
+  let _bgGrad = null;
+  let _bgGradH = -1;
+
+  function _getBackgroundGradient(ctx) {
+    const h = game.height;
+    if (_bgGrad && _bgGradH === h) return _bgGrad;
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
     grad.addColorStop(0, '#050515');
     grad.addColorStop(0.5, '#0a0a2a');
     grad.addColorStop(1, '#0a0a1a');
-    ctx.fillStyle = grad;
+    _bgGrad = grad;
+    _bgGradH = h;
+    return grad;
+  }
+
+  function drawBackground(ctx) {
+    // 渐变背景(缓存复用)
+    ctx.fillStyle = _getBackgroundGradient(ctx);
     ctx.fillRect(0, 0, game.width, game.height);
 
 	    // 星星(感知暂停: 暂停时停止运动)
@@ -2655,6 +2668,11 @@ let waveShopLastWave = 0;
 
     waveSpawner = new window.WaveSpawner();
     waveSpawner.reset(0);
+    // ui.js 读取全局 waveSpawner(HUD 波次公告与进度条依赖它),
+    // enemies.js 读取 game._waveSpawner(精英词缀按波次触发)。
+    // 此前两处引用都没有被赋值, 导致 HUD 波次永远停在 0、词缀系统从不生效。
+    window.waveSpawner = waveSpawner;
+    game._waveSpawner = waveSpawner;
 
     // 将技能管理器连接到武器管理器以支持武器升级
     skillManager.weaponManager = weaponManager;
@@ -3007,6 +3025,8 @@ let waveShopLastWave = 0;
     itemSpawner = null;
     buffManager = null;
     waveSpawner = null;
+    window.waveSpawner = null;
+    game._waveSpawner = null;
     window._skillManagerRef = null;
     window.skillManager = null;
     window.weaponManager = null;

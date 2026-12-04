@@ -270,6 +270,11 @@ src/
 - Boss 与普通敌人数扫描合并为每 30 次 HUD tick 扫描一次，技能栏按技能数量/栈数签名决定是否重建，武器槽 `getSlots()` 结果按槽位签名复用。
 - 剩余成本：每个 HUD tick 仍遍历已学技能计算轻量签名和刷新主动技能冷却；`updateBuffBar()` 已复用条目/快照数组，以整数百分比签名跳过未变化的 DOM 同步，但仍遍历活跃增益并拼接签名。商店/状态等子面板也有按需读取路径。
 - 连击计时器曾在每个 HUD tick 重置，现已改为转入 idle 时只安排一次淡出，并由 `verify-loop` 假时钟行为断言覆盖。
+- HP 颜色与低血量警告改为分段缓存（同段不写 `classList`）；武器冷却百分比抽成 `_weaponCooldownPct()` 方法，每 tick 复用一份有效射速 `Map`，不再为每个槽位重复查询技能射速乘数，也不再每 tick 新建闭包。
+- 武器冷却遮罩由 `_syncWeaponCooldowns()` 增量维护：缓存 overlay 节点、仅在整数百分比变化时写 `style.height`、就绪时移除。修复了两个可见性缺陷——重建时 `remove()` 删除遮罩、静态签名命中时直接 `return`，使冷却动画实际上从未显示。
+- 背景星空底色渐变改为按画布高度缓存（`_getBackgroundGradient`），`resize` 后重建，消除每帧 `CanvasGradient` 分配。
+- 波次 HUD 接线修复：`WaveSpawner` 现挂到 `window.waveSpawner`（UI 读取）与 `game._waveSpawner`（精英词缀读取）。此前两处引用均未赋值，波次公告/进度条恒为 0、词缀系统从不触发。
+- 长局证据补齐：`verify-endless-load.mjs` 驱动真实 `Game._update()` + `WaveSpawner` 仿真到 60 波（可 `--waves 120`），断言阵列受上限约束、池收敛、难度/HP 封顶、每波帧成本与帧耗时无膨胀。
 - 下一步：减少重复冷却/属性查询，保留可见冷却环所需更新频率，避免为减少 DOM 写入造成反馈延迟。
 
 ### 7.5 反向寻敌场（flow-field）方案（用户提出）
@@ -389,7 +394,7 @@ config.js、codex.js、faction-effects.js、faction-talents.js、faction-weapon-
 |---|---|---|---|
 | S1 | `_nearbyScratch` 复用缓冲 | 每次 `_getNearbyEntities` 仍 push 引用，旧引用靠 `length=0` 清；`_getNearbyInRadius` 用调用方 out 缓冲 | core.js:659-675、688-709 |
 | S2 | 共享寻敌 `homingTargets` | `tick` 只共享全局目标；`findNearestTo` 仍逐弹调用 | homing.js:20-27、bullets.js:130 |
-| S3 | HUD 降频每 3 帧 | 主要数值字段有差量缓存，敌人扫描降为每 30 次 tick；活跃增益栏复用快照并按整数百分比做差量同步，仍有 Map 遍历与签名拼接 | `UIManager.updateHUD/updateBuffBar` |
+| S3 | HUD 降频每 3 帧 | 主要数值字段有差量缓存，敌人扫描降为每 30 次 tick；活跃增益栏复用快照并按整数百分比做差量同步；HP 颜色/低血量警告按段缓存；武器冷却按整数百分比增量同步并缓存 overlay 节点。仍有增益 Map 遍历与签名拼接 | `UIManager.updateHUD/updateBuffBar/_syncWeaponCooldowns` |
 | S4 | `_hitTargets` Set 复用 | 每次 `clear()` 复用，但 Set 扩容过留内存 | bullets.js:120-123 |
 | S5 | scratch 条件效果数组 | `_condScratchByChance/_condScratchGuaranteed` 复用，`length=0` 清理 | skills.js:2606-2609 |
 | S6 | 渐变色缓存（enemies） | 仅 enemies.js 17 处按类型缓存；skills.js 28 处未缓存 | verify-perf.mjs 确认 enemies 已缓存，skills 未 |
@@ -401,8 +406,8 @@ config.js、codex.js、faction-effects.js、faction-talents.js、faction-weapon-
 2. **BUG-3 经济失控**（main.js:1014-1025 动态价 + 叠乘上限）—— 事件频率爆炸的源头，数据层改动即可。
 3. **BUG-1 残余**（skills.js 双入口 temp buff 去重 + duration 兜底）—— 无界增长燃料。
 4. **BUG-2 残余**（perf-ext.ts:92-104 驱逐路径统一）—— 池抖动。
-5. **7.4 HUD 剩余遍历**（`updateBuffBar`、主动技能冷却刷新）—— 减少重复 Map/属性查询，降低长局每帧成本。
-6. **7.3 渲染零分配**（main.js:365 + skills.js 28 渐变）—— GC 压力。
+5. **7.4 HUD 剩余遍历**（`updateBuffBar`、主动技能冷却刷新）—— 减少重复 Map/属性查询，降低长局每帧成本（HP/低血量/武器冷却已收口，增益栏与技能冷却仍待处理）。
+6. **7.3 渲染零分配**（main.js:365 + skills.js 28 渐变）—— GC 压力（星空底色渐变已缓存，skills.js 28 处待处理）。
 7. **7.5 反向寻敌场**（bullets.js:126-141 + homing.js）—— 弹幕上限场景的增量优化。
 8. **2.2 BGM**（audio.js 380-514 去 setTimeout 自链）—— 消除"嘟嘟"，低成本。
 

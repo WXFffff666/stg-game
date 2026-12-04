@@ -226,5 +226,209 @@ function ok(msg) { console.log('OK:', msg); }
   }
 }
 
+// --- 5. background gradient must be cached, not rebuilt every frame ---
+{
+  const main = read('src/legacy/main.js');
+  const idx = main.indexOf('function drawBackground(ctx)');
+  if (idx === -1) {
+    fail('main.js 未找到 drawBackground');
+  } else {
+    const body = main.slice(idx, main.indexOf('function drawUIOverlay(ctx)'));
+    const gradCalls = (body.match(/createLinearGradient\s*\(/g) || []).length;
+    if (gradCalls === 0 && /_getBackgroundGradient\s*\(\s*ctx\s*\)/.test(body)) {
+      ok('背景绘制复用缓存渐变(每帧不再 createLinearGradient)');
+    } else {
+      fail(`背景绘制每帧仍创建渐变: createLinearGradient=${gradCalls} 复用=${/_getBackgroundGradient/.test(body)}`);
+    }
+    // 缓存必须在尺寸变化时失效, 否则 resize 后星空渐变被拉伸
+    const helperIdx = main.indexOf('function _getBackgroundGradient(ctx)');
+    const helper = helperIdx === -1 ? '' : main.slice(helperIdx, main.indexOf('function drawBackground(ctx)'));
+    if (/_bgGradH\s*===\s*h/.test(helper) && /_bgGradH\s*=\s*h/.test(helper)) {
+      ok('背景渐变缓存按画布高度失效(resize 后重建)');
+    } else {
+      fail('背景渐变缓存缺少按尺寸失效逻辑');
+    }
+  }
+}
+
+// --- 6. HUD segment caches: HP colour / low-HP warning only write on change ---
+{
+  const ui = read('src/legacy/ui.js');
+  const extract = (sig, endMark) => {
+    const start = ui.indexOf(sig);
+    if (start === -1) return '';
+    const end = ui.indexOf(endMark, start);
+    return ui.slice(start, end === -1 ? start + 1200 : end);
+  };
+  const hpColor = extract('  updateHPColor(hpPct) {', '\n  // ====');
+  assert.match(hpColor, /_hpSegmentCache/, 'HP colour should cache its segment');
+  assert.match(hpColor, /if\s*\(this\._hpSegmentCache === segment\) return;/,
+    'HP colour should early-return when the segment is unchanged');
+  ok('HP 颜色按分段缓存,同段不写 classList');
+
+  const lowHp = extract('  updateLowHpWarning() {', '\n  // ====');
+  assert.match(lowHp, /_lowHpState/, 'low-HP warning should cache its state');
+  assert.match(lowHp, /if\s*\(this\._lowHpState === state\) return;/,
+    'low-HP warning should early-return when the state is unchanged');
+  assert.match(lowHp, /classList\.toggle\('critical'/, 'critical class should be toggled by state');
+  ok('低血量警告按三态缓存,同态不写 classList');
+}
+
+// --- 7. weapon cooldown overlay must actually be driven per tick ---
+{
+  const ui = read('src/legacy/ui.js');
+  // 7a. 冷却同步方法存在
+  const syncIdx = ui.indexOf('  _syncWeaponCooldowns(weaponSlots) {');
+  if (syncIdx === -1) {
+    fail('UIManager._syncWeaponCooldowns 不存在(武器冷却不会显示)');
+  } else {
+    ok('UIManager._syncWeaponCooldowns 存在');
+    const body = ui.slice(syncIdx, ui.indexOf('\n  /**', syncIdx + 10));
+    assert.match(body, /weapon-cooldown-overlay/, 'cooldown overlay should be created lazily');
+    assert.match(body, /\.remove\(\)/, 'ready slots should drop the overlay');
+    assert.match(body, /overlay\.style\.height !== h/, 'height should only be written on change');
+    assert.doesNotMatch(body, /\.querySelector\(/, 'per-tick sync should reuse cached overlay nodes');
+  }
+  // 7b. 静态签名命中时仍刷新冷却(不能跟着 return 一起跳过)
+  const wbIdx = ui.indexOf('  updateWeaponBar(weaponSlots, activeWeaponId, passiveSlots) {');
+  const wbBody = wbIdx === -1 ? '' : ui.slice(wbIdx, ui.indexOf('  _syncWeaponCooldowns', wbIdx));
+  assert.match(wbBody, /if \(!this\._weaponBarDirty && this\._weaponBarCache === cacheKey\) \{[\s\S]*?_syncWeaponCooldowns/,
+    'cache hit must still refresh cooldown overlays');
+  ok('武器栏签名命中时仍刷新冷却遮罩');
+  // 7c. 重建路径不再删除遮罩(否则动画每 3 帧被抹掉)
+  assert.doesNotMatch(wbBody, /var cd = slot\.querySelector\('\.weapon-cooldown-overlay'\);\s*\n\s*if \(cd\) cd\.remove\(\);/,
+    'rebuild must not delete the cooldown overlay');
+  ok('武器栏重建不再抹掉冷却遮罩');
+  // 7d. updateHUD 不再每 tick 定义内联冷却闭包
+  const hudIdx = ui.indexOf('  updateHUD() {');
+  const hudBody = hudIdx === -1 ? '' : ui.slice(hudIdx, ui.indexOf('  // ====', hudIdx + 10));
+  assert.doesNotMatch(hudBody, /function _weaponCooldownPct/, 'inline closure per HUD tick should be gone');
+  assert.match(hudBody, /this\._weaponCooldownPct\(/, 'HUD should delegate to the method');
+  assert.match(ui, /\n  _weaponCooldownPct\(wId, slot, stats, rateCache\) \{/, 'method definition missing');
+  ok('冷却百分比改为方法 + 每 tick 射速缓存,不再每帧新建闭包');
+}
+
+// --- 8. runtime behaviour: weapon cooldown overlay syncs incrementally ---
+{
+  const ui = read('src/legacy/ui.js');
+  const signature = '  _syncWeaponCooldowns(weaponSlots) {';
+  const start = ui.indexOf(signature);
+  const open = ui.indexOf('{', start);
+  let depth = 0, end = -1;
+  for (let i = open; start >= 0 && i < ui.length; i++) {
+    if (ui[i] === '{') depth++;
+    else if (ui[i] === '}' && --depth === 0) { end = i + 1; break; }
+  }
+  if (start < 0 || end < 0) {
+    fail('UIManager._syncWeaponCooldowns 无法提取');
+  } else {
+    const method = ui.slice(start, end).replace(signature, 'function _syncWeaponCooldowns(weaponSlots) {');
+    let heightWrites = 0;
+    let created = 0;
+    function element(tagName) {
+      const node = {
+        tagName: tagName.toUpperCase(), className: '', children: [], parentNode: null, removed: false,
+        style: { height: '', set cssText(v) { this.height = v; } },
+        get lastChild() { return this.children[this.children.length - 1] || null; },
+        appendChild(child) { child.parentNode = this; child.removed = false; this.children.push(child); return child; },
+        removeChild(child) { const i = this.children.indexOf(child); if (i >= 0) this.children.splice(i, 1); child.parentNode = null; return child; },
+        remove() { if (this.parentNode) this.parentNode.removeChild(this); this.removed = true; },
+      };
+      Object.defineProperty(node.style, 'height', {
+        get() { return this._h || ''; },
+        set(v) { heightWrites++; this._h = v; },
+      });
+      created++;
+      return node;
+    }
+    const context = { document: { createElement: element } };
+    vm.runInNewContext(`this._syncWeaponCooldowns = (${method});`, context);
+
+    const grid = element('div');
+    const cellA = element('div');
+    const cellB = element('div');
+    grid.appendChild(cellA);
+    grid.appendChild(cellB);
+    const manager = { elWeaponGrid: grid };
+
+    const slotA = { id: 'pulse', cooldownPct: 0.5 };
+    const slotB = { id: 'laser', cooldownPct: 0 };
+
+    context._syncWeaponCooldowns.call(manager, [slotA, slotB]);
+    assert.equal(cellA.children.length, 1, 'cooldown overlay should be created for an active cooldown');
+    assert.equal(cellA.children[0].style.height, '50%');
+    assert.equal(cellB.children.length, 0, 'ready weapon should have no overlay');
+    const createdAfterFirst = created;
+    const writesAfterFirst = heightWrites;
+
+    // 同一整数百分比: 不写样式、不新建节点
+    slotA.cooldownPct = 0.497;
+    context._syncWeaponCooldowns.call(manager, [slotA, slotB]);
+    assert.equal(heightWrites, writesAfterFirst, 'same displayed percent must not rewrite height');
+    assert.equal(created, createdAfterFirst, 'cached overlay should be reused');
+
+    // 百分比变化: 同一节点更新
+    slotA.cooldownPct = 0.497 - 0.02;
+    context._syncWeaponCooldowns.call(manager, [slotA, slotB]);
+    assert.equal(cellA.children[0].style.height, '48%');
+    assert.equal(created, createdAfterFirst, 'percent change should reuse the cached node');
+
+    // 冷却结束: 遮罩移除, 缓存指针清空
+    slotA.cooldownPct = 0;
+    context._syncWeaponCooldowns.call(manager, [slotA, slotB]);
+    assert.equal(cellA.children.length, 0, 'finished cooldown should drop its overlay');
+    assert.equal(slotA._cdOverlay, null);
+
+    // 再次进入冷却: 重新创建并挂回同一格
+    slotA.cooldownPct = 0.8;
+    context._syncWeaponCooldowns.call(manager, [slotA, slotB]);
+    assert.equal(cellA.children.length, 1);
+    assert.equal(cellA.children[0].style.height, '80%');
+    ok('武器冷却遮罩按整数百分比增量同步: 同值不写 DOM, 变化更新同一节点, 就绪移除');
+  }
+}
+
+// --- 9. wave spawner wiring: HUD + affix system must actually see it ---
+{
+  const ui = read('src/legacy/ui.js');
+  const main = read('src/legacy/main.js');
+  // 9a. main.js 必须把生成器挂到 window(ui.js 读取)与 game(词缀读取)
+  const assignIdx = main.indexOf('window.waveSpawner = waveSpawner;');
+  const gameAssign = main.indexOf('game._waveSpawner = waveSpawner;');
+  if (assignIdx > 0) ok('main.js 将 waveSpawner 挂到 window(HUD 可读)');
+  else fail('main.js 未把 waveSpawner 挂到 window — HUD 波次永远停在 0');
+  if (gameAssign > 0) ok('main.js 将 waveSpawner 挂到 game._waveSpawner(词缀系统可读)');
+  else fail('main.js 未把 waveSpawner 挂到 game._waveSpawner — 精英词缀永不触发');
+
+  // 9b. ui.js 必须在 updateHUD 内就地声明 waveSpawner(不能依赖未声明标识符)
+  const hudIdx = ui.indexOf('  updateHUD() {');
+  const hudBody = hudIdx === -1 ? '' : ui.slice(hudIdx, ui.indexOf('  // ====', hudIdx + 10));
+  const declMatch = /(?:var|let|const)\s+waveSpawner\s*=\s*window\.waveSpawner/.exec(hudBody);
+  if (!declMatch) {
+    fail('updateHUD 缺少 `var waveSpawner = window.waveSpawner || null;` 声明');
+  } else {
+    // 声明之前的代码里不得出现对 waveSpawner 的实际使用(注释不算)
+    const beforeDecl = hudBody
+      .slice(0, declMatch.index)
+      .replace(/\/\/[^\n]*/g, '')      // 去掉行注释
+      .replace(/\/\*[\s\S]*?\*\//g, ''); // 去掉块注释
+    if (/(?<![\w.'"`])waveSpawner\b/.test(beforeDecl)) {
+      fail('updateHUD 在声明前就使用了 waveSpawner');
+    } else {
+      ok('updateHUD 内先声明 waveSpawner 再使用(无未声明标识符)');
+    }
+  }
+  // 不得残留旧写法 `typeof waveSpawner !== 'undefined'`
+  // (在模块严格模式下, 对未声明标识符取 typeof 之前就已经抛错)
+  assert.doesNotMatch(hudBody, /typeof\s+waveSpawner\s*!==\s*'undefined'/,
+    'typeof guard on an undeclared identifier still throws in module strict mode');
+  ok('ui.js updateHUD 通过 window.waveSpawner 安全读取(无未声明标识符)');
+
+  // 9c. 退出战斗时两处引用都要清空(避免下一局指向上局的陈旧生成器)
+  assert.match(main, /window\.waveSpawner = null;/, 'backToMenu should clear window.waveSpawner');
+  assert.match(main, /game\._waveSpawner = null;/, 'backToMenu should clear game._waveSpawner');
+  ok('退出战斗时清空 waveSpawner 两处引用');
+}
+
 console.log(errors ? `\n${errors} loop verification error(s)` : '\nLoop verification passed');
 process.exit(errors ? 1 : 0);

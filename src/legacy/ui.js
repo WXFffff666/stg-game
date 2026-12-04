@@ -1480,14 +1480,14 @@ class UIManager {
    */
   updateHPColor(hpPct) {
     if (!this.elHpFill) return;
-    // 使用 classList 切换(而非替换 className),使 hp-damage 震动得以保留
+    // 分段缓存: 每 HUD tick 都调用, 只有跨段时才改 classList
+    // (classList 切换而非替换 className, 使 hp-damage 震动得以保留)
+    var segment = hpPct <= 25 ? 'red' : (hpPct <= 50 ? 'yellow' : '');
+    if (this._hpSegmentCache === segment) return;
+    this._hpSegmentCache = segment;
     this.elHpFill.classList.remove('hp-red', 'hp-yellow');
-    if (hpPct <= 25) {
-      this.elHpFill.classList.add('hp-red');
-    } else if (hpPct <= 50) {
-      this.elHpFill.classList.add('hp-yellow');
-    }
-    // 否则默认绿色
+    if (segment === 'red') this.elHpFill.classList.add('hp-red');
+    else if (segment === 'yellow') this.elHpFill.classList.add('hp-yellow');
   }
 
   // ====================================================================
@@ -1697,7 +1697,11 @@ class UIManager {
       cacheKey += (kw ? (kw.id + ':' + kw.level + ':' + kw.icon) : '_') + ',';
     }
     cacheKey += '|' + focusedSlot + '|' + fusionGlowSlots.join(',');
-    if (!this._weaponBarDirty && this._weaponBarCache === cacheKey) return;
+    if (!this._weaponBarDirty && this._weaponBarCache === cacheKey) {
+      // 静态结构未变: 仍需刷新冷却遮罩(冷却每秒都在变, 不能跟着签名一起跳过)
+      if (this.elWeaponGrid) this._syncWeaponCooldowns(weaponSlots);
+      return;
+    }
     this._weaponBarDirty = false;
     this._weaponBarCache = cacheKey;
 
@@ -1777,9 +1781,8 @@ class UIManager {
             (focusedSlot === i ? '\n聚焦中：射速 +30% · 再按数字键或点击取消' : '\n点击或按数字键聚焦');
         }
 
-        var cd = slot.querySelector('.weapon-cooldown-overlay');
-        if (cd) cd.remove();
-
+        // 冷却遮罩由 _syncWeaponCooldowns 统一增量维护(不在重建时删除,
+        // 否则每 3 帧重建都会把动画层抹掉, 冷却视觉永远看不出进度)
         var badge = slot.querySelector('.weapon-level-badge');
         if (w.level > 0) {
           var lvlTxt = '级' + w.level;
@@ -1798,6 +1801,9 @@ class UIManager {
         }
       }
     }
+
+    // 静态结构重建后同步一次冷却遮罩
+    this._syncWeaponCooldowns(weaponSlots);
 
     var passiveRow = this.elWeaponPassiveRow;
     if (!passiveRow) return;
@@ -1839,6 +1845,43 @@ class UIManager {
     } else {
       passiveRow.style.display = 'none';
       passiveRow.innerHTML = '';
+    }
+  }
+
+  /**
+   * 增量同步武器槽冷却遮罩(自下而上的黑色覆盖)。
+   * 只在整数百分比变化时写 style.height; 槽位为空或已就绪时移除遮罩。
+   * 每 HUD tick 调用, 不分配对象、不查询武器配置。
+   * @param {Array} weaponSlots - 渲染槽数组([{id, icon, level, cooldownPct}])
+   */
+  _syncWeaponCooldowns(weaponSlots) {
+    var grid = this.elWeaponGrid;
+    if (!grid || !weaponSlots) return;
+    var cells = grid.children;
+    var len = Math.min(cells.length, weaponSlots.length);
+    for (var i = 0; i < len; i++) {
+      var slot = cells[i];
+      var ws = weaponSlots[i];
+      var pct = (ws && ws.cooldownPct > 0) ? Math.min(1, ws.cooldownPct) : 0;
+      if (pct <= 0) {
+        if (ws && ws._cdOverlay) {
+          ws._cdOverlay.remove();
+          ws._cdOverlay = null;
+        }
+        continue;
+      }
+      var overlay = ws._cdOverlay;
+      if (!overlay) {
+        overlay = ws._cdOverlay = document.createElement('div');
+        overlay.className = 'weapon-cooldown-overlay';
+        overlay.style.height = Math.round(pct * 100) + '%';
+        slot.appendChild(overlay);
+        continue;
+      }
+      // 槽位被清空(武器卸下)时缓存节点会脱离 DOM, 这里重新挂回
+      if (overlay.parentNode !== slot) slot.appendChild(overlay);
+      var h = Math.round(pct * 100) + '%';
+      if (overlay.style.height !== h) overlay.style.height = h;
     }
   }
 
@@ -1897,6 +1940,39 @@ class UIManager {
     this._fusionSig = fgSig;
     this._fusionGlowCache = glowSlots;
     return glowSlots;
+  }
+
+  /**
+   * 计算武器槽冷却百分比(0 = 就绪, 1 = 刚开火)。
+   * 有效射速按 武器基础射速 × 攻速 × 冷却缩减 × 技能射速乘数 推导,
+   * 与原内联实现一致; 射速乘数按武器 id 缓存, 避免同帧多槽重复查询技能表。
+   * @param {string} wId - 武器 id
+   * @param {object} slot - 武器槽运行时数据(含 fireTimer)
+   * @param {object|null} stats - 玩家属性快照(由调用方每 tick 取一次)
+   * @param {Map} rateCache - 本次 tick 的武器有效射速缓存
+   * @returns {number} 0-1 的冷却进度
+   */
+  _weaponCooldownPct(wId, slot, stats, rateCache) {
+    if (!slot || typeof slot.fireTimer !== 'number') return 0;
+    var cfg = (typeof GAME_CONFIG !== 'undefined' && GAME_CONFIG.WEAPONS) ? GAME_CONFIG.WEAPONS[wId] : null;
+    if (!cfg || !cfg.fireRate || cfg.fireRate <= 0) return 0;
+
+    var effRate = rateCache ? rateCache.get(wId) : undefined;
+    if (effRate === undefined) {
+      var st = stats || (typeof weaponManager !== 'undefined' && weaponManager && typeof weaponManager._getStats === 'function'
+        ? weaponManager._getStats() : null) || {};
+      effRate = cfg.fireRate * (st.attackSpeed || 1);
+      if (st.cooldownReduction && st.cooldownReduction > 0) {
+        effRate *= (1 - Math.min(st.cooldownReduction, 0.9));
+      }
+      var skRef = window._skillManagerRef;
+      if (skRef && typeof skRef.getWeaponFireRateMult === 'function') {
+        effRate *= skRef.getWeaponFireRateMult(wId);
+      }
+      if (effRate < 30) effRate = 30;
+      if (rateCache) rateCache.set(wId, effRate);
+    }
+    return 1 - Math.min(1, slot.fireTimer / effRate);
   }
 
   // ====================================================================
@@ -1984,8 +2060,11 @@ class UIManager {
       this.updateBossHP('', 0, 0, false);
     }
 
-    // 波次公告
-    if (typeof waveSpawner !== 'undefined' && waveSpawner) {
+    // 波次公告 — 从业已挂载的全局生成器读取。
+    // 旧实现在模块作用域里探测同名标识符是否定义, 但 main.js 的生成器原本只在
+    // 自身闭包内, 探测永远落空, 导致波次公告与进度条静默失效。
+    var waveSpawner = window.waveSpawner || null;
+    if (waveSpawner) {
       var currentWave = waveSpawner.waveNumber || 0;
       if (currentWave > 0 && currentWave !== this._lastWaveNumber) {
         this._lastWaveNumber = currentWave;
@@ -1994,7 +2073,7 @@ class UIManager {
     }
 
     // 波次进度: 敌计数仅在每 30 tick 的扫描周期内刷新, 其余 tick 用缓存计数
-    if (typeof waveSpawner !== 'undefined' && waveSpawner && waveSpawner.waveState === 'active') {
+    if (waveSpawner && waveSpawner.waveState === 'active') {
       if (needEnemyScan || !this._waveActiveCached) {
         this._waveActiveCached = true;
         var activeEnemies = 0;
@@ -2018,7 +2097,6 @@ class UIManager {
 
     // 武器栏 — 带冷却的 6 槽网格
     if (typeof weaponManager !== 'undefined' && weaponManager) {
-      var cfg2 = GAME_CONFIG;
       var slotData = weaponManager.weaponSlots;
 
       // ——— 槽位签名缓存: 槽位 id+等级(及槽位数)未变化时复用 getSlots() 结果, 消除每 tick 数组重建 ———
@@ -2046,22 +2124,11 @@ class UIManager {
       }
 
       // ——— 辅助: 计算指定武器槽位的冷却百分比 ———
-      function _weaponCooldownPct(wId, slot) {
-        var fCfg = cfg2.WEAPONS ? cfg2.WEAPONS[wId] : null;
-        if (!fCfg || !fCfg.fireRate || fCfg.fireRate <= 0) return 0;
-        if (!slot || typeof slot.fireTimer !== 'number') return 0;
-        var stats = (typeof weaponManager._getStats === 'function') ? weaponManager._getStats() : {};
-        var effRate = fCfg.fireRate * (stats.attackSpeed || 1);
-        if (stats.cooldownReduction && stats.cooldownReduction > 0) {
-          effRate *= (1 - Math.min(stats.cooldownReduction, 0.9));
-        }
-        var skRef = window._skillManagerRef;
-        if (skRef && typeof skRef.getWeaponFireRateMult === 'function') {
-          effRate *= skRef.getWeaponFireRateMult(wId);
-        }
-        if (effRate < 30) effRate = 30;
-        return 1 - Math.min(1, slot.fireTimer / effRate);
-      }
+      // (方法级实现 + 每 tick 复用 Map: 原实现每次 updateHUD 都新建闭包,
+      //  并对每个槽位重复算攻击速度/冷却缩减/射速乘数)
+      var rateCache = this._effRateScratch || (this._effRateScratch = new Map());
+      rateCache.clear();
+      var statsNow = (typeof weaponManager._getStats === 'function') ? weaponManager._getStats() : null;
 
       // 渲染槽: 静态字段按签名缓存复用, 每 tick 仅刷新 cooldownPct(冷却动画)
       var weaponSlots = this._weaponRenderSlots;
@@ -2082,11 +2149,12 @@ class UIManager {
           ws = { id: s.weaponId, icon: s.icon, level: level, cooldownPct: 0 };
           weaponSlots[si] = ws;
         }
-        ws.cooldownPct = _weaponCooldownPct(s.weaponId, slotData[si]);
+        ws.cooldownPct = this._weaponCooldownPct(s.weaponId, slotData[si], statsNow, rateCache);
       }
 
-      // 被动武器槽(轨道无人机等)
-      var passiveSlots = [];
+      // 被动武器槽(轨道无人机等) — 复用数组, 不每 tick 分配
+      var passiveSlots = this._passiveSlotsScratch || (this._passiveSlotsScratch = []);
+      passiveSlots.length = 0;
       if (weaponManager.orbitals && weaponManager.orbitals.length > 0) {
         passiveSlots.push({
           icon: '🛸',
@@ -2410,18 +2478,21 @@ class UIManager {
     var p = game.player;
     var ratio = p.maxHp > 0 ? p.hp / p.maxHp : 1;
 
-    if (ratio < 0.3) {
+    // 段位缓存: 高血量/警告/危险三态, 只在跨段时改 classList(每 HUD tick 调用)
+    var state = ratio < 0.15 ? 2 : (ratio < 0.3 ? 1 : 0);
+    if (this._lowHpState === state) return;
+    this._lowHpState = state;
+
+    if (state > 0) {
       this.elLowHpWarning.classList.add('active');
-      if (ratio < 0.15) {
-        this.elLowHpWarning.classList.add('critical');
-      } else {
-        this.elLowHpWarning.classList.remove('critical');
-      }
+      this.elLowHpWarning.classList.toggle('critical', state === 2);
       this._lowHpActive = true;
+      this._lowHpCritical = state === 2;
     } else {
       this.elLowHpWarning.classList.remove('active');
       this.elLowHpWarning.classList.remove('critical');
       this._lowHpActive = false;
+      this._lowHpCritical = false;
     }
   }
 

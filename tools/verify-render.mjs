@@ -113,6 +113,42 @@ function ok(msg) { console.log('OK:', msg); }
   } else fail('新增敌机轮廓包含高频粒子创建');
 }
 
+// --- 5b. Previously shared silhouettes now have their own dispatch + art ---
+{
+  const src = read('src/legacy/enemies.js');
+  const units = [
+    ['splitMaster', '_drawSplitMaster'],
+    ['marksman', '_drawMarksman'],
+    ['flyingSwarm', '_drawFlyingSwarm'],
+    ['timeBomb', '_drawTimeBomb'],
+  ];
+  for (const [type, draw] of units) {
+    const hasCase = new RegExp(`case '${type}':\\s+this\\.${draw}\\(ctx, color\\);`).test(src);
+    const hasDef = new RegExp(`\\n  ${draw}\\(ctx, color\\) \\{`).test(src);
+    if (hasCase && hasDef) ok(`${type} 分发到专属轮廓 ${draw}(不再复用通用绘制)`);
+    else fail(`${type} 未接入专属轮廓 ${draw}(case=${hasCase} def=${hasDef})`);
+  }
+  // 这四个单位不再借用通用函数: 各自 case 不得指向被复用的旧函数
+  const borrowed = [
+    ["splitMaster", '_drawDroneCarrier'],
+    ['marksman', '_drawPrecisionBomber'],
+    ['flyingSwarm', '_drawDroneSwarm'],
+    ['timeBomb', '_drawSuicideDrone'],
+  ];
+  for (const [type, legacyDraw] of borrowed) {
+    if (new RegExp(`case '${type}':\\s+this\\.${legacyDraw}\\(`).test(src)) {
+      fail(`${type} 仍在复用通用绘制 ${legacyDraw}`);
+    } else {
+      ok(`${type} 已脱离通用绘制 ${legacyDraw}`);
+    }
+  }
+  // 新轮廓为纯矢量: 不新增 createRadialGradient / 粒子(渐变统计已在上面校验)
+  const artBlock = src.slice(src.indexOf('_drawSplitMaster(ctx, color) {'), src.indexOf('_drawAsteroid(ctx, color) {'));
+  if (!/create(?:Radial|Linear)Gradient/.test(artBlock) && !/ParticleSystem\./.test(artBlock)) {
+    ok('新增四种敌机轮廓为纯矢量(无渐变/粒子分配)');
+  } else fail('新增敌机轮廓引入了渐变或粒子分配');
+}
+
 // --- 6. Scene background must be drawn after clear and before entities ---
 {
   const core = read('src/legacy/core.js');
