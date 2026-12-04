@@ -276,6 +276,8 @@ src/
 - 波次 HUD 接线修复：`WaveSpawner` 现挂到 `window.waveSpawner`（UI 读取）与 `game._waveSpawner`（精英词缀读取）。此前两处引用均未赋值，波次公告/进度条恒为 0、词缀系统从不触发。
 - 精英词缀权重修复：`_applyAffixes()` 原用 `sort(() => Math.random() - 0.5)` 等概率打乱，配置里的 `weight`（10 到 5）从未被读取，稀有度设计完全落空。现改为加权无放回抽取，与 `_pickEnemyTypes` 同一算法；实测高权重出现率为低权重的 1.91 倍，分布偏差 1.06pp。
 - 词缀系统本身已核验：13 个 effect 都真实改写运行时字段（`tank` HP ×2、`berserker` 射速 ×2 等），池化复用有完整 reset 不残留状态，带词缀 update 无异常。
+- 词缀指示器改为语义分形：`_drawAffixIndicators()` 原为 13 种词缀共用 3px 圆点，`berserker` 与 `lifesteal` 同为红色、`shield` 与 `tank` 同为蓝紫，玩家无法从外形判断应对方式。现按威胁语义分 9 类形状，且可辨识度断言改为「剔除名称文字后仍唯一」——第一版判据因名称不同而放过了 `heal`/`regen` 同形同色的问题，改判据后捕获并拆分为群体治愈/自身回血/吸血三形。
+- 指示器绘制状态隔离：原结尾硬写 `ctx.globalAlpha = 1`，会覆盖其后 Boss 阶段光环的透明度；对隐身敌人则反向暴露（本体半透明、标记全亮）。现用 `save()/restore()` 隔离并让指示器透明度跟随实体 `alpha`，动画相位改用 `moveTimer` 而非每帧 `Date.now()`。
 - 长局证据补齐：`verify-endless-load.mjs` 驱动真实 `Game._update()` + `WaveSpawner` 仿真到 60 波（可 `--waves 120`），断言阵列受上限约束、池收敛、难度/HP 封顶、每波帧成本与帧耗时无膨胀。
 - 下一步：减少重复冷却/属性查询，保留可见冷却环所需更新频率，避免为减少 DOM 写入造成反馈延迟。
 

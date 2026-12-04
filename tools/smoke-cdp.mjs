@@ -286,6 +286,80 @@ try {
   if (affixProbe && affixProbe.waveSpawnerMounted) ok('game._waveSpawner 已在运行时挂载(词缀读取路径可用)');
   else bad('game._waveSpawner 未挂载 — 词缀仍不会触发');
 
+  // --- 词缀指示器: 在真实画布上把 13 种词缀并排画出来并取样像素 ---
+  const glyphShot = await cdp.evaluate(`(function(){
+    var CFG = window.GAME_CONFIG, Enemy = window.Enemy;
+    if (!CFG || !Enemy) return { error: 'no runtime' };
+    var canvas = document.createElement('canvas');
+    canvas.width = 720; canvas.height = 120;
+    var ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#05050f';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    var pool = CFG.ELITE_AFFIX_CONFIG.pool;
+    var saved = CFG.ELITE_AFFIX_CONFIG.enabled;
+    CFG.ELITE_AFFIX_CONFIG.enabled = false;
+
+    var sigs = {};
+    for (var i = 0; i < pool.length; i++) {
+      var entry = pool[i];
+      var e = new Enemy({x: 0, y: 0}, CFG.ENEMIES.small, 0);
+      e.size = 20;
+      e.moveTimer = 0;
+      e.affixes.push(e._buildAffix(entry));
+
+      // 单独渲染到小画布, 采样绘制像素指纹
+      var cell = document.createElement('canvas');
+      cell.width = 60; cell.height = 60;
+      var cctx = cell.getContext('2d');
+      cctx.translate(30, 30);
+      e._drawAffixIndicators(cctx);
+      var data = cctx.getImageData(0, 0, 60, 60).data;
+      var h = 0;
+      for (var p = 0; p < data.length; p += 4) {
+        if (data[p + 3] > 8) { h = (h * 31 + data[p] + data[p+1] * 7 + data[p+2] * 13) | 0; }
+      }
+      sigs[entry.id] = h;
+
+      // 并排画到总览图
+      var cx = 30 + i * 52;
+      ctx.save();
+      ctx.translate(cx, 60);
+      e._drawAffixIndicators(ctx);
+      ctx.restore();
+      ctx.fillStyle = '#8899bb';
+      ctx.font = '9px Arial';
+      ctx.textAlign = 'center';
+      ctx.fillText(entry.name, cx, 108);
+    }
+    CFG.ELITE_AFFIX_CONFIG.enabled = saved;
+
+    var uniq = {};
+    for (var k in sigs) uniq[sigs[k]] = 1;
+    return {
+      ids: Object.keys(sigs),
+      distinctPixels: Object.keys(uniq).length,
+      sheet: canvas.toDataURL('image/png')
+    };
+  })()`);
+  if (glyphShot && glyphShot.error) bad('词缀指示器取样失败: ' + glyphShot.error);
+  else if (glyphShot) {
+    console.log(`glyphs: ${glyphShot.distinctPixels}/${glyphShot.ids.length} distinct pixel signatures`);
+    if (glyphShot.distinctPixels === glyphShot.ids.length) {
+      ok(`13 种词缀在真实画布上渲染出 ${glyphShot.distinctPixels} 个不同图案`);
+    } else {
+      bad(`词缀图案有雷同: 仅 ${glyphShot.distinctPixels}/${glyphShot.ids.length} 个不同`);
+    }
+    const sheetPath = 'artifacts/affix-glyphs.png';
+    try {
+      fs.mkdirSync(path.dirname(sheetPath), { recursive: true });
+      fs.writeFileSync(sheetPath, Buffer.from(String(glyphShot.sheet).split(',')[1], 'base64'));
+      ok(`词缀图案总览已保存: ${sheetPath}`);
+    } catch (e) {
+      bad('保存图案总览失败: ' + e.message);
+    }
+  }
+
   // --- 长局观察: 快进到高波次, 检查实体与帧率是否守住 ---
   const soak = await cdp.evaluate(`(function(){
     var g = window.game;

@@ -5,3 +5,5 @@ dist/
 .vite/
 .omo/
 .sisyphus/
+# 冒烟测试输出的视觉产物(词缀图案总览等), 每次运行都会重新生成
+artifacts/

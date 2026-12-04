@@ -56,8 +56,37 @@ function makeSandbox() {
   return vm.createContext(sandbox);
 }
 
-const context = makeSandbox();
-try {
+/**
+ * 记录图元的假 Canvas 上下文: 把每次绘制调用记成字符串指纹,
+ * 用来证明不同词缀真的画出了不同的形状(而不只是颜色不同)。
+ */
+function makeRecordingCtx() {
+  const ops = [];
+  const num = (v) => (typeof v === 'number' ? v.toFixed(2) : String(v));
+  const rec = (name) => (...args) => ops.push(name + '(' + args.map(num).join(',') + ')');
+  const ctx = {
+    canvas: { width: 600, height: 900 },
+    globalAlpha: 1, fillStyle: '#000', strokeStyle: '#000', lineWidth: 1,
+    font: '10px Arial', textAlign: 'left',
+    save: rec('save'), restore: rec('restore'),
+    translate: rec('translate'), rotate: rec('rotate'), scale: rec('scale'),
+    beginPath() { ops.push('beginPath'); },
+    closePath() { ops.push('closePath'); },
+    moveTo: rec('moveTo'), lineTo: rec('lineTo'), arc: rec('arc'),
+    ellipse: rec('ellipse'), rect: rec('rect'),
+    fill() { ops.push('fill:' + ctx.fillStyle + '@' + num(ctx.globalAlpha)); },
+    stroke() { ops.push('stroke:' + ctx.strokeStyle + '@' + num(ctx.globalAlpha)); },
+    fillRect: rec('fillRect'), strokeRect: rec('strokeRect'),
+    fillText: (t, x, y) => ops.push('fillText:' + t + '@' + num(x) + ',' + num(y)),
+    setLineDash: rec('setLineDash'),
+    measureText: () => ({ width: 10 }),
+    createLinearGradient: () => ({ addColorStop() {} }),
+    createRadialGradient: () => ({ addColorStop() {} }),
+  };
+  return { ctx, ops };
+}
+
+const context = makeSandbox();try {
   vm.runInContext(read('src/legacy/config.js'), context, { filename: 'config.js' });
   vm.runInContext(read('src/legacy/core.js'), context, { filename: 'core.js' });
   vm.runInContext(read('src/legacy/enemies.js'), context, { filename: 'enemies.js' });
@@ -278,6 +307,122 @@ try {
     }
     if (!thrown) ok('带词缀敌人连续 update 120 例 × 20 帧无异常');
     else fail('带词缀敌人 update 抛错: ' + thrown);
+  }
+
+  // --- 9. 词缀指示器: 语义形状真的不同, 且绘制期不分配渐变/不读系统时钟 ---
+  {
+    const src = read('src/legacy/enemies.js');
+    const start = src.indexOf('  _drawAffixIndicators(ctx) {');
+    const open = src.indexOf('{', start);
+    let depth = 0, end = -1;
+    for (let i = open; start >= 0 && i < src.length; i++) {
+      if (src[i] === '{') depth++;
+      else if (src[i] === '}' && --depth === 0) { end = i + 1; break; }
+    }
+    if (start < 0 || end < 0) {
+      fail('Enemy._drawAffixIndicators 无法提取');
+    } else {
+      const body = src.slice(start, end);
+      // 9a. 不再是「所有词缀同一个圆点」
+      if (!/ctx\.arc\(x, y, 3, 0, Math\.PI \* 2\)/.test(body)) ok('词缀指示器不再是单一圆点');
+      else fail('词缀指示器仍是所有词缀共用的 3px 圆点');
+      // 9b. 分形状绘制分支存在
+      const branches = ['attack', 'guard', 'sustain', 'healGroup', 'drain', 'hazard', 'move', 'split', 'aura'];
+      const missingBranches = branches.filter((b) => !new RegExp(`case '${b}':`).test(body));
+      if (missingBranches.length === 0) ok(`词缀指示器覆盖 ${branches.length} 类语义分支`);
+      else fail(`词缀指示器缺分支: ${missingBranches.join(',')}`);
+      // 9c. 不读系统时钟(长局每帧 Date.now 是稳定开销), 用实体自身计时
+      if (!/Date\.now\(\)/.test(body)) ok('词缀指示器不读系统时钟(使用 moveTimer)');
+      else fail('词缀指示器仍每帧调用 Date.now()');
+      // 9d. 纯矢量: 无渐变/粒子
+      if (!/create(?:Radial|Linear)Gradient/.test(body) && !/ParticleSystem/.test(body)) {
+        ok('词缀指示器为纯矢量(无渐变/粒子分配)');
+      } else fail('词缀指示器引入渐变或粒子');
+      // 9d-2. 不得硬重置 globalAlpha(会破坏后续 Boss 阶段光环的透明度)
+      if (!/ctx\.globalAlpha = 1;/.test(body)) ok('词缀指示器不硬重置 globalAlpha(用 save/restore 隔离)');
+      else fail('词缀指示器结尾硬重置 globalAlpha = 1, 会覆盖后续绘制透明度');
+      if (/ctx\.save\(\)/.test(body) && /ctx\.restore\(\)/.test(body)) {
+        ok('词缀指示器用 save/restore 隔离绘制状态');
+      } else fail('词缀指示器缺少 save/restore 状态隔离');
+      // 9d-3. 必须跟随实体透明度, 否则隐身敌人挂词缀会被标记暴露
+      if (/baseAlpha/.test(body) && /this\.alpha/.test(body)) {
+        ok('词缀指示器跟随实体透明度(隐身单位不被标记暴露)');
+      } else fail('词缀指示器无视实体 alpha, 隐身敌人会被词缀图标暴露');
+    }
+
+    // 9e. 13 种词缀必须映射到形状, 且不同语义组的形状集合有效
+    const mapStart = src.indexOf('var _AFFIX_GLYPH = {');
+    const mapEnd = src.indexOf('};', mapStart);
+    const mapSrc = mapStart >= 0 ? src.slice(mapStart, mapEnd) : '';
+    const mapped = [...mapSrc.matchAll(/(\w+):\s*'(\w+)'/g)].map((m) => ({ id: m[1], glyph: m[2] }));
+    const poolIds = affixCfg.pool.map((p) => p.id);
+    const unmapped = poolIds.filter((id) => !mapped.some((m) => m.id === id));
+    if (mapped.length > 0 && unmapped.length === 0) {
+      ok(`配置池 ${poolIds.length} 种词缀全部映射到形状`);
+    } else {
+      fail(`未映射形状的词缀: ${unmapped.join(',') || '(映射表缺失)'}`);
+    }
+    const validGlyphs = new Set(['attack', 'guard', 'sustain', 'healGroup', 'drain', 'hazard', 'move', 'split', 'aura']);
+    const badGlyph = mapped.filter((m) => !validGlyphs.has(m.glyph));
+    if (badGlyph.length === 0) ok('形状映射值均在有效集合内');
+    else fail(`非法形状值: ${badGlyph.map((m) => m.id + '=' + m.glyph).join(',')}`);
+
+    // 9f. 语义分组合理: 回复类必须是可持续区分的一组, 防御是方框, 威胁是菱形
+    const glyphOf = (id) => (mapped.find((m) => m.id === id) || {}).glyph;
+    const semantics = [
+      ['heal', 'healGroup'], ['regen', 'sustain'], ['lifesteal', 'drain'],
+      ['shield', 'guard'], ['tank', 'guard'],
+      ['volatile', 'hazard'], ['reflect', 'hazard'],
+      ['teleport', 'move'], ['ghost', 'move'],
+    ];
+    const wrong = semantics.filter(([id, want]) => glyphOf(id) !== want);
+    if (wrong.length === 0) {
+      ok('词缀形状与威胁语义一致(自身回血/群体治愈/吸血三形区分, 防御=方框, 威胁=菱形, 位移=双弧)');
+    } else {
+      fail(`形状与语义不符: ${wrong.map(([id, want]) => `${id} 应为 ${want} 实为 ${glyphOf(id)}`).join(', ')}`);
+    }
+  }
+
+  // --- 10. 运行时: 每种词缀绘制出的形状指纹互不相同 ---
+  // 关键: 必须排除名称文字。上一版只比较完整图元串, 名称不同就能"通过",
+  // 结果 heal 与 regen 形状+颜色全同却被判为可区分。
+  {
+    const { ctx: fakeCtx, ops } = makeRecordingCtx();
+    const shapeSeen = new Map();
+    const fullSeen = new Map();
+    let drawThrown = null;
+    for (const entry of affixCfg.pool) {
+      affixCfg.enabled = false;
+      const e = spawn();
+      const affix = e._buildAffix(entry);
+      e.affixes.push(affix);
+      e.size = 20; // 让名称文本也参与绘制(构成本次要排除的干扰)
+      e.moveTimer = 0;
+      ops.length = 0;
+      try {
+        e._drawAffixIndicators(fakeCtx);
+      } catch (err) {
+        drawThrown = `${entry.id}: ${err.message}`;
+        break;
+      }
+      const full = ops.join('|');
+      const shapeOnly = ops.filter((op) => !op.startsWith('fillText:')).join('|');
+
+      if (fullSeen.has(full)) fail(`词缀 ${entry.id} 与 ${fullSeen.get(full)} 完整指纹相同`);
+      else fullSeen.set(full, entry.id);
+
+      // 这是真正的可辨识度判据: 去掉名称后仍然必须唯一
+      if (shapeSeen.has(shapeOnly)) {
+        fail(`词缀 ${entry.id} 与 ${shapeSeen.get(shapeOnly)} 形状+颜色完全相同(仅靠名字区分, 弹幕里看不清)`);
+      } else {
+        shapeSeen.set(shapeOnly, entry.id);
+      }
+    }
+    affixCfg.enabled = true;
+    if (drawThrown) fail('词缀指示器绘制抛错: ' + drawThrown);
+    else if (shapeSeen.size === affixCfg.pool.length) {
+      ok(`${affixCfg.pool.length} 种词缀仅凭形状+颜色即可区分(排除名称文字)`);
+    }
   }
 } finally {
   affixCfg.baseChance = baseChance;

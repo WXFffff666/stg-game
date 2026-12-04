@@ -44,6 +44,39 @@ const BOSS_MIN_WAVE_GAP = 3;
 // 回写 _lastBossWave 用;对局切换时新实例会覆盖)。
 var _activeWaveSpawner = null;
 
+// 词缀 -> 威胁语义形状。按「玩家该怎么应对」分组, 而不是按颜色:
+// 看到一个形状就知道要不要优先点掉、能不能靠近、拖久了会不会回血。
+// 未登记的词缀走 default 圆点分支, 配置新增词缀不会崩。
+var _AFFIX_GLYPH = {
+  // 进攻: 打得更疼 / 更快 → 优先清
+  berserker: 'attack',
+  fast: 'attack',
+  // 防御: 更耐打 → 需要持续输出
+  shield: 'guard',
+  tank: 'guard',
+  // 持续: 会回血 → 拖不得
+  // heal 与 regen 同为持续回复, 但一个治友军、一个自愈, 必须能分开:
+  // 治愈用「双十字+环」(群体), 再生用单十字(自身), 避免同形同色
+  heal: 'healGroup',
+  regen: 'sustain',
+  lifesteal: 'drain',
+  // 威胁: 靠近或命中会吃亏
+  volatile: 'hazard',
+  reflect: 'hazard',
+  // 位移: 会瞬移 / 难命中
+  teleport: 'move',
+  ghost: 'move',
+  // 分裂: 死后还会分裂
+  split: 'split',
+  // 增益: 强化周围敌人
+  aura: 'aura',
+};
+
+function _affixGlyph(id) {
+  return _AFFIX_GLYPH[id] || 'dot';
+}
+
+
 // =============================================================================
 // 敌人类
 // =============================================================================
@@ -3826,25 +3859,155 @@ class Enemy {
 
   // ---------------------------------------------------------------------------
   // 精英词缀视觉指示
+  //
+  // 13 种词缀原先共用一个 3px 圆点、只靠颜色区分, 玩家看到一个红点无法判断
+  // 那是「狂暴(射速×2)」还是「吸血(每次开火回血)」——都是红色。这里改为按
+  // 威胁语义分组的形状:
+  //   进攻(狂暴/迅捷)   上三角  —— 更疼、更快, 要优先清
+  //   防御(护盾/坚韧)   外方框  —— 更耐打, 需要持续输出
+  //   持续(再生/吸血/治愈) 十字    —— 会回血, 拖不得
+  //   威胁(易爆/反射)   菱形    —— 靠近会吃亏
+  //   位移(传送/幽灵)   双弧    —— 会突然出现在别处 / 难命中
+  //   分裂(分裂)       双三角   —— 死后还会分裂
+  //   增益(光环)       同心环   —— 强化周围敌人
+  //
+  // 全部为静态矢量, 无渐变、无粒子、无每帧分配; 动画相位来自实体自身的
+  // moveTimer, 不读取系统时钟。
   // ---------------------------------------------------------------------------
   _drawAffixIndicators(ctx) {
-    const time = Date.now() * 0.003;
+    const count = this.affixes.length;
+    if (count === 0) return;
+    const time = this.moveTimer * 0.003;
     const radius = this.size * 1.3;
+    // 指示器跟随实体自身透明度: 隐身单位保留可追踪的淡标记,
+    // 而不是被一个全亮的词缀图标直接暴露位置。
+    const baseAlpha = (typeof this.alpha === 'number' && this.alpha >= 0 && this.alpha < 1) ? this.alpha : 1;
 
-    for (let i = 0; i < this.affixes.length; i++) {
+    // 独立 save/restore: 不把 globalAlpha 泄漏给后续绘制(如 Boss 阶段光环)
+    ctx.save();
+
+    for (let i = 0; i < count; i++) {
       const affix = this.affixes[i];
-      const angle = (Math.PI * 2 / this.affixes.length) * i + time;
+      const angle = (Math.PI * 2 / count) * i + time;
       const x = Math.cos(angle) * radius;
       const y = Math.sin(angle) * radius;
 
-      // 绘制词缀图标
+      // 呼吸仅改 alpha, 不重建路径
+      ctx.globalAlpha = baseAlpha * (0.8 + Math.sin(time * 2) * 0.2);
       ctx.fillStyle = affix.color;
-      ctx.globalAlpha = 0.8 + Math.sin(time * 2) * 0.2;
-      ctx.beginPath();
-      ctx.arc(x, y, 3, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.strokeStyle = affix.color;
+      ctx.lineWidth = 1.2;
 
-      // 绘制词缀名称(小文本)
+      const glyph = _affixGlyph(affix.id);
+      const s = 3.2; // 标记基准半径
+
+      switch (glyph) {
+        case 'attack': // 上三角: 进攻性强化
+          ctx.beginPath();
+          ctx.moveTo(x, y - s);
+          ctx.lineTo(x + s * 0.92, y + s * 0.72);
+          ctx.lineTo(x - s * 0.92, y + s * 0.72);
+          ctx.closePath();
+          ctx.fill();
+          break;
+
+        case 'guard': // 外方框: 防御性强化
+          ctx.beginPath();
+          ctx.rect(x - s * 0.8, y - s * 0.8, s * 1.6, s * 1.6);
+          ctx.lineWidth = 1.6;
+          ctx.stroke();
+          break;
+
+        case 'sustain': // 竖线+横杠: 自身回血(单十字, 细)
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(x - s, y);
+          ctx.lineTo(x + s, y);
+          ctx.moveTo(x, y - s);
+          ctx.lineTo(x, y + s);
+          ctx.stroke();
+          break;
+
+        case 'healGroup': // 三叉+外环: 治疗友军(群体), 与自身回血区分
+          ctx.lineWidth = 1.6;
+          for (let k = -1; k <= 1; k++) {
+            ctx.beginPath();
+            ctx.moveTo(x + k * s * 0.72, y - s * 0.85);
+            ctx.lineTo(x + k * s * 0.72, y + s * 0.85);
+            ctx.stroke();
+          }
+          ctx.beginPath();
+          ctx.arc(x, y, s * 1.15, 0, Math.PI * 2);
+          ctx.lineWidth = 1.1;
+          ctx.stroke();
+          break;
+
+        case 'drain': // 斜十字+下钩: 吸血(伤害转回复), 与正向回血形状错开
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(x - s * 0.8, y - s * 0.8);
+          ctx.lineTo(x + s * 0.8, y + s * 0.8);
+          ctx.moveTo(x + s * 0.8, y - s * 0.8);
+          ctx.lineTo(x - s * 0.8, y + s * 0.8);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(x + s * 0.1, y + s * 0.2);
+          ctx.lineTo(x + s * 0.1, y + s * 1.1);
+          ctx.stroke();
+          break;
+
+        case 'hazard': // 菱形: 靠近会吃亏
+          ctx.beginPath();
+          ctx.moveTo(x, y - s * 1.1);
+          ctx.lineTo(x + s * 0.85, y);
+          ctx.lineTo(x, y + s * 1.1);
+          ctx.lineTo(x - s * 0.85, y);
+          ctx.closePath();
+          ctx.fill();
+          break;
+
+        case 'move': // 双弧: 位移 / 难命中
+          ctx.lineWidth = 1.5;
+          for (let k = 0; k < 2; k++) {
+            ctx.beginPath();
+            ctx.arc(x - s * 0.45 + k * s * 0.9, y, s * 0.8, -Math.PI * 0.55, Math.PI * 0.55);
+            ctx.stroke();
+          }
+          break;
+
+        case 'split': // 一大一小双三角: 死后分裂
+          ctx.beginPath();
+          ctx.moveTo(x - s * 0.35, y - s);
+          ctx.lineTo(x + s * 0.55, y + s * 0.15);
+          ctx.lineTo(x - s * 1.05, y + s * 0.15);
+          ctx.closePath();
+          ctx.fill();
+          ctx.beginPath();
+          ctx.moveTo(x + s * 1.05, y + s * 1.05);
+          ctx.lineTo(x + s * 1.65, y + s * 1.05);
+          ctx.lineTo(x + s * 1.35, y + s * 0.35);
+          ctx.closePath();
+          ctx.fill();
+          break;
+
+        case 'aura': // 同心环: 强化周围
+          ctx.lineWidth = 1.3;
+          ctx.beginPath();
+          ctx.arc(x, y, s * 0.55, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(x, y, s * 1.15, 0, Math.PI * 2);
+          ctx.stroke();
+          break;
+
+        default: // 未知词缀: 回退圆点, 保证向前兼容
+          ctx.beginPath();
+          ctx.arc(x, y, s * 0.9, 0, Math.PI * 2);
+          ctx.fill();
+          break;
+      }
+
+      // 词缀名称: 只在足够大的单位上绘制, 避免弹幕里有小字噪点
       if (this.size > 15) {
         ctx.fillStyle = affix.color;
         ctx.font = '8px Arial';
@@ -3852,7 +4015,8 @@ class Enemy {
         ctx.fillText(affix.name, x, y - 6);
       }
     }
-    ctx.globalAlpha = 1;
+
+    ctx.restore();
   }
 
   // ---------------------------------------------------------------------------
