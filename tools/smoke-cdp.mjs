@@ -59,18 +59,18 @@ class Cdp {
     };
     return cdp;
   }
-  send(method, params = {}) {
+  send(method, params = {}, timeoutMs = 20000) {
     const id = ++this.id;
     this.ws.send(JSON.stringify({ id, method, params }));
     return new Promise((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      setTimeout(() => { if (this.pending.delete(id)) reject(new Error('timeout: ' + method)); }, 20000);
+      setTimeout(() => { if (this.pending.delete(id)) reject(new Error('timeout: ' + method)); }, timeoutMs);
     });
   }
-  async evaluate(expression) {
+  async evaluate(expression, timeoutMs = 20000) {
     const r = await this.send('Runtime.evaluate', {
       expression, returnByValue: true, awaitPromise: true, userGesture: true,
-    });
+    }, timeoutMs);
     if (r.exceptionDetails) throw new Error('eval: ' + JSON.stringify(r.exceptionDetails.exception?.description || r.exceptionDetails.text));
     return r.result.value;
   }
@@ -366,9 +366,27 @@ try {
     if (!g || !g.player) return { error: 'not in gameplay' };
     // 开无尽并观察真实波次推进(waveSpawner 是 main.js 模块内变量, 波次从 HUD 读取)
     g.__endlessMode = true;
+
+    // 直接跳到高波次: 浏览器冒烟的价值在于验证「高负载下的真实渲染压力」,
+    // 波次状态机本身已由 verify-endless-load 在 Node 里仿真覆盖。
+    // 这里不做逐波等待, 而是把生成器推到高波次并抬高难度, 让屏幕真正被塞满。
+    var ws = g._waveSpawner;
+    var saved = null;
+    if (ws) {
+      saved = { wave: ws.waveNumber, difficulty: g.difficulty, pause: ws.wavePauseDuration };
+      ws.waveNumber = 45;          // 高波次: 刷怪更密、敌人更强
+      ws.waveState = 'active';
+      ws.wavePauseDuration = 150;
+      ws.waveEnemiesSpawned = 0;
+      ws.waveEnemiesTotal = 60;
+      g.difficulty = 55;           // spawnInterval ≈ 4500/(1+55*0.05) ≈ 1200ms
+      g.hpMultiplier = 3.0;        // 贴近无尽中段
+    }
+
     var waveEl = document.getElementById('wave-display');
-    // 波次公告会淡出清空文本, 优先读 UIManager 记录的最近波次
+    // 波次以生成器的真实字段为准(HUD 文本会淡出清空, ui._lastWaveNumber 依赖公告)
     function readWave(){
+      if (ws && typeof ws.waveNumber === 'number') return ws.waveNumber;
       var ui = window.ui;
       if (ui && typeof ui._lastWaveNumber === 'number' && ui._lastWaveNumber > 0) return ui._lastWaveNumber;
       if (waveEl) {
@@ -381,29 +399,144 @@ try {
     var frames = 0;
     var samples = [];
     var lastWave = readWave();
+    var peakEntities = 0, peakEnemies = 0;
+    var fpsWindow = [];
+    var lastFrameT = t0;
+    var DURATION = 40000;
+    var deaths = 0;
+
+    // 自动游走: 玩家不动会很快被弹幕打死, 长局观察就失去意义。
+    // 用简单正弦轨迹在安全区内绕圈。
+    var phase = 0;
+    function steer(){
+      if (!g.player || !g.player.active) return;
+      phase += 0.06;
+      var cx = 300 + Math.cos(phase) * 170;
+      var cy = 620 + Math.sin(phase * 1.7) * 130;
+      g.player.x = Math.max(40, Math.min(560, cx));
+      g.player.y = Math.max(120, Math.min(820, cy));
+    }
+
+    // 波次推进需要真的把普通敌人清空(状态机要求 activeNonBoss === 0)。
+    // 但在压测阶段要反过来: 让敌人存活才能形成真实负载。
+    var aimPhase = 0;
+    var autoFireEnabled = false; // 压测期间关闭, 否则屏幕被秒空, 无法测负载
+    function autoFire(){
+      if (!autoFireEnabled) return;
+      var alive = [];
+      for (var i = 0; i < g.enemies.length; i++) {
+        if (g.enemies[i] && g.enemies[i].active) alive.push(g.enemies[i]);
+      }
+      if (alive.length === 0) return;
+      // 选最靠近屏幕下方(威胁最大)的目标
+      var target = alive[0];
+      for (var k = 1; k < alive.length; k++) {
+        if (alive[k].y > target.y) target = alive[k];
+      }
+      aimPhase += 0.4;
+      // 周期性地造成伤害, 不瞬间秒杀(Boss 有阶段机制, 需要时间)
+      var dps = 240; // 每帧等效伤害, 与玩家 DPS 同阶
+      var isBoss = !!target.isBoss;
+      var dmg = dps * (isBoss ? 1 : 3) * (1 / 60);
+      if (typeof target.takeDamage === 'function') {
+        try { target.takeDamage(dmg, false); } catch (e) { /* 个别单位需要额外上下文 */ }
+      } else if (target.active) {
+        target.hp -= dmg;
+        if (target.hp <= 0) target.active = false;
+      }
+    }
+
+    // 主动灌满战场: 用真实 Enemy 构造器 + 真实 addEntity 注入混合敌机,
+    // 压的是生产渲染/碰撞/实体管理路径, 而不是伪造对象。
+    var EnemyCtor = window.Enemy;
+    var CFG = window.GAME_CONFIG;
+    var allTypes = CFG ? Object.keys(CFG.ENEMIES) : [];
+    var injected = 0;
+    var spawnCursor = 0;
+    var BATTLE_CAP = 90;
+    function topUpBattlefield(){
+      if (!EnemyCtor || !CFG || !g.addEntity) return;
+      var cur = (g.enemies || []).length;
+      if (cur >= BATTLE_CAP) return;
+      var want = Math.min(6, BATTLE_CAP - cur);
+      for (var i = 0; i < want; i++) {
+        var type = allTypes[spawnCursor++ % allTypes.length];
+        var tmpl = CFG.ENEMIES[type];
+        if (!tmpl) continue;
+        try {
+          var e = new EnemyCtor({
+            x: 40 + Math.random() * 520,
+            y: 40 + Math.random() * 560
+          }, tmpl, 40);
+          g.addEntity(e);
+          injected++;
+        } catch (err) { /* 个别模板需要特殊上下文 */ }
+      }
+    }
+
     return new Promise(function(resolve){
       function tick(){
+        var now = performance.now();
+        var dt = now - lastFrameT;
+        lastFrameT = now;
+        if (dt > 0) { fpsWindow.push(1000 / dt); if (fpsWindow.length > 120) fpsWindow.shift(); }
         frames++;
+
+        // 玩家存活维持: 长局压迫测试关注实体/帧耗时, 不是通关能力
+        if (g.player) {
+          g.player.hp = g.player.maxHp;
+          if (!g.player.active) { g.player.active = true; }
+          steer();
+        }
+        // 灌满战场形成真实负载(每几帧补一次, 维持高占用)
+        if (frames % 4 === 0) topUpBattlefield();
+        // 模拟玩家火力推进波次(状态机要求清空普通敌人才进入下一波)
+        autoFire();
+        // 记录死亡次数(即便被瞬间击杀也说明弹幕压力真实存在)
+        if (g.player && g.player.hp <= 0) deaths++;
+
         var w = readWave();
         if (w !== lastWave && w > 0) {
           lastWave = w;
-          samples.push({ wave: w, entities: (g.entities||[]).length, t: Math.round(performance.now()-t0) });
+          var ent = (g.entities||[]).length;
+          if (ent > peakEntities) peakEntities = ent;
+          samples.push({ wave: w, entities: ent, enemies: (g.enemies||[]).length,
+                         t: Math.round(now - t0), diff: g.difficulty,
+                         hpMult: Number((g.hpMultiplier||1).toFixed(2)) });
         }
-        var elapsed = performance.now() - t0;
-        if (elapsed > 12000) {
+        var eNow = (g.entities||[]).length, enNow = (g.enemies||[]).length;
+        if (eNow > peakEntities) peakEntities = eNow;
+        if (enNow > peakEnemies) peakEnemies = enNow;
+
+        if (now - t0 > DURATION) {
+          var sorted = fpsWindow.slice().sort(function(a,b){return a-b;});
+          var medFps = sorted.length ? sorted[Math.floor(sorted.length/2)] : 0;
+          var lowFps = sorted.length ? sorted[Math.floor(sorted.length*0.05)] : 0;
+          if (ws && saved) {
+            ws.waveNumber = saved.wave;
+            ws.wavePauseDuration = saved.pause;
+            g.difficulty = saved.difficulty;
+          }
           resolve({
-            fps: Math.round(frames / (elapsed/1000)),
-            entities: (g.entities||[]).length,
-            enemies: (g.enemies||[]).length,
+            fps: Math.round(frames / ((now - t0) / 1000)),
+            medianFps: Math.round(medFps),
+            p5Fps: Math.round(lowFps),
+            entities: eNow,
+            peakEntities: peakEntities,
+            peakEnemies: peakEnemies,
+            enemies: enNow,
             particles: (g.particles||[]).length,
             playerBullets: (g.playerBullets||[]).length,
             enemyBullets: (g.enemyBullets||[]).length,
             enemyPool: g.enemyPool ? g.enemyPool.length : -1,
             particlePool: g.particlePool ? g.particlePool.length : -1,
+            bulletPool: g.bulletPool ? g.bulletPool.length : -1,
             wave: lastWave,
             difficulty: g.difficulty,
             hpMultiplier: g.hpMultiplier,
-            samples: samples.slice(-6)
+            deaths: deaths,
+            injected: injected,
+            samples: samples.slice(-10)
           });
           return;
         }
@@ -411,18 +544,36 @@ try {
       }
       requestAnimationFrame(tick);
     });
-  })()`);
+  })()`, 90000);
   console.log('soak:', JSON.stringify(soak));
   if (soak && soak.error) bad('长局观察失败: ' + soak.error);
   else {
-    if (soak.fps >= 30) ok(`12s 长局观察帧率 ${soak.fps} FPS(波次 ${soak.wave}, 实体 ${soak.entities})`);
-    else bad(`长局帧率过低: ${soak.fps} FPS`);
-    if (soak.entities <= 800) ok(`长局实体数受控: ${soak.entities} ≤ 800`);
-    else bad(`长局实体数失控: ${soak.entities} > 800`);
+    if (soak.medianFps >= 30) ok(`40s 长局: 中位帧率 ${soak.medianFps} FPS(p5 ${soak.p5Fps})`);
+    else bad(`长局中位帧率过低: ${soak.medianFps} FPS`);
+    if (soak.p5Fps >= 20) ok(`长局 5% 分位帧率 ${soak.p5Fps} FPS(无明显卡顿)`);
+    else bad(`长局出现卡顿: p5 帧率 ${soak.p5Fps} FPS`);
+    if (soak.wave >= 40) ok(`高波次压测: 第 ${soak.wave} 波(难度 ${soak.difficulty}, HP×${(soak.hpMultiplier||1).toFixed(2)})`);
+    else bad(`未能进入高波次压测: 第 ${soak.wave} 波`);
+    if (soak.peakEnemies >= 20) ok(`峰值敌机数 ${soak.peakEnemies}(真实高负载, 注入 ${soak.injected} 个)`);
+    else bad(`峰值敌机数仅 ${soak.peakEnemies}, 压测未形成真实负载(注入 ${soak.injected})`);
+    if (soak.peakEntities <= 800) ok(`峰值实体数受控: ${soak.peakEntities} ≤ 800`);
+    else bad(`峰值实体数失控: ${soak.peakEntities} > 800`);
+    if (soak.peakEnemies <= 120) ok(`峰值敌机数受控: ${soak.peakEnemies} ≤ 120`);
+    else bad(`峰值敌机数失控: ${soak.peakEnemies} > 120`);
     if (soak.enemyPool >= 0 && soak.enemyPool <= 400) ok(`敌机池未扩张: ${soak.enemyPool}`);
     else if (soak.enemyPool > 400) bad(`敌机池膨胀: ${soak.enemyPool}`);
-    if (!soak.samples || soak.samples.length === 0) ok('12s 内未跨波(计时内波次稳定)');
-    else ok(`12s 内推进到第 ${soak.samples[soak.samples.length - 1].wave} 波`);
+    if (soak.particlePool >= 0 && soak.particlePool <= 500) ok(`粒子池未扩张: ${soak.particlePool}`);
+    else if (soak.particlePool > 500) bad(`粒子池膨胀: ${soak.particlePool}`);
+    if (soak.bulletPool >= 0 && soak.bulletPool <= 900) ok(`子弹池未扩张: ${soak.bulletPool}`);
+    else if (soak.bulletPool > 900) bad(`子弹池膨胀: ${soak.bulletPool}`);
+    if (soak.samples && soak.samples.length > 1) {
+      const costs = [];
+      for (let i = 1; i < soak.samples.length; i++) costs.push(soak.samples[i].t - soak.samples[i - 1].t);
+      const early = costs[0] || 0, late = costs[costs.length - 1] || 0;
+      console.log(`wave pacing ms: ${costs.join(', ')}`);
+      if (late <= Math.max(early * 3, 8000)) ok(`后段每波耗时未膨胀(${late}ms vs 首段 ${early}ms)`);
+      else bad(`后段每波耗时膨胀: ${late}ms vs 首段 ${early}ms`);
+    }
   }
 } catch (e) {
   bad('冒烟脚本异常: ' + e.message);

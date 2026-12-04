@@ -95,8 +95,12 @@ npm run dev
 npm run verify   # 39 个脚本串行回归（数据/性能/设备/玩法/词缀/长局负载一致性）
 npm run build    # 输出 dist/
 npm run preview  # 预览 dist/
-npm run smoke    # 真机浏览器冒烟（本机 Chrome + CDP，需先 preview）
+npm run smoke    # 真机浏览器压测（本机 Chrome + CDP，需先 preview）
 ```
+
+`npm run smoke` 会跑完整流程：加载 → 角色/流派/天赋/武器 → 战斗 → 词缀验证 →
+13 种词缀图案取样 → 40 秒高负载压测（真实注入混合敌机至同屏 90），
+并输出 `artifacts/affix-glyphs.png` 供肉眼复核。
 
 `npm run verify` 中的长局项默认仿真到第 60 波；可用
 `node tools/verify-endless-load.mjs --waves 120` 加长压力区间。
