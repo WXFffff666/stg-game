@@ -529,7 +529,27 @@ var AchievementManager = {
   _KEY: 'stg_achievements',
   _VERSION: 1,
 
+  /** 取（并懒建）本管理器对应的 VersionedStore。 */
+  _store: function () {
+    if (this.__store) return this.__store;
+    var vs = _getStore();
+    if (!vs) return null;
+    var self = this;
+    this.__store = new vs.VersionedStore({
+      key: this._KEY,
+      version: this._VERSION,
+      checksum: function (achievements) { return self._checksum(achievements); },
+      defaultValue: function () { return []; },
+      storage: _safeStorage,
+      warn: function (m) { try { console.warn(m); } catch (e) { /* ignore */ } },
+    });
+    return this.__store;
+  },
   _checksum: function (achievements) {
+    var vs = _getStore();
+    if (vs) return vs.checksumAchievements(achievements);
+    // 回落：历史实现（注入层缺失时保持一致行为）
+
     var hash = achievements.length;
     for (var i = 0; i < achievements.length; i++) {
       var a = achievements[i];
@@ -548,6 +568,13 @@ var AchievementManager = {
    * @returns {Array} { id: string, unlockedAt: number } 的数组,或空数组。
    */
   load: function () {
+    var store = this._store();
+    if (store) {
+      var v = store.load();
+      return Array.isArray(v) ? v : [];
+    }
+    // 回落：历史实现（注入层缺失时保持一致行为）
+
     try {
       var raw = _safeStorage.getItem(this._KEY);
       if (!raw) return [];
@@ -579,6 +606,10 @@ var AchievementManager = {
    * @param {Array} achievements
    */
   _save: function (achievements) {
+    var store = this._store();
+    if (store) return store.save(achievements);
+    // 回落：历史实现（注入层缺失时保持一致行为）
+
     try {
       var jsonStr = JSON.stringify(achievements);
       var encoded = btoa(unescape(encodeURIComponent(jsonStr)));
@@ -767,7 +798,27 @@ var StatsManager = {
     totalPlayTime: 0
   },
 
+  /** 取（并懒建）本管理器对应的 VersionedStore。 */
+  _store: function () {
+    if (this.__store) return this.__store;
+    var vs = _getStore();
+    if (!vs) return null;
+    var self = this;
+    this.__store = new vs.VersionedStore({
+      key: this._KEY,
+      version: this._VERSION,
+      checksum: function (stats) { return self._checksum(stats); },
+      defaultValue: function () { return Object.assign({}, StatsManager._DEFAULTS); },
+      storage: _safeStorage,
+      warn: function (m) { try { console.warn(m); } catch (e) { /* ignore */ } },
+    });
+    return this.__store;
+  },
   _checksum: function (stats) {
+    var vs = _getStore();
+    if (vs) return vs.checksumStats(stats);
+    // 回落：历史实现（注入层缺失时保持一致行为）
+
     var hash = 0;
     if (typeof stats.totalGames === 'number') hash ^= stats.totalGames;
     if (typeof stats.totalKills === 'number') hash ^= stats.totalKills;
@@ -783,6 +834,14 @@ var StatsManager = {
    * @returns {Object} { totalGames, totalKills, totalDeaths, longestSurvival, totalScore, totalPlayTime }
    */
   load: function () {
+    var store = this._store();
+    if (store) {
+      var v = store.load();
+      if (!v || typeof v !== 'object') return StatsManager._DEFAULTS;
+      return v;
+    }
+    // 回落：历史实现（注入层缺失时保持一致行为）
+
     try {
       var raw = _safeStorage.getItem(this._KEY);
       if (!raw) return Object.assign({}, this._DEFAULTS);
@@ -813,6 +872,10 @@ var StatsManager = {
    * @param {Object} stats
    */
   _save: function (stats) {
+    var store = this._store();
+    if (store) return store.save(stats);
+    // 回落：历史实现（注入层缺失时保持一致行为）
+
     try {
       var jsonStr = JSON.stringify(stats);
       var encoded = btoa(unescape(encodeURIComponent(jsonStr)));
@@ -869,7 +932,27 @@ var UnlockManager = {
   _KEY: 'stg_unlocks',
   _VERSION: 1,
 
+  /** 取（并懒建）本管理器对应的 VersionedStore。 */
+  _store: function () {
+    if (this.__store) return this.__store;
+    var vs = _getStore();
+    if (!vs) return null;
+    var self = this;
+    this.__store = new vs.VersionedStore({
+      key: this._KEY,
+      version: this._VERSION,
+      checksum: function (data) { return self._checksum(data); },
+      defaultValue: function () { return { factions: {}, characters: {} }; },
+      storage: _safeStorage,
+      warn: function (m) { try { console.warn(m); } catch (e) { /* ignore */ } },
+    });
+    return this.__store;
+  },
   _checksum: function (data) {
+    var vs = _getStore();
+    if (vs) return vs.checksumUnlocks(data);
+    // 回落：历史实现（注入层缺失时保持一致行为）
+
     var hash = 0;
     if (data.factions) {
       for (var f in data.factions) {
@@ -895,6 +978,14 @@ var UnlockManager = {
    * @returns {Object} { factions: { id: bool }, characters: { id: bool } }
    */
   load: function () {
+    var store = this._store();
+    if (store) {
+      var v = store.load();
+      if (!v || typeof v !== 'object') return { factions: {}, characters: {} };
+      return v;
+    }
+    // 回落：历史实现（注入层缺失时保持一致行为）
+
     try {
       var raw = _safeStorage.getItem(this._KEY);
       if (!raw) return { factions: {}, characters: {} };
@@ -924,6 +1015,10 @@ var UnlockManager = {
    * @param {Object} data
    */
   _save: function (data) {
+    var store = this._store();
+    if (store) return store.save(data);
+    // 回落：历史实现（注入层缺失时保持一致行为）
+
     try {
       var jsonStr = JSON.stringify(data);
       var encoded = btoa(unescape(encodeURIComponent(jsonStr)));
@@ -1013,7 +1108,27 @@ var SettingsManager = {
     screenShake: true
   },
 
+  /** 取（并懒建）本管理器对应的 VersionedStore。 */
+  _store: function () {
+    if (this.__store) return this.__store;
+    var vs = _getStore();
+    if (!vs) return null;
+    var self = this;
+    this.__store = new vs.VersionedStore({
+      key: this._KEY,
+      version: this._VERSION,
+      checksum: function (settings) { return self._checksum(settings); },
+      defaultValue: function () { return Object.assign({}, SettingsManager._DEFAULTS); },
+      storage: _safeStorage,
+      warn: function (m) { try { console.warn(m); } catch (e) { /* ignore */ } },
+    });
+    return this.__store;
+  },
   _checksum: function (settings) {
+    var vs = _getStore();
+    if (vs) return vs.checksumSettings(settings);
+    // 回落：历史实现（注入层缺失时保持一致行为）
+
     var hash = 0;
     if (typeof settings.masterVolume === 'number') hash ^= Math.round(settings.masterVolume * 100);
     if (typeof settings.musicVolume === 'number') hash ^= Math.round(settings.musicVolume * 100);
@@ -1032,6 +1147,14 @@ var SettingsManager = {
    * @returns {Object} { masterVolume, musicVolume, sfxVolume, effectsQuality }
    */
   load: function () {
+    var store = this._store();
+    if (store) {
+      var v = store.load();
+      if (!v || typeof v !== 'object') return SettingsManager._DEFAULTS;
+      return v;
+    }
+    // 回落：历史实现（注入层缺失时保持一致行为）
+
     try {
       var raw = _safeStorage.getItem(this._KEY);
       if (!raw) return Object.assign({}, this._DEFAULTS);
@@ -1061,6 +1184,10 @@ var SettingsManager = {
    * @param {Object} settings
    */
   _save: function (settings) {
+    var store = this._store();
+    if (store) return store.save(settings);
+    // 回落：历史实现（注入层缺失时保持一致行为）
+
     try {
       var jsonStr = JSON.stringify(settings);
       var encoded = btoa(unescape(encodeURIComponent(jsonStr)));

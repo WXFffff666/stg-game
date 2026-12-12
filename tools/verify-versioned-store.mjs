@@ -58,7 +58,10 @@ function req(key) {
 }
 
 const VS = req('versioned-store');
-const { VersionedStore, checksumEntries, checksumUpgrades, encodeJson, decodeJson } = VS;
+const {
+  VersionedStore, checksumEntries, checksumUpgrades, encodeJson, decodeJson,
+  checksumAchievements, checksumStats, checksumUnlocks, checksumSettings,
+} = VS;
 
 // ------------------------------------------------------------------
 //  从 legacy 源码提取真实的校验和实现（对照基准）
@@ -155,6 +158,150 @@ function extractLegacyChecksum(sourceRel, marker) {
   // 必须都是 uint32
   assert(checksumEntries([{ score: -1 }]) >= 0, 'checksumEntries 返回非负（>>> 0）');
   assert(checksumUpgrades({ starCoins: -1 }) >= 0, 'checksumUpgrades 返回非负（>>> 0）');
+}
+
+// ==================================================================
+//  A'. 另四个校验和同样必须与 legacy 逐位一致
+//
+//  各算法的"怪癖"是刻意的，改一位就会让对应存档全部失效：
+//    achievements: id 字符按 `j % 8` 左移（不是固定位移）
+//    stats       : 存活/时长取整，其余直接 XOR
+//    unlocks     : 种族贡献 1、角色贡献 2（区分两表，防互挪篡改）
+//    settings    : 音量 ×100 取整、画质按 `i % 4` 左移、震动 0xFFFF
+// ==================================================================
+{
+  // ── achievements ──
+  //
+  // 统一用「先定位管理器作用域、再在范围内找 _checksum、只取回落分支的算术体」。
+  // 不能直接用 `_checksum: function (achievements)` 全局搜 —— 多个管理器有同名
+  // 签名，且 v3.1.11 起方法体前半段是委托（引用 _getStore，沙箱里未定义）。
+  const achFull = fs.readFileSync(path.join(root, 'src/legacy/storage.js'), 'utf8');
+
+  function extractChecksumOfManager(managerVar, paramName) {
+    const src2 = achFull;
+    const mgrAt = src2.indexOf(`var ${managerVar} = {`);
+    if (mgrAt < 0) throw new Error(`未找到 manager ${managerVar}`);
+    const nextMgr = src2.indexOf('\nvar ', mgrAt + 10);
+    const scope = nextMgr > 0 ? src2.slice(mgrAt, nextMgr) : src2.slice(mgrAt);
+    const at = scope.indexOf(`_checksum: function (${paramName})`);
+    if (at < 0) throw new Error(`${managerVar} 里找不到 _checksum(${paramName})`);
+    let i = scope.indexOf('{', at);
+    let depth = 0;
+    for (; i < scope.length; i++) {
+      if (scope[i] === '{') depth++;
+      else if (scope[i] === '}') { depth--; if (depth === 0) break; }
+    }
+    const body = scope.slice(scope.indexOf('{', at) + 1, i);
+    // 只取回落分支：从 `var hash` 到 `return hash >>> 0;`
+    const from = body.indexOf('var hash');
+    const to = body.indexOf('return hash >>> 0;');
+    if (from < 0 || to < 0) throw new Error(`${managerVar}._checksum 里找不到回落算术体`);
+    return body.slice(from, to + 'return hash >>> 0;'.length)
+      .replace(/\/\*[\s\S]*?\*\//g, '')
+      .replace(/\/\/.*$/gm, '');
+  }
+
+  const achFn = new Function('achievements', extractChecksumOfManager('AchievementManager', 'achievements'));
+
+  const achCases = [
+    [],
+    [{ id: 'firstBlood', unlockedAt: 1700000000000 }],
+    [{ id: 'a', unlockedAt: 1 }, { id: 'b', unlockedAt: 2 }],
+    // 长 id 触发左移量的 `j % 8` 循环
+    [{ id: 'a_very_long_achievement_identifier_over_8_chars', unlockedAt: 123 }],
+    [{ id: '', unlockedAt: 0 }],
+    [{ unlockedAt: 5 }],
+    [{ id: 'x' }],
+  ];
+  let m1 = 0;
+  for (const c of achCases) {
+    const legacy = achFn(c);
+    const mine = checksumAchievements(c);
+    if (legacy !== mine) { fail(`checksumAchievements 不一致：legacy=${legacy} mine=${mine}（${JSON.stringify(c).slice(0, 50)}）`); m1++; }
+  }
+  if (!m1) ok(`checksumAchievements 与 legacy 逐位一致（${achCases.length} 组）`);
+
+  // ── stats ──
+  const statsFn = new Function('stats', extractChecksumOfManager('StatsManager', 'stats'));
+
+  const statsCases = [
+    {},
+    { totalGames: 1, totalKills: 2, totalDeaths: 3, longestSurvival: 4, totalScore: 5, totalPlayTime: 6 },
+    { totalGames: 100, totalKills: 5000, totalDeaths: 100, longestSurvival: 1234.567, totalScore: 999999, totalPlayTime: 98765.432 },
+    { totalGames: 0, totalKills: 0, totalDeaths: 0, longestSurvival: 0, totalScore: 0, totalPlayTime: 0 },
+    // 只给部分字段
+    { totalKills: 7 },
+    { longestSurvival: 1.9 },
+  ];
+  let m2 = 0;
+  for (const c of statsCases) {
+    const legacy = statsFn(c);
+    const mine = checksumStats(c);
+    if (legacy !== mine) { fail(`checksumStats 不一致：legacy=${legacy} mine=${mine}`); m2++; }
+  }
+  if (!m2) ok(`checksumStats 与 legacy 逐位一致（${statsCases.length} 组）`);
+
+  // ── unlocks ──
+  // 用上面已定义的 extractChecksumOfManager（在 achievements 段声明，作用域覆盖本块）。
+  const unlockBody = extractChecksumOfManager('UnlockManager', 'data');
+  const unlockFn = new Function('data', unlockBody);
+
+  const unlockCases = [
+    {},
+    { factions: {}, characters: {} },
+    { factions: { terran: true }, characters: {} },
+    { factions: { terran: false }, characters: { hero1: true } },
+    {
+      factions: { terran: true, zerg: false, protoss: true },
+      characters: { hero1: true, hero2: false },
+    },
+    // 长键名触发 `j % 4` 循环
+    { factions: { 'abcdefgh': true }, characters: { 'ijklmnop': false } },
+  ];
+  let m3 = 0;
+  for (const c of unlockCases) {
+    const legacy = unlockFn(c);
+    const mine = checksumUnlocks(c);
+    if (legacy !== mine) { fail(`checksumUnlocks 不一致：legacy=${legacy} mine=${mine}（${JSON.stringify(c).slice(0, 50)}）`); m3++; }
+  }
+  if (!m3) ok(`checksumUnlocks 与 legacy 逐位一致（${unlockCases.length} 组）`);
+
+  // 关键性质：同名字条在 factions / characters 贡献不同（1 vs 2）
+  {
+    const a = checksumUnlocks({ factions: { x: true } });
+    const b = checksumUnlocks({ characters: { x: true } });
+    assert(a !== b, '同名条目在 factions 与 characters 里校验和不同（防互挪篡改）');
+  }
+
+  // ── settings ──
+  const setBody = extractChecksumOfManager('SettingsManager', 'settings');
+  const setFn = new Function('settings', setBody);
+
+  const setCases = [
+    {},
+    { masterVolume: 1.0, musicVolume: 0.7, sfxVolume: 1.0, effectsQuality: 'high', screenShake: true },
+    { masterVolume: 0, musicVolume: 0, sfxVolume: 0, effectsQuality: 'low', screenShake: false },
+    { masterVolume: 0.333, musicVolume: 0.666, sfxVolume: 0.999, effectsQuality: 'medium', screenShake: true },
+    // 长画质字符串触发 `i % 4` 循环
+    { effectsQuality: 'ultra-super-high-quality-mode' },
+    { screenShake: false },
+  ];
+  let m4 = 0;
+  for (const c of setCases) {
+    const legacy = setFn(c);
+    const mine = checksumSettings(c);
+    if (legacy !== mine) { fail(`checksumSettings 不一致：legacy=${legacy} mine=${mine}（${JSON.stringify(c).slice(0, 50)}）`); m4++; }
+  }
+  if (!m4) ok(`checksumSettings 与 legacy 逐位一致（${setCases.length} 组）`);
+
+  // 四个新校验和都必须是 uint32
+  const allU32 = [
+    checksumAchievements([{ id: 'x', unlockedAt: -1 }]),
+    checksumStats({ totalGames: -1 }),
+    checksumUnlocks({ factions: { a: true } }),
+    checksumSettings({ masterVolume: -5 }),
+  ].every((v) => v >= 0 && Number.isInteger(v));
+  assert(allU32, '四个新校验和都返回非负整数（>>> 0）');
 }
 
 // ==================================================================

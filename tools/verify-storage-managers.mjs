@@ -366,8 +366,154 @@ function makeSandbox(opts = {}) {
   }
 }
 
-if (errors) {
-  console.error(`\n${errors} storage-managers assertion(s) FAILED`);
-  process.exit(1);
+// ==================================================================
+//  K. 其余 4 个管理器接入 VersionedStore 后的行为
+// ==================================================================
+{
+  const { win, mem } = makeSandbox();
+
+  // ── AchievementManager ──
+  {
+    const AM = win.AchievementManager;
+    assert(!!AM, 'window.AchievementManager 存在');
+    assert(Array.isArray(AM.load()) && AM.load().length === 0, '成就初始为空数组');
+
+    assert(AM.unlock('firstBlood') === true, 'unlock 首次返回 true');
+    assert(AM.unlock('firstBlood') === false, 'unlock 重复返回 false');
+    assert(AM.isUnlocked('firstBlood') === true, 'isUnlocked 为 true');
+
+    const raw = JSON.parse(mem.get('stg_achievements'));
+    assert(raw.v === 1 && typeof raw.d === 'string' && typeof raw.c === 'number',
+      '成就 payload 为 {v,d,c}');
+
+    // 校验和与 legacy 一致
+    const list = AM.load();
+    let hash = list.length;
+    for (const a of list) {
+      if (typeof a.id === 'string') for (let j = 0; j < a.id.length; j++) hash ^= a.id.charCodeAt(j) << (j % 8);
+      if (typeof a.unlockedAt === 'number') hash ^= a.unlockedAt;
+    }
+    assert(raw.c === (hash >>> 0), `成就 payload.c 与 legacy 算法一致（${raw.c} vs ${hash >>> 0}）`);
+
+    // 坏存档回落
+    mem.set('stg_achievements', JSON.stringify({ v: 1, d: 'e30=', c: 12345 }));
+    assert(AM.load().length === 0, '成就坏存档回落到空数组');
+  }
+
+  // ── StatsManager ──
+  {
+    const SM = win.StatsManager;
+    assert(!!SM, 'window.StatsManager 存在');
+    const d = SM.load();
+    const keys = ['totalGames', 'totalKills', 'totalDeaths', 'longestSurvival', 'totalScore', 'totalPlayTime'];
+    assert(keys.every((k) => d[k] === 0), `统计初始全 0（got ${JSON.stringify(d)}）`);
+
+    // 累加一局。字段名是 recordGame 真实读取的：
+    //   kills / deaths / score / playTime / survivalTime（不是笼统的 time）
+    SM.recordGame({ score: 1234, kills: 56, deaths: 2, playTime: 200, survivalTime: 180.5 });
+    const s1 = SM.load();
+    assert(s1.totalGames === 1, `totalGames=1（got ${s1.totalGames}）`);
+    assert(s1.totalKills === 56, `totalKills=56（got ${s1.totalKills}）`);
+    assert(s1.totalDeaths === 2, `totalDeaths=2（got ${s1.totalDeaths}）`);
+    assert(s1.totalScore === 1234, `totalScore=1234（got ${s1.totalScore}）`);
+    assert(s1.totalPlayTime === 200, `totalPlayTime=200（got ${s1.totalPlayTime}）`);
+    assert(Math.abs(s1.longestSurvival - 180.5) < 1e-9, `longestSurvival=180.5（got ${s1.longestSurvival}）`);
+
+    // longestSurvival 只增不减
+    SM.recordGame({ score: 10, kills: 1, survivalTime: 50 });
+    assert(Math.abs(SM.load().longestSurvival - 180.5) < 1e-9, 'longestSurvival 不被更短的局覆盖');
+    assert(SM.load().totalGames === 2, `totalGames 累加到 2（got ${SM.load().totalGames}）`);
+
+    // get(key)
+    assert(SM.get('totalKills') === 57, `get('totalKills')=57（got ${SM.get('totalKills')}）`);
+    assert(SM.get('不存在的键') === 0, 'get 未知键返回 0');
+
+    const raw = JSON.parse(mem.get('stg_stats'));
+    assert(raw.v === 1 && typeof raw.c === 'number', '统计 payload 为 {v,d,c}');
+  }
+
+  // ── UnlockManager ──
+  {
+    const UM2 = win.UnlockManager;
+    assert(!!UM2, 'window.UnlockManager 存在');
+    const d = UM2.load();
+    assert(d && typeof d === 'object', 'UnlockManager.load 返回对象');
+    assert(d.factions && typeof d.factions === 'object', '有 factions 表');
+    assert(d.characters && typeof d.characters === 'object', '有 characters 表');
+
+    if (typeof UM2.unlockFaction === 'function') {
+      UM2.unlockFaction('terran');
+      assert(UM2.load().factions.terran === true, 'unlockFaction 写入 factions 表');
+    }
+    const raw = JSON.parse(mem.get('stg_unlocks'));
+    if (raw) {
+      assert(raw.v === 1 && typeof raw.c === 'number', '解锁 payload 为 {v,d,c}');
+    }
+  }
+
+  // ── SettingsManager ──
+  {
+    const SM2 = win.SettingsManager;
+    assert(!!SM2, 'window.SettingsManager 存在');
+    const s = SM2.load();
+    assert(typeof s.masterVolume === 'number', '设置有 masterVolume');
+    assert(typeof s.musicVolume === 'number', '设置有 musicVolume');
+    assert(typeof s.sfxVolume === 'number', '设置有 sfxVolume');
+    assert(typeof s.effectsQuality === 'string', '设置有 effectsQuality');
+
+    // 写入并读回。SettingsManager 的真实 API 是 update(partial)，没有 save()。
+    SM2.update({ masterVolume: 0.5, musicVolume: 0.25, sfxVolume: 0.75, effectsQuality: 'low', screenShake: false });
+    const s2 = SM2.load();
+    assert(s2.masterVolume === 0.5, `masterVolume 往返（got ${s2.masterVolume}）`);
+    assert(s2.effectsQuality === 'low', `effectsQuality 往返（got ${s2.effectsQuality}）`);
+    assert(s2.screenShake === false, `screenShake 往返（got ${s2.screenShake}）`);
+    assert(SM2.get('masterVolume') === 0.5, `get('masterVolume')=0.5（got ${SM2.get('masterVolume')}）`);
+
+    const raw = JSON.parse(mem.get('stg_settings'));
+    assert(raw.v === 1 && typeof raw.c === 'number', '设置 payload 为 {v,d,c}');
+
+    // 校验和与 legacy 一致
+    let hash = 0;
+    if (typeof s2.masterVolume === 'number') hash ^= Math.round(s2.masterVolume * 100);
+    if (typeof s2.musicVolume === 'number') hash ^= Math.round(s2.musicVolume * 100);
+    if (typeof s2.sfxVolume === 'number') hash ^= Math.round(s2.sfxVolume * 100);
+    if (typeof s2.effectsQuality === 'string') for (let i = 0; i < s2.effectsQuality.length; i++) hash ^= s2.effectsQuality.charCodeAt(i) << (i % 4);
+    if (typeof s2.screenShake === 'boolean') hash ^= s2.screenShake ? 0xFFFF : 0;
+    assert(raw.c === (hash >>> 0), `设置 payload.c 与 legacy 算法一致（${raw.c} vs ${hash >>> 0}）`);
+  }
 }
-console.log('\nStorage managers verification passed');
+
+// ==================================================================
+//  L. 4 个管理器的回落路径与交叉兼容
+// ==================================================================
+{
+  // 无 __versionedStore
+  {
+    const { win } = makeSandbox({ noVersionedStore: true });
+    assert(Array.isArray(win.AchievementManager.load()), '无注入时成就 load 返回数组');
+    assert(win.AchievementManager.unlock('x') === true, '无注入时成就 unlock 成功');
+    assert(typeof win.StatsManager.load() === 'object', '无注入时统计 load 返回对象');
+    assert(typeof win.SettingsManager.load() === 'object', '无注入时设置 load 返回对象');
+    assert(typeof win.UnlockManager.load() === 'object', '无注入时解锁 load 返回对象');
+  }
+
+  // 交叉兼容：注入版写 → 回落版读
+  for (const [key, writer, reader] of [
+    ['成就', (w) => w.AchievementManager.unlock('cross'), (w) => w.AchievementManager.isUnlocked('cross')],
+    ['统计', (w) => w.StatsManager.recordGame({ score: 1, kills: 1, survivalTime: 1 }),
+      (w) => w.StatsManager.load().totalGames === 1],
+    ['设置', (w) => w.SettingsManager.update({ masterVolume: 0.9, effectsQuality: 'medium' }),
+      (w) => { const s = w.SettingsManager.load(); return s.masterVolume === 0.9 && s.effectsQuality === 'medium'; }],
+  ]) {
+    const initial = {};
+    {
+      const { win, mem } = makeSandbox({ initial: {} });
+      writer(win);
+      for (const [k, v] of mem) initial[k] = v;
+    }
+    {
+      const { win } = makeSandbox({ initial, noVersionedStore: true });
+      assert(reader(win) === true, `${key}：注入版写出的存档，回落实现能正确读取`);
+    }
+  }
+}

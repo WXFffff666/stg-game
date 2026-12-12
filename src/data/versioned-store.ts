@@ -195,3 +195,105 @@ export function checksumUpgrades(data: {
   }
   return hash >>> 0;
 }
+
+/**
+ * 成就：条目数 + 每个 id 的字符码按位左移（j % 8）+ unlockedAt。
+ *
+ * 与 legacy AchievementManager._checksum 逐位一致。
+ */
+export function checksumAchievements(
+  achievements: Array<{ id?: string; unlockedAt?: number }>,
+): number {
+  let hash = achievements.length;
+  for (const a of achievements) {
+    if (!a || typeof a !== 'object') continue;
+    // 注意 `<< (j % 8)`：左移量随字符位置循环，与原实现一致
+    if (typeof a.id === 'string') {
+      for (let j = 0; j < a.id.length; j++) {
+        hash ^= a.id.charCodeAt(j) << (j % 8);
+      }
+    }
+    if (typeof a.unlockedAt === 'number') hash ^= a.unlockedAt;
+  }
+  return hash >>> 0;
+}
+
+/**
+ * 全局统计：六个累计值的 XOR（存活时长与游戏时长取整）。
+ *
+ * 与 legacy StatsManager._checksum 逐位一致。
+ */
+export function checksumStats(stats: {
+  totalGames?: number;
+  totalKills?: number;
+  totalDeaths?: number;
+  longestSurvival?: number;
+  totalScore?: number;
+  totalPlayTime?: number;
+}): number {
+  let hash = 0;
+  if (typeof stats.totalGames === 'number') hash ^= stats.totalGames;
+  if (typeof stats.totalKills === 'number') hash ^= stats.totalKills;
+  if (typeof stats.totalDeaths === 'number') hash ^= stats.totalDeaths;
+  if (typeof stats.longestSurvival === 'number') hash ^= Math.floor(stats.longestSurvival);
+  if (typeof stats.totalScore === 'number') hash ^= stats.totalScore;
+  if (typeof stats.totalPlayTime === 'number') hash ^= Math.floor(stats.totalPlayTime);
+  return hash >>> 0;
+}
+
+/**
+ * 解锁状态：种族键按 `j % 4` 左移 + 是否解锁(1)，角色键同理但值为 2。
+ *
+ * 「种族 1 / 角色 2」的区分是原实现如此 —— 它让两个表的同名字条产生
+ * 不同的校验贡献，避免"把角色条目挪到种族表"这类篡改不被发现。
+ *
+ * 与 legacy UnlockManager._checksum 逐位一致。
+ */
+export function checksumUnlocks(data: {
+  factions?: Record<string, boolean>;
+  characters?: Record<string, boolean>;
+}): number {
+  let hash = 0;
+  if (data.factions) {
+    for (const f in data.factions) {
+      if (Object.prototype.hasOwnProperty.call(data.factions, f)) {
+        for (let j = 0; j < f.length; j++) hash ^= f.charCodeAt(j) << (j % 4);
+        hash ^= data.factions[f] ? 1 : 0;
+      }
+    }
+  }
+  if (data.characters) {
+    for (const c in data.characters) {
+      if (Object.prototype.hasOwnProperty.call(data.characters, c)) {
+        for (let k = 0; k < c.length; k++) hash ^= c.charCodeAt(k) << (k % 4);
+        hash ^= data.characters[c] ? 2 : 0;
+      }
+    }
+  }
+  return hash >>> 0;
+}
+
+/**
+ * 设置：三个音量按百分比取整 + 画质字符串按 `i % 4` 左移 + 屏幕震动标志。
+ *
+ * 与 legacy SettingsManager._checksum 逐位一致。
+ */
+export function checksumSettings(settings: {
+  masterVolume?: number;
+  musicVolume?: number;
+  sfxVolume?: number;
+  effectsQuality?: string;
+  screenShake?: boolean;
+}): number {
+  let hash = 0;
+  if (typeof settings.masterVolume === 'number') hash ^= Math.round(settings.masterVolume * 100);
+  if (typeof settings.musicVolume === 'number') hash ^= Math.round(settings.musicVolume * 100);
+  if (typeof settings.sfxVolume === 'number') hash ^= Math.round(settings.sfxVolume * 100);
+  if (typeof settings.effectsQuality === 'string') {
+    for (let i = 0; i < settings.effectsQuality.length; i++) {
+      hash ^= settings.effectsQuality.charCodeAt(i) << (i % 4);
+    }
+  }
+  if (typeof settings.screenShake === 'boolean') hash ^= settings.screenShake ? 0xFFFF : 0;
+  return hash >>> 0;
+}
