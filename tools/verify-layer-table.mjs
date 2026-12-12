@@ -59,7 +59,7 @@ const req = (id) => {
 
 const LT = req('layer-table');
 const {
-  LAYER_DEFAULT_BY_KIND, LAYER_BY_KIND_SUBTYPE,
+  LAYER_DEFAULT_BY_KIND, LAYER_BY_KIND_SUBTYPE, LAYER_BY_KIND_SUBTYPE_KEYS,
   resolveLayer, layerOf, LayerTable,
 } = LT;
 const { Registry } = req('registry');
@@ -69,28 +69,35 @@ const { Registry } = req('registry');
 // ==================================================================
 {
   assert(!!LAYER_DEFAULT_BY_KIND && !!LAYER_BY_KIND_SUBTYPE, '两张表已导出');
+  assert(!!LAYER_BY_KIND_SUBTYPE_KEYS, '键集合已导出');
 
-  // 1. 显式登记
+  // 1. 显式登记（按构造类型名）
   {
-    const r = resolveLayer('enemy', 'crate');
+    const r = resolveLayer('enemy', 'Destructible');
     assert(r.layer === 2 && r.source === 'explicit',
-      `enemy/crate → 2（explicit），got ${r.layer}/${r.source}`);
-    const r2 = resolveLayer('particle', 'backgroundStar');
+      `enemy/Destructible → 2（explicit），got ${r.layer}/${r.source}`);
+    const r2 = resolveLayer('particle', 'BackgroundStar');
     assert(r2.layer === 0 && r2.source === 'explicit',
-      `particle/backgroundStar → 0（explicit），got ${r2.layer}/${r2.source}`);
-    const r3 = resolveLayer('playerBullet', 'wingman');
+      `particle/BackgroundStar → 0（explicit），got ${r2.layer}/${r2.source}`);
+    const r3 = resolveLayer('playerBullet', '_WingmanDrone');
     assert(r3.layer === 4 && r3.source === 'explicit',
-      `playerBullet/wingman → 4（explicit），got ${r3.layer}/${r3.source}`);
+      `playerBullet/_WingmanDrone → 4（explicit），got ${r3.layer}/${r3.source}`);
+    const r4 = resolveLayer('enemyBullet', 'Bullet');
+    assert(r4.layer === 5 && r4.source === 'explicit',
+      `enemyBullet/Bullet → 5（explicit），got ${r4.layer}/${r4.source}`);
+    const r5 = resolveLayer('playerBullet', 'Bullet');
+    assert(r5.layer === 4 && r5.source === 'explicit',
+      `playerBullet/Bullet → 4（explicit），got ${r5.layer}/${r5.source}`);
   }
 
   // 2. kind 默认层
   {
     const r = resolveLayer('enemy');
-    assert(r.layer === 4 && r.source === 'kind-default',
-      `enemy（无 subtype）→ 4（kind-default），got ${r.layer}/${r.source}`);
-    const r2 = resolveLayer('enemy', 'unknownSubtype');
-    assert(r2.layer === 4 && r2.source === 'kind-default',
-      `enemy/unknownSubtype 回落 kind 默认 4，got ${r2.layer}/${r2.source}`);
+    assert(r.layer === 3 && r.source === 'kind-default',
+      `enemy（无 subtype）→ 3（kind-default），got ${r.layer}/${r.source}`);
+    const r2 = resolveLayer('particle', 'unknownSubtype');
+    assert(r2.layer === 6 && r2.source === 'kind-default',
+      `particle/unknownSubtype 回落 kind 默认 6，got ${r2.layer}/${r2.source}`);
   }
 
   // 3. 未知 kind → 6（关键：绝不能是 0）
@@ -104,13 +111,29 @@ const { Registry } = req('registry');
   // layerOf 便捷函数与 resolveLayer 一致
   let consistent = true;
   const combos = [
-    ['enemy', undefined], ['enemy', 'crate'], ['particle', 'backgroundStar'],
-    ['playerBullet', 'wingman'], ['__nope__', undefined], ['obstacle', 'asteroid'],
+    ['enemy', undefined], ['enemy', 'Destructible'], ['particle', 'BackgroundStar'],
+    ['playerBullet', '_WingmanDrone'], ['__nope__', undefined], ['obstacle', 'Obstacle'],
   ];
   for (const [k, s] of combos) {
     if (layerOf(k, s) !== resolveLayer(k, s).layer) consistent = false;
   }
   assert(consistent, 'layerOf 与 resolveLayer 结果一致');
+
+  // 跨模块一致性：entity-id.ts 的 DEFAULT_LAYER_BY_KIND 必须与 layer-table 的
+  // LAYER_DEFAULT_BY_KIND 数值相同。历史上两处分叉过（enemy 4 vs 3），
+  // 导致同一个 kind 在两个模块里解析出不同层。
+  {
+    const EID = req('entity-id');
+    const a = EID.DEFAULT_LAYER_BY_KIND || {};
+    const b = LAYER_DEFAULT_BY_KIND || {};
+    const keys = new Set([...Object.keys(a), ...Object.keys(b)]);
+    const diffs = [];
+    for (const k of keys) {
+      if (a[k] !== b[k]) diffs.push(`${k}: entity-id=${a[k]} vs layer-table=${b[k]}`);
+    }
+    assert(diffs.length === 0,
+      `entity-id 与 layer-table 的 kind 默认层一致${diffs.length ? '：' + diffs.join('; ') : ''}`);
+  }
 }
 
 // ==================================================================
@@ -169,21 +192,64 @@ const { Registry } = req('registry');
       `表覆盖全部真实层值${uncovered.length ? '，缺: ' + uncovered.join(',') : ''}`);
   }
 
-  // 关键子类型必须显式登记（这些是实测证伪"每 kind 一层"的证据）
+  // 关键子类型必须显式登记（这些是实测证伪"每 kind 一层"的证据，
+  // subtype 取构造类名 —— 逐处核对 18 个 drawLayer 赋值点得出的约定）
   const mustHave = [
-    ['enemy', 'crate', 2],
-    ['particle', 'backgroundStar', 0],
-    ['particle', 'damageZone', 1],
-    ['playerBullet', 'wingman', 4],
-    ['playerBullet', 'orbital', 4],
-    ['enemyBullet', 'default', 5],
+    ['enemy', 'Destructible', 2],
+    ['particle', 'BackgroundStar', 0],
+    ['particle', 'DamageZone', 1],
+    ['particle', 'ArcParticle', 6],
+    ['playerBullet', '_WingmanDrone', 4],
+    ['playerBullet', 'OrbitalDrone', 4],
+    ['playerBullet', 'Bullet', 4],
+    ['enemyBullet', 'Bullet', 5],
+    ['item', 'Item', 1],
+    ['obstacle', 'Obstacle', 5],
+    ['player', 'Player', 5],
   ];
   let miss = 0;
   for (const [k, s, expect] of mustHave) {
     const got = LAYER_BY_KIND_SUBTYPE[`${k}/${s}`];
     if (got !== expect) { fail(`表缺 ${k}/${s} = ${expect}（got ${got}）`); miss++; }
   }
-  if (!miss) ok(`关键差异子类型全部显式登记（${mustHave.length} 组）`);
+  if (!miss) ok(`关键构造类型全部显式登记（${mustHave.length} 组）`);
+
+  // 每个真实赋值点都必须能映射到表里的某个键
+  // （这是"层表完整"的判据：新增一个类并写 drawLayer 时，门禁会提醒补表）
+  {
+    const ownerLayerExpect = [
+      // [owner 类名, kind, 期望层]
+      ['Bullet', 'playerBullet', 4],
+      ['Bullet', 'enemyBullet', 5],
+      ['Enemy', 'enemy', 3],
+      ['DamageZone', 'particle', 1],
+      ['Destructible', 'enemy', 2],
+      ['Item', 'item', 1],
+      ['_WingmanDrone', 'playerBullet', 4],
+      ['Particle', 'particle', 6],
+      ['Player', 'player', 5],
+      ['OrbitalDrone', 'playerBullet', 4],
+      ['ArcParticle', 'particle', 6],
+      ['Obstacle', 'obstacle', 5],
+    ];
+    let bad = 0;
+    for (const [owner, kind, expect] of ownerLayerExpect) {
+      const key = `${kind}/${owner}`;
+      const got = LAYER_BY_KIND_SUBTYPE[key];
+      if (got === undefined) {
+        // Particle 是默认层 6，可以不显式登记
+        if (owner === 'Particle' && LAYER_DEFAULT_BY_KIND.particle === 6) continue;
+        // Enemy 是默认层 3
+        if (owner === 'Enemy' && LAYER_DEFAULT_BY_KIND.enemy === 3) continue;
+        fail(`构造类 ${owner}（kind=${kind}）未在表中登记`);
+        bad++;
+      } else if (got !== expect) {
+        fail(`${key} 期望 ${expect}，表中为 ${got}`);
+        bad++;
+      }
+    }
+    if (!bad) ok(`12 个真实构造类型都能映射到层（表完整）`);
+  }
 }
 
 // ==================================================================
@@ -198,16 +264,16 @@ const { Registry } = req('registry');
     resetAll() { /* 无引用需清 */ },
   });
 
-  const eEnemy = mk('enemy');
-  const eCrate = mk('enemy', 'crate');
+  const eEnemy = mk('enemy', 'Enemy');
+  const eCrate = mk('enemy', 'Destructible');
   const idEnemy = reg.spawn(eEnemy);
   const idCrate = reg.spawn(eCrate);
 
-  assert(reg.layerOf(idEnemy) === 4, `enemy → 层 4（got ${reg.layerOf(idEnemy)}）`);
-  assert(reg.layerOf(idCrate) === 2, `enemy/crate → 层 2（got ${reg.layerOf(idCrate)}）`);
-  assert(reg.idsInLayer(4).includes(idEnemy), 'enemy 在层 4 序列');
-  assert(reg.idsInLayer(2).includes(idCrate), 'crate 在层 2 序列');
-  assert(!reg.idsInLayer(4).includes(idCrate), 'crate **不在** 层 4 序列');
+  assert(reg.layerOf(idEnemy) === 3, `enemy/Enemy → 层 3（got ${reg.layerOf(idEnemy)}）`);
+  assert(reg.layerOf(idCrate) === 2, `enemy/Destructible → 层 2（got ${reg.layerOf(idCrate)}）`);
+  assert(reg.idsInLayer(3).includes(idEnemy), 'Enemy 在层 3 序列');
+  assert(reg.idsInLayer(2).includes(idCrate), 'Destructible 在层 2 序列');
+  assert(!reg.idsInLayer(3).includes(idCrate), 'Destructible **不在** 层 3 序列');
 
   // 层不可漂移：spawn 后即使改实体上的 subtype，槽上缓存不变
   eCrate.subtype = 'changed';
@@ -242,10 +308,10 @@ const { Registry } = req('registry');
     resetAll() { /* noop */ },
   });
   const combos = [
-    ['enemy', undefined], ['enemy', 'crate'], ['playerBullet', undefined],
-    ['playerBullet', 'wingman'], ['particle', 'backgroundStar'],
-    ['particle', 'damageZone'], ['enemyBullet', undefined], ['obstacle', 'asteroid'],
-    ['item', undefined], ['player', undefined],
+    ['enemy', 'Enemy'], ['enemy', 'Destructible'], ['playerBullet', 'Bullet'],
+    ['playerBullet', '_WingmanDrone'], ['particle', 'BackgroundStar'],
+    ['particle', 'DamageZone'], ['enemyBullet', 'Bullet'], ['obstacle', 'Obstacle'],
+    ['item', 'Item'], ['player', 'Player'],
   ];
 
   let seed = 7;

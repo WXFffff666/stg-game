@@ -98,19 +98,29 @@ export const LIFE_NAMES: Record<LifeState, string> = {
  */
 export type DrawLayerIndex = 0 | 1 | 2 | 3 | 4 | 5 | 6 | 7;
 
-/** kind → 层 的映射表（默认值；可由内容层覆盖）。 */
+/**
+ * kind → 层 的默认映射（**已废弃，仅保留向后兼容**）。
+ *
+ * ⚠️ 单一事实源现在是 `src/sim/layer-table.ts` 的 `LAYER_DEFAULT_BY_KIND`
+ * （按 (kind, subtype) 派生，见该文件表头）。这里保留旧名是为了不破坏
+ * 既有 import；两者数值必须一致，由 tools/verify-layer-table.mjs 断言。
+ *
+ * 历史修正：`enemy` 曾是 4，实测主战敌机用 3（enemies.js:175），已改正。
+ */
 export const DEFAULT_LAYER_BY_KIND: Readonly<Record<string, DrawLayerIndex>> = {
   backgroundParticle: 0,
   item: 1,
-  enemyBullet: 2,
+  enemyBullet: 5,
   playerBullet: 3,
-  enemy: 4,
+  enemy: 3,
   player: 5,
+  particle: 6,
   effect: 6,
+  obstacle: 5,
   damageNumber: 7,
 };
 
-/** 取某 kind 的绘制层（未知 kind 归到特效层，避免落到 0 被背景覆盖）。 */
+/** 取某 kind 的默认绘制层（向后兼容包装；新代码请用 layer-table 的 layerOf）。 */
 export function layerOfKind(kind: string): DrawLayerIndex {
   const v = DEFAULT_LAYER_BY_KIND[kind];
   return v === undefined ? 6 : v;

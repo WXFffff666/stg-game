@@ -43,9 +43,9 @@ import type { DrawLayerIndex } from './entity-id';
 export const LAYER_DEFAULT_BY_KIND: Readonly<Record<string, DrawLayerIndex>> = {
   backgroundParticle: 0,
   item: 1,
-  enemyBullet: 2,
+  enemyBullet: 5,
   playerBullet: 3,
-  enemy: 4,
+  enemy: 3,
   player: 5,
   particle: 6,
   effect: 6,
@@ -56,40 +56,61 @@ export const LAYER_DEFAULT_BY_KIND: Readonly<Record<string, DrawLayerIndex>> = {
 /**
  * (kind, subtype) → 层 的显式表。
  *
- * 键格式：`kind/subtype`。只登记**与 kind 默认层不同**的组合，
- * 其余走默认值 —— 这样表小、易读，且新增子类型不会因为漏登记而错层
- * （会走默认层，而不是掉到 0）。
+ * 键格式：`kind/subtype`。
+ *
+ * **subtype 的取值约定 = 实体的构造类型**（而不是靠运行时字段猜）。
+ * 这是本轮的核心修正：上一版按 `entity.type`/`isSquare`/`weaponId` 反推，
+ * 覆盖不全且容易错。逐处核对了 18 个 `drawLayer =` 赋值点后，发现每个赋值点
+ * 都属于一个明确的构造类，`类名` 就是天然的 subtype：
+ *
+ *   文件:行              owner（构造类）      层   kind
+ *   ──────────────────────────────────────────────────────────
+ *   bullets.js:51        Bullet              4/5  playerBullet / enemyBullet
+ *   enemies.js:175       Enemy               3    enemy
+ *   enemies.js:8550      DamageZone          1    particle
+ *   enemies.js:8609      Destructible        2    enemy
+ *   items.js:473         Item                1    item
+ *   items.js:1166        _WingmanDrone       4    playerBullet
+ *   particles.js:29/80   Particle            6（可被 config.drawLayer 覆盖）
+ *   particles.js:1162    （背景星，Particle 实例）0   particle
+ *   player.js:1565       Player              5    player
+ *   weapons.js:1796      OrbitalDrone        4    playerBullet
+ *   weapons.js:1919      ArcParticle         6    particle
+ *   obstacles.ts:253     Obstacle            5    obstacle
+ *
+ * `Bullet` 的层是**构造时按 category 二选一**（bullets.js:51-53）：
+ *   enemyBullet → 5，其它（playerBullet）→ 4。所以两个 subtype 都要登记。
  */
 export const LAYER_BY_KIND_SUBTYPE: Readonly<Record<string, DrawLayerIndex>> = {
-  // ── 敌机：可破坏物在 2 层（与敌方子弹同层，视觉上位于敌机之下）
-  'enemy/destructible': 2,
-  'enemy/crate': 2,
-  'enemy/crystal': 2,
+  // ── Bullet：主弹在 4 层；敌方弹在 5 层（bullets.js:51-53 三元）
+  'playerBullet/Bullet': 4,
+  'enemyBullet/Bullet': 5,
 
-  // ── 玩家子弹：僚机与轨道无人机在 4 层（主子弹层之上）
-  'playerBullet/wingman': 4,
-  'playerBullet/orbital': 4,
-  'playerBullet/teslaOrbital': 4,
+  // ── 僚机 / 轨道无人机：4 层（主弹之上）
+  'playerBullet/_WingmanDrone': 4,
+  'playerBullet/OrbitalDrone': 4,
 
-  // ── 敌方子弹：默认 2 层，但主弹幕实际在 5 层
-  //    （bullets.js:53 对 enemyBullet 取 5，与 playerBullet 的 4 相邻）
-  'enemyBullet/default': 5,
-  'enemyBullet/bullet': 5,
+  // ── 可破坏物：2 层（敌机之下）
+  'enemy/Destructible': 2,
 
-  // ── 粒子：多种子类型分布在 0/1/4/6
-  'particle/backgroundStar': 0,
-  'particle/damageZone': 1,
-  'particle/weaponTrail': 4,
-  'particle/laserTrail': 4,
-  'particle/arc': 6,
-  'particle/spark': 6,
-  'particle/trail': 4,
+  // ── 伤害区域：1 层（物品层，视觉上贴近地面）
+  'particle/DamageZone': 1,
 
-  // ── 障碍物
-  'obstacle/asteroid': 5,
-  'obstacle/crystal': 5,
-  'obstacle/debris': 5,
+  // ── 电弧粒子：6 层（与普通粒子同层，显式写出来是为了可读）
+  'particle/ArcParticle': 6,
+
+  // ── 物品 / 障碍 / 玩家：单层，但显式登记便于与类名对齐
+  'item/Item': 1,
+  'obstacle/Obstacle': 5,
+  'player/Player': 5,
+
+  // ── 背景星：0 层（在一切之下）
+  'particle/BackgroundStar': 0,
 };
+
+/** 已登记的 (kind/subtype) 键集合（供快速判定某构造类是否有显式层）。 */
+export const LAYER_BY_KIND_SUBTYPE_KEYS: ReadonlySet<string> =
+  new Set(Object.keys(LAYER_BY_KIND_SUBTYPE));
 
 /** 层查询结果（带回落来源，便于诊断）。 */
 export interface LayerResolution {

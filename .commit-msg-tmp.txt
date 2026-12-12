@@ -1,0 +1,62 @@
+feat(v3.1.10): 消除 drawLayer 散落字面量 + 层绑定层
+
+上一轮 LayerTable 建好了但缺一半：18 处 drawLayer 字面量仍在各处赋值，
+「层由内容声明」没有真正成立。本轮把能静态化的全部收进层表。
+
+一、逐处核对 18 个赋值点，确认每个都属于明确的构造类
+
+  bullets.js:51        Bullet         4/5（按 category 二选一）
+  enemies.js:175       Enemy          3
+  enemies.js:8550      DamageZone     1
+  enemies.js:8609      Destructible   2
+  items.js:473         Item           1
+  items.js:1166        _WingmanDrone  4
+  particles.js:29/80   Particle       6（config 可覆盖）
+  particles.js:1162    背景星         0
+  player.js:1565       Player         5
+  weapons.js:1796      OrbitalDrone   4
+  weapons.js:1919      ArcParticle    6
+  obstacles.ts:253     Obstacle       5
+
+结论：subtype 的取值约定等于**构造类型名**，而不是靠运行时字段猜。
+上一版按 entity.type / isSquare / weaponId 反推，覆盖不全且容易错。
+
+二、新增 src/sim/layer-binding.ts
+
+提供 bind（写入）/ layerFor（只取）/ verify（漂移检测）三个入口，
+由 runtime 注入 window.__layerBinding。legacy 构造器改为：
+
+  this.drawLayer = window.__layerBinding
+    ? window.__layerBinding.layerFor(this, 'Subtype')
+    : <历史值>;
+
+保留 else 分支是为了**不改变运行时行为** —— 独立加载/单测场景无绑定层时
+仍是原值。改写 8 处，字面量从 18 降到 6。
+
+三、剩余 6 处是刻意的（实例数据决定层），已由门禁白名单解释
+
+bullets.js:950 拖尾粒子固定 6；particles.js:29 构造器默认；984/994 按
+weaponId 二选一；1162 背景星固定 0；obstacles.ts 字段声明默认值。
+门禁按「文件 + 语义模式」判定而非硬编码行号（加一行注释就会失配，已踩过）。
+
+四、修掉一个真实分叉
+
+entity-id.ts 的 DEFAULT_LAYER_BY_KIND 与 layer-table 的 LAYER_DEFAULT_BY_KIND
+数值不同（enemy 4 vs 3，enemyBullet 2 vs 5）—— 同一个 kind 在两个模块里
+解析出不同层。已统一，并加跨模块一致性断言防再分叉。
+
+五、门禁 verify-layer-binding.mjs
+
+  A 绑定语义：bind 写入 / override 钳制 0-7 / NaN 回落 / layerFor 不写入
+  B 单一事实源：剩余字面量必须可解释 / 已改写处确实经 __layerBinding
+  C 漂移检测：verify 能发现不一致 / 允许的覆盖不误报
+
+六、诊断工具 probe-layer-mapping.mjs
+
+用 explainLayer() 打印每个分类的完整推导链。实测确认：
+  - 生产压缩把 constructor.name 改写成 qi/Ii/_a/Qs，骨架字段兜底分支正常工作
+  - particle 的 ctorName 是 Object（对象字面量而非类实例），
+    印证「粒子层无法从 (kind,subtype) 完整静态派生」这条限制
+
+验收：tsc 0 / build OK / verify 58 个 exit 0 / 真机 7 个全 PASS
+（soak 连续 3 次 204-213 FPS；一次偶发失败未能复现，不属于回归）。

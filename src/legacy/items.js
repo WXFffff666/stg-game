@@ -470,7 +470,7 @@ var Item = function (x, y, config) {
 
   this.category = 'item';
   this.hitRadius = (config && config.size) ? config.size : 12;
-  this.drawLayer = 1;
+  this.drawLayer = window.__layerBinding      ? window.__layerBinding.layerFor(this, 'Item')      : 1;
 
   this.color = config ? config.color : '#ffffff';
   this.shape = config ? config.shape : 'circle';
@@ -1163,7 +1163,7 @@ var _WingmanDrone = function (player, durationMs) {
   this.y = player.y;
   this.active = true;
   this.category = 'playerBullet';
-  this.drawLayer = 4;
+  this.drawLayer = window.__layerBinding      ? window.__layerBinding.layerFor(this, '_WingmanDrone')      : 4;
   this.hitRadius = 0;
 };
 

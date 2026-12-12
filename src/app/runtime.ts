@@ -26,6 +26,7 @@ import { Obstacle, ObstacleSpawner, obstacleSpawner, OBSTACLE_DEFS } from '../en
 import { AudioManager, audio } from '../engine/audio';
 import { Registry } from '../sim/registry';
 import { shadowMirror } from '../sim/shadow-mirror';
+import { layerBinding, LayerBinding } from '../sim/layer-binding';
 import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/storage-core';
 
 // 存储底座必须在 legacy/storage.js 之前就位：它的 8 个管理器在模块求值时
@@ -67,6 +68,10 @@ void ObstacleSpawner;
 if (typeof location !== 'undefined' && /[?&]shadow=1/.test(location.search)) {
   shadowMirror.setEnabled(true);
 }
+// 层绑定：legacy 各构造器通过它从 LayerTable 取层，消除散落的 drawLayer 字面量。
+// 必须在 legacy 模块（config 之后、其它之前）就位 —— legacy 在模块求值期构建
+// 少量单例（如 Particle 原型），构造器会读它。
+(window as unknown as { __layerBinding: LayerBinding }).__layerBinding = layerBinding;
 UpgradeTrack.reset();
 // codex 单例在构造时已读取 GAME_CONFIG；此处只为显式保留引用，避免 tree-shake 误删。
 void codex;

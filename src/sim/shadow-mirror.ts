@@ -24,7 +24,7 @@
 
 import { Registry } from './registry';
 import { EntityId, NO_ENTITY, layerOfKind } from './entity-id';
-import { layerOf } from './layer-table';
+import { layerOf, LAYER_BY_KIND_SUBTYPE_KEYS } from './layer-table';
 
 /** legacy 实体在影子层需要的最小形状。 */
 export interface MirroredEntity {
@@ -135,45 +135,65 @@ class ShadowEntity {
   }
 }
 
-/** 从 legacy 实体推断 (kind, subtype)。 */
+/**
+ * 从 legacy 实体推断 (kind, subtype)。
+ *
+ * subtype 取**构造类型名**，因为逐处核对 18 个 `drawLayer =` 赋值点后确认：
+ * 每个赋值点都属于一个明确的构造类，类名就是天然的 subtype。
+ * 具体映射见 src/sim/layer-table.ts 的表头注释。
+ *
+ * 判断构造类型的方式（按可靠性排序）：
+ *   1. 实体自带的 `constructor.name`（最可靠；但压缩后可能被改写，故仅在 dev/门禁有效）
+ *   2. 已知的骨架字段组合（`_isWingman` / `arc` 专用字段等）
+ *   3. 回落到 kind 默认层（不会错层，只是不精确）
+ */
 export function inferKindSubtype(entity: MirroredEntity): { kind: string; subtype?: string } {
   const cat = entity.category ?? '';
   const kind = typeof entity.kind === 'string' ? entity.kind : (KIND_BY_CATEGORY[cat] ?? 'effect');
 
+  // 1. 优先用构造类型名（门禁/未压缩环境最准）
+  const ctorName = (entity as { constructor?: { name?: string } }).constructor?.name;
+  if (typeof ctorName === 'string' && ctorName && ctorName !== 'Object') {
+    const key = `${kind}/${ctorName}`;
+    if (LAYER_BY_KIND_SUBTYPE_KEYS.has(key)) return { kind, subtype: ctorName };
+  }
+
+  // 2. 骨架字段兜底（压缩环境下 constructor.name 不可靠时）
   const asStr = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 
   switch (cat) {
     case 'enemy': {
-      const sub = asStr(entity.subType) ?? asStr(entity.type);
-      if (sub && (sub === 'crate' || sub === 'crystal' || sub === 'destructible')) {
-        return { kind: 'enemy', subtype: sub === 'destructible' ? 'destructible' : sub };
-      }
+      // Destructible（可破坏物）有 subType 且是 crate/crystal
+      const sub = asStr(entity.subType);
+      if (sub === 'crate' || sub === 'crystal') return { kind: 'enemy', subtype: 'Destructible' };
       return { kind: 'enemy' };
     }
     case 'particle': {
-      // 用真实存在的字段推断（不是猜的）：
-      //   背景星：particles.js:1155-1165 设置 life=Infinity 且 drawLayer=0
-      //           （没有专门的标记位，只能靠 life 与 drawLayer 反推）
-      //   伤害区域：enemies.js:8545 `this.type = type || 'fire'`，其 drawLayer=1
-      //   武器尾迹：particles.js:1036 直接传 drawLayer（1 或 4）
-      if (entity.life === Infinity) return { kind: 'particle', subtype: 'backgroundStar' };
-      if (typeof entity.weaponId === 'string' && entity.drawLayer === 4) {
-        return { kind: 'particle', subtype: 'weaponTrail' };
+      // 背景星：life = Infinity（particles.js:1157）
+      if (entity.life === Infinity) return { kind: 'particle', subtype: 'BackgroundStar' };
+      // DamageZone：有 duration 与 _damageAccum（enemies.js:8544-8547）
+      if (typeof entity._damageAccum === 'number' && typeof entity.duration === 'number') {
+        return { kind: 'particle', subtype: 'DamageZone' };
       }
-      if (typeof entity.type === 'string' && entity.drawLayer === 1) {
-        return { kind: 'particle', subtype: 'damageZone' };
+      // ArcParticle：weapons.js:1913 有 maxLife 与 life 且都很小
+      if (typeof entity.maxLife === 'number' && entity.maxLife <= 1) {
+        return { kind: 'particle', subtype: 'ArcParticle' };
       }
       return { kind: 'particle' };
     }
     case 'playerBullet': {
-      if (entity._isWingman) return { kind: 'playerBullet', subtype: 'wingman' };
-      if (entity._isOrbital) return { kind: 'playerBullet', subtype: 'orbital' };
-      return { kind: 'playerBullet' };
+      if (entity._isWingman) return { kind: 'playerBullet', subtype: '_WingmanDrone' };
+      if (entity._isOrbital) return { kind: 'playerBullet', subtype: 'OrbitalDrone' };
+      return { kind: 'playerBullet', subtype: 'Bullet' };
     }
     case 'enemyBullet':
-      return { kind: 'enemyBullet', subtype: 'default' };
+      return { kind: 'enemyBullet', subtype: 'Bullet' };
+    case 'item':
+      return { kind: 'item', subtype: 'Item' };
     case 'obstacle':
-      return { kind: 'obstacle', subtype: asStr(entity.subType) };
+      return { kind: 'obstacle', subtype: 'Obstacle' };
+    case 'player':
+      return { kind: 'player', subtype: 'Player' };
     default:
       return { kind };
   }
@@ -288,9 +308,31 @@ export class ShadowMirror {
     return this.enabled;
   }
 
+  /**
+   * 诊断：给定一个实体，报告影子层如何推导它的 kind/subtype/层。
+   * 用于"层不一致"时定位是映射错还是 constructor.name 被压缩改写。
+   */
+  explainLayer(entity: MirroredEntity): {
+    category: string;
+    ctorName: string;
+    inferredKind: string;
+    inferredSubtype: string | undefined;
+    tableLayer: number;
+    actualDrawLayer: number;
+  } {
+    const inferred = inferKindSubtype(entity);
+    return {
+      category: entity.category ?? '',
+      ctorName: (entity as { constructor?: { name?: string } }).constructor?.name ?? '(none)',
+      inferredKind: inferred.kind,
+      inferredSubtype: inferred.subtype,
+      tableLayer: layerOf(inferred.kind, inferred.subtype),
+      actualDrawLayer: typeof entity.drawLayer === 'number' ? entity.drawLayer : -1,
+    };
+  }
+
   /** 每 kind 的预算与 legacy 的 ENTITY_LIMITS 对齐（避免影子层先拒）。 */
-  configureBudgets(limits: Record<string, number>): void {
-    const map: Record<string, number> = {
+  configureBudgets(limits: Record<string, number>): void {    const map: Record<string, number> = {
       enemy: limits.enemies ?? 0,
       playerBullet: limits.playerBullets ?? 0,
       enemyBullet: limits.enemyBullets ?? 0,

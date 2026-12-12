@@ -101,12 +101,14 @@ const { Registry } = R;
   assert(MAX_SLOTS === 1048576, `MAX_SLOTS = 1,048,576（got ${MAX_SLOTS}）`);
   assert(MAX_GEN === 4095, `MAX_GEN = 4095（got ${MAX_GEN}）`);
 
-  // 层由 kind 派生
+  // 层由 (kind, subtype) 派生（v3.1.10 起，见 src/sim/layer-table.ts）。
+  // 这里只校验 kind 默认层；(kind,subtype) 的完整矩阵由 verify-layer-table 覆盖。
   assert(layerOfKind('player') === 5, 'player → 层 5');
-  assert(layerOfKind('enemy') === 4, 'enemy → 层 4');
+  assert(layerOfKind('enemy') === 3, 'enemy → 层 3');
   assert(layerOfKind('playerBullet') === 3, 'playerBullet → 层 3');
-  assert(layerOfKind('enemyBullet') === 2, 'enemyBullet → 层 2');
-  assert(layerOfKind('particle') === 6, '未知 kind 归到特效层 6（不会被背景覆盖）');
+  assert(layerOfKind('enemyBullet') === 5, 'enemyBullet → 层 5');
+  assert(layerOfKind('particle') === 6, 'particle → 层 6');
+  assert(layerOfKind('unknownKind') === 6, '未知 kind 归到特效层 6（不会被背景覆盖）');
 }
 
 // ==================================================================
@@ -130,9 +132,9 @@ function makeEntity(kind) {
   assert(isValidId(id1), 'spawn 返回有效句柄');
   assert(reg.lookup(id1) === e1, 'lookup 取回同一实体');
   assert(reg.isLive(id1), 'isLive 为 true');
-  assert(reg.layerOf(id1) === 4, `层由 kind 派生为 4（got ${reg.layerOf(id1)}）`);
-  assert(reg.idsInLayer(4).length === 1, '层 4 有 1 个实体');
-
+  // makeEntity('enemy') 没有 subtype，落 kind 默认层 3
+  assert(reg.layerOf(id1) === 3, `层由 kind 默认派发为 3（got ${reg.layerOf(id1)}）`);
+  assert(reg.idsInLayer(3).length === 1, '层 3 有 1 个实体');
   // despawn
   assert(reg.despawn(id1) === true, 'despawn 成功');
   assert(reg.lookup(id1) === undefined, 'despawn 后 lookup 为 undefined');
@@ -185,7 +187,7 @@ function makeEntity(kind) {
   assert(reg.toDying(id) === true, 'Live → Dying 成功');
   assert(reg.isLive(id) === false, 'Dying 不算 Live（不参与逻辑）');
   assert(reg.lookup(id) !== undefined, 'Dying 仍可 lookup（可绘制）');
-  assert(reg.idsInLayer(4).includes(id), 'Dying 仍在层序列里（继续绘制）');
+  assert(reg.idsInLayer(3).includes(id), 'Dying 仍在层序列里（继续绘制）');
   assert(reg.statsSnapshot().dying === 1, 'Dying 计数为 1');
 
   assert(reg.revive(id) === true, 'Dying → Live 成功');

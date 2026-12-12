@@ -1793,7 +1793,7 @@ function OrbitalDrone(wm, index, total, cfg, weaponId) {
 
   this.active = true;
   this.category = 'playerBullet'; // 在玩家子弹层绘制
-  this.drawLayer = 4;
+  this.drawLayer = window.__layerBinding      ? window.__layerBinding.layerFor(this, 'OrbitalDrone')      : 4;
   this.hitRadius = 4;
 
   // 环绕状态
@@ -1916,7 +1916,7 @@ function ArcParticle(x, y, color) {
   this.life = 0.25;
   this.maxLife = 0.25;
   this.category = 'particle';
-  this.drawLayer = 6;
+  this.drawLayer = window.__layerBinding      ? window.__layerBinding.layerFor(this, 'ArcParticle')      : 6;
   this.hitRadius = 0;
 }
 

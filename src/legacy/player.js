@@ -1562,7 +1562,7 @@ class Player {
 
     // 实体元数据(引擎契约)
     this.category = 'player';
-    this.drawLayer = 5;
+    this.drawLayer = window.__layerBinding      ? window.__layerBinding.layerFor(this, 'Player')      : 5;
     this.active = true;
 
     // 核心属性(默认值,由 applyFaction 覆盖)

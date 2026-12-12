@@ -250,9 +250,15 @@ export class Obstacle {
   // 实体通用协议
   active = true;
   category = 'obstacle';
+  /**
+   * 绘制层由 LayerTable 派生（src/sim/layer-table.ts）。
+   *
+   * 这里是**声明默认值**，构造器里会用绑定层重新赋值 —— 保持"层有单一
+   * 事实源"同时不破坏 TS 的字段初始化要求。未注入绑定层时（单元测试、
+   * 独立加载）仍是 5，与历史行为一致。
+   */
   drawLayer = 5;
   hitRadius: number;
-
   // 内部状态
   private _hitFlash = 0;
   private _touchCooldown = 0;

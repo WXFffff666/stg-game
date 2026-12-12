@@ -172,7 +172,11 @@ class Enemy {
     // 实体系统
     this.active = true;
     this.category = 'enemy';
-    this.drawLayer = 3;
+    // 绘制层由 LayerTable 派生（src/sim/layer-table.ts），不再写死字面量。
+    // 未注入时回落 3（与历史值一致），保证独立加载/单测场景可用。
+    this.drawLayer = window.__layerBinding
+      ? window.__layerBinding.layerFor(this, 'Enemy')
+      : 3;
     // 清除复用敌人残留的引力井(faction-effects 挂载/core.js 每帧拉拽),防止复生后仍被拉向陈旧位置
     delete this._gravityWell;
 
@@ -8547,7 +8551,7 @@ var DamageZone = function(x, y, radius, dps, duration, type) {
   this._damageAccum = 0;
   this.active = true;
   this.category = 'particle';
-  this.drawLayer = 1;
+  this.drawLayer = window.__layerBinding      ? window.__layerBinding.layerFor(this, 'DamageZone')      : 1;
   this.hitRadius = 0;
 };
 DamageZone.prototype = {
@@ -8606,7 +8610,7 @@ var Destructible = function(x, y, type) {
   this.type = type || 'crate';
   this.active = true;
   this.category = 'enemy';
-  this.drawLayer = 2;
+  this.drawLayer = window.__layerBinding      ? window.__layerBinding.layerFor(this, 'Destructible')      : 2;
   this.size = 20;
   this._hitFlash = 0;
 
