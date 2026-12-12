@@ -27,6 +27,7 @@ import { AudioManager, audio } from '../engine/audio';
 import { Registry } from '../sim/registry';
 import { shadowMirror } from '../sim/shadow-mirror';
 import { layerBinding, LayerBinding } from '../sim/layer-binding';
+import { VersionedStore, checksumEntries, checksumUpgrades, encodeJson, decodeJson } from '../data/versioned-store';
 import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/storage-core';
 
 // 存储底座必须在 legacy/storage.js 之前就位：它的 8 个管理器在模块求值时
@@ -36,6 +37,17 @@ import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/
   crc32,
   encodePayload,
   decodePayload,
+};
+
+// 版本化存储包装（8 个管理器共享的「版本 + base64 + 校验和」逻辑）。
+// 与 __storageCore 同样必须延迟解析（见 storage.js 里的 _getStore 注释）。
+// legacy 取不到时回落到各自的内联历史实现，行为不变。
+(window as unknown as { __versionedStore: unknown }).__versionedStore = {
+  VersionedStore,
+  checksumEntries,
+  checksumUpgrades,
+  encodeJson,
+  decodeJson,
 };
 
 // 导出面必须与 legacy 版本完全一致：调用方按 window.* 访问。

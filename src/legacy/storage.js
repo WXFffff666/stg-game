@@ -33,6 +33,22 @@ function _getCore() {
   return _coreCache;
 }
 
+/**
+ * 延迟解析 versioned-store 模块（VersionedStore / checksum 函数）。
+ *
+ * 同样必须延迟：ES 模块的静态 import 全部提升，runtime.ts 里的注入赋值
+ * 发生在所有 legacy 模块求值之后。顶层取值会永远拿到 null。
+ *
+ * 取不到时（独立加载 / 单测）各管理器回落到内联的历史实现，
+ * 行为不变 —— 这是"迁移不改变运行时语义"的保障。
+ */
+var _storeCache = null;
+function _getStore() {
+  if (_storeCache) return _storeCache;
+  if (typeof window !== 'undefined' && window.__versionedStore) _storeCache = window.__versionedStore;
+  return _storeCache;
+}
+
 var _safeStorage = {
   getItem: function (k) {
     var c = _getCore();
@@ -130,8 +146,16 @@ var LeaderboardManager = {
   /**
    * 计算排行榜条目的校验和。
    * 对每条目的 score + kills + level + time 做 XOR,再加上条目数量。
+   *
+   * v3.1.11：实现改为委托 src/data/versioned-store.ts 的 checksumEntries。
+   * 该函数由 verify-versioned-store.mjs 断言与这里的原实现**逐位一致**
+   * （从 git 里读原实现来跑对照，不是我重新抄一遍）—— 一旦漂移，玩家已有
+   * 排行榜会被判为篡改而清空。保留本方法是为了不破坏 `_checksum` 的调用方。
    */
   _checksum: function (entries) {
+    var vs = _getStore();
+    if (vs) return vs.checksumEntries(entries);
+    // 回落：与 versioned-store 逐位一致的历史实现
     var hash = entries.length;
     for (var i = 0; i < entries.length; i++) {
       var e = entries[i];
@@ -143,31 +167,49 @@ var LeaderboardManager = {
     return hash >>> 0;
   },
 
+  /** 取（并懒建）本管理器对应的 VersionedStore。 */
+  _store: function () {
+    if (this.__store) return this.__store;
+    var vs = _getStore();
+    if (!vs) return null;
+    var self = this;
+    this.__store = new vs.VersionedStore({
+      key: this._KEY,
+      version: this._VERSION,
+      checksum: function (entries) { return self._checksum(entries); },
+      defaultValue: function () { return []; },
+      storage: _safeStorage,
+      warn: function (m) { try { console.warn(m); } catch (e) { /* ignore */ } },
+    });
+    return this.__store;
+  },
+
   /**
    * 从 localStorage 加载原始排行榜条目。
+   * v3.1.11：委托 VersionedStore；无注入时走内联历史实现。
    * @returns {Array} 条目对象数组,或空数组。
    */
   _loadRaw: function () {
+    var store = this._store();
+    if (store) {
+      var v = store.load();
+      return Array.isArray(v) ? v : [];
+    }
+    // 回落：历史实现
     try {
       var raw = _safeStorage.getItem(this._KEY);
       if (!raw) return [];
-
       var payload = JSON.parse(raw);
       if (!payload || payload.v !== this._VERSION || typeof payload.c !== 'number' || typeof payload.d !== 'string') {
         return [];
       }
-
       var jsonStr = decodeURIComponent(escape(atob(payload.d)));
       var entries = JSON.parse(jsonStr);
-
       if (!Array.isArray(entries)) return [];
-
-      // 验证校验和
       if (this._checksum(entries) !== payload.c) {
         console.warn('LeaderboardManager: checksum mismatch');
         return [];
       }
-
       return entries;
     } catch (e) {
       console.warn('LeaderboardManager._loadRaw failed:', e);
@@ -177,9 +219,13 @@ var LeaderboardManager = {
 
   /**
    * 将条目以编码 + 校验和形式保存到 localStorage。
+   * v3.1.11：委托 VersionedStore；无注入时走内联历史实现（行为不变）。
    * @param {Array} entries
    */
   _saveRaw: function (entries) {
+    var store = this._store();
+    if (store) return store.save(entries);
+    // 回落：与 VersionedStore 逐位一致的历史实现（独立加载 / 单测场景）
     try {
       var jsonStr = JSON.stringify(entries);
       var encoded = btoa(unescape(encodeURIComponent(jsonStr)));
@@ -299,7 +345,11 @@ var UpgradeManager = {
   _KEY: 'stg_upgrades',
   _VERSION: 1,
 
+  /** v3.1.11：校验和委托 versioned-store（逐位一致，由门禁断言）。 */
   _checksum: function (data) {
+    var vs = _getStore();
+    if (vs) return vs.checksumUpgrades(data);
+    // 回落：历史实现
     var hash = 0;
     if (typeof data.starCoins === 'number') hash ^= data.starCoins;
     if (data.upgrades) {
@@ -312,28 +362,49 @@ var UpgradeManager = {
     return hash >>> 0;
   },
 
+  /** 取（并懒建）本管理器对应的 VersionedStore。 */
+  _store: function () {
+    if (this.__store) return this.__store;
+    var vs = _getStore();
+    if (!vs) return null;
+    var self = this;
+    this.__store = new vs.VersionedStore({
+      key: this._KEY,
+      version: this._VERSION,
+      checksum: function (data) { return self._checksum(data); },
+      defaultValue: function () { return { starCoins: 0, upgrades: {} }; },
+      storage: _safeStorage,
+      warn: function (m) { try { console.warn(m); } catch (e) { /* ignore */ } },
+    });
+    return this.__store;
+  },
+
   /**
    * 从 localStorage 加载升级数据。
+   * v3.1.11：委托 VersionedStore；无注入时走内联历史实现。
    * @returns {Object} { starCoins: number, upgrades: { attackPower: level, ... } }
    */
   load: function () {
+    var store = this._store();
+    if (store) {
+      var v = store.load();
+      if (!v || typeof v !== 'object') return { starCoins: 0, upgrades: {} };
+      return { starCoins: v.starCoins || 0, upgrades: v.upgrades || {} };
+    }
+    // 回落：历史实现
     try {
       var raw = _safeStorage.getItem(this._KEY);
       if (!raw) return { starCoins: 0, upgrades: {} };
-
       var payload = JSON.parse(raw);
       if (!payload || payload.v !== this._VERSION || typeof payload.c !== 'number' || typeof payload.d !== 'string') {
         return { starCoins: 0, upgrades: {} };
       }
-
       var jsonStr = decodeURIComponent(escape(atob(payload.d)));
       var data = JSON.parse(jsonStr);
-
       if (this._checksum(data) !== payload.c) {
         console.warn('UpgradeManager: checksum mismatch');
         return { starCoins: 0, upgrades: {} };
       }
-
       return data;
     } catch (e) {
       console.warn('UpgradeManager.load failed:', e);
@@ -343,9 +414,13 @@ var UpgradeManager = {
 
   /**
    * 将升级数据保存到 localStorage。
+   * v3.1.11：委托 VersionedStore；无注入时走内联历史实现。
    * @param {Object} data — { starCoins, upgrades }
    */
   _save: function (data) {
+    var store = this._store();
+    if (store) return store.save(data);
+    // 回落：历史实现
     try {
       var jsonStr = JSON.stringify(data);
       var encoded = btoa(unescape(encodeURIComponent(jsonStr)));
