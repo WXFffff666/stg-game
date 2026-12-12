@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 
 const LEGACY_FILES = [
-  'faction-effects.js', 'config.js', 'homing.js', 'core.js', 'storage.js', 'audio.js',
+  'faction-effects.js', 'config.js', 'core.js', 'storage.js', 'audio.js',
   'particles.js', 'player.js', 'bullets.js', 'weapons.js', 'enemies.js', 'items.js',
   'skills.js', 'ui.js', 'main.js',
 ];
@@ -22,6 +22,7 @@ const MIGRATED_MODULES = [
   { from: 'upgrade-track.js', to: 'src/data/upgrade-track.ts', globalName: 'UpgradeTrack' },
   { from: 'faction-weapon-mods.js', to: 'src/data/faction-weapon-mods.ts', globalName: 'FACTION_BULLET_MODS' },
   { from: 'faction-talents.js', to: 'src/data/faction-talents.ts', globalName: 'FactionTalents' },
+  { from: 'homing.js', to: 'src/engine/homing-flow.ts', globalName: 'homingTargets' },
 ];
 
 const REQUIRED_DOM_IDS = [
@@ -84,11 +85,15 @@ for (const f of LEGACY_FILES) {
     fail(`src/app/runtime.ts missing import for legacy/${f}`);
   }
 }
-// 已迁移模块必须从 src/data 导入，并挂回 window（legacy 调用方按全局访问）
+// 已迁移模块必须在 runtime.ts 里被导入，并挂回 window（legacy 调用方按全局访问）。
+// 导入路径由迁移目标位置推导（不写死 ../data/）—— homing 迁到了 src/engine/。
 for (const m of MIGRATED_MODULES) {
-  const tsPath = `../data/${path.basename(m.to, '.ts')}`;
-  if (!runtimeTs.includes(`'${tsPath}'`)) {
-    fail(`src/app/runtime.ts missing import of ${tsPath} (${m.from} 已迁移)`);
+  const relFromApp = path.relative(path.join(root, 'src', 'app'), m.to)
+    .replace(/\\/g, '/')
+    .replace(/\.ts$/, '');
+  const spec = relFromApp.startsWith('.') ? relFromApp : './' + relFromApp;
+  if (!runtimeTs.includes(`'${spec}'`)) {
+    fail(`src/app/runtime.ts missing import of ${spec} (${m.from} 已迁移)`);
   }
   if (!runtimeTs.includes(m.globalName)) {
     fail(`src/app/runtime.ts 未把 ${m.globalName} 挂回 window（legacy 调用方会拿到 undefined）`);

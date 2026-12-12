@@ -21,6 +21,7 @@ import { codex, CodexProgressManager } from '../data/codex';
 import { UpgradeTrack } from '../data/upgrade-track';
 import { FACTION_BULLET_MODS } from '../data/faction-weapon-mods';
 import { FactionTalents } from '../data/faction-talents';
+import { HomingTargetManager, homingTargets } from '../engine/homing-flow';
 
 // 导出面必须与 legacy 版本完全一致：调用方按 window.* 访问。
 (window as unknown as { CodexProgressManager: typeof CodexProgressManager }).CodexProgressManager =
@@ -29,13 +30,15 @@ import { FactionTalents } from '../data/faction-talents';
 (window as unknown as { FACTION_BULLET_MODS: typeof FACTION_BULLET_MODS }).FACTION_BULLET_MODS =
   FACTION_BULLET_MODS;
 (window as unknown as { FactionTalents: typeof FactionTalents }).FactionTalents = FactionTalents;
+(window as unknown as { HomingTargetManager: typeof HomingTargetManager }).HomingTargetManager =
+  HomingTargetManager;
+(window as unknown as { homingTargets: typeof homingTargets }).homingTargets = homingTargets;
 UpgradeTrack.reset();
 // codex 单例在构造时已读取 GAME_CONFIG；此处只为显式保留引用，避免 tree-shake 误删。
 void codex;
 
 // ---- 仍在 legacy/ 的模块（后续批次迁移）----
 import '../legacy/faction-effects.js';
-import '../legacy/homing.js';
 import '../legacy/core.js';
 import '../legacy/pool-adapters.js'; // T40: legacy 池 -> 新架构 poolRegistry 的桥接(依赖 core.js 的 window.game)
 import '../legacy/storage.js';

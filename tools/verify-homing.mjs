@@ -27,20 +27,22 @@ let errors = 0;
 function fail(msg) { console.error('FAIL:', msg); errors++; }
 function ok(msg) { console.log('OK:', msg); }
 
-// --- 1. homing.js 寻敌场 ---
+// --- 1. 寻敌场实现（v3.1.3: 已从 src/legacy/homing.js 迁到 src/engine/homing-flow.ts）---
+// 这里只做"结构存在"的轻量断言；算法正确性、零分配契约、与原实现逐分量一致
+// 由 tools/verify-homing-flow.mjs 做（真实执行 + 与 git 历史版本比对）。
 {
-  const src = read('src/legacy/homing.js');
+  const src = read('src/engine/homing-flow.ts');
   if (!src) {
-    fail('src/legacy/homing.js 不存在');
+    fail('src/engine/homing-flow.ts 不存在');
   } else {
-    if (/rebuildField\s*\(\s*enemies\s*\)\s*\{/.test(src)) ok('homing.js 含 rebuildField(enemies) 场重建');
-    else fail('homing.js 缺少 rebuildField(enemies)');
-    if (/fieldVectorAt\s*\(\s*x\s*,\s*y\s*,\s*out\s*\)\s*\{/.test(src)) ok('homing.js 含 fieldVectorAt(x, y, out) O(1) 读场');
-    else fail('homing.js 缺少 fieldVectorAt(x, y, out)');
-    if (/this\._field\s*=\s*new\s+Float32Array/.test(src)) ok('_field 为预分配 Float32Array(零每帧分配)');
-    else fail('homing.js 缺少 _field Float32Array 预分配');
-    if (/this\._fieldInterval\s*=\s*2/.test(src)) ok('场重建节流 _fieldInterval = 2(≤1 次/2 帧)');
-    else fail('homing.js 缺少场重建节流(_fieldInterval = 2)');
+    if (/rebuildField\s*\(\s*enemies[^)]*\)\s*(?::\s*\w+)?\s*\{/.test(src)) ok('homing-flow.ts 含 rebuildField(enemies) 场重建');
+    else fail('homing-flow.ts 缺少 rebuildField(enemies)');
+    if (/fieldVectorAt\s*\(\s*x[^)]*y[^)]*out\?[^)]*\)/.test(src)) ok('homing-flow.ts 含 fieldVectorAt(x, y, out?) O(1) 读场');
+    else fail('homing-flow.ts 缺少 fieldVectorAt(x, y, out?)');
+    if (/new\s+Float32Array\s*\(/.test(src)) ok('_field 为预分配 Float32Array(零每帧分配)');
+    else fail('homing-flow.ts 缺少 _field Float32Array 预分配');
+    if (/_fieldInterval\s*=\s*2/.test(src)) ok('场重建节流 _fieldInterval = 2(≤1 次/2 帧)');
+    else fail('homing-flow.ts 缺少场重建节流(_fieldInterval = 2)');
   }
 }
 
