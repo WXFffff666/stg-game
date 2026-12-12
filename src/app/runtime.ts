@@ -25,6 +25,7 @@ import { HomingTargetManager, homingTargets } from '../engine/homing-flow';
 import { Obstacle, ObstacleSpawner, obstacleSpawner, OBSTACLE_DEFS } from '../engine/obstacles';
 import { AudioManager, audio } from '../engine/audio';
 import { Registry } from '../sim/registry';
+import { shadowMirror } from '../sim/shadow-mirror';
 import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/storage-core';
 
 // 存储底座必须在 legacy/storage.js 之前就位：它的 8 个管理器在模块求值时
@@ -60,6 +61,12 @@ void ObstacleSpawner;
 // 供新代码与门禁使用，后续按 docs/ARCHITECTURE-v4.md §9 整体换心。
 (window as unknown as { simRegistry: Registry }).simRegistry = new Registry();
 (window as unknown as { SimRegistry: typeof Registry }).SimRegistry = Registry;
+// 双写影子层：legacy 仍是权威，Registry 并行登记；门禁逐帧比对两者。
+// 默认**关闭**（生产零开销）；真机门禁通过 ?shadow=1 或 window.__shadowMirror.setEnabled(true) 打开。
+(window as unknown as { __shadowMirror: typeof shadowMirror }).__shadowMirror = shadowMirror;
+if (typeof location !== 'undefined' && /[?&]shadow=1/.test(location.search)) {
+  shadowMirror.setEnabled(true);
+}
 UpgradeTrack.reset();
 // codex 单例在构造时已读取 GAME_CONFIG；此处只为显式保留引用，避免 tree-shake 误删。
 void codex;

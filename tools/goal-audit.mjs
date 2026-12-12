@@ -21,7 +21,8 @@ const staticGates = pkg.scripts.verify.split(' && ')
 
 const browserGates = [
   'smoke-cdp', 'verify-buckets-cdp', 'verify-blackscreen-cdp',
-  'verify-frenzy-cdp', 'verify-scene-stack-cdp', 'verify-soak-cdp',
+  'verify-frenzy-cdp', 'verify-scene-stack-cdp', 'verify-shadow-mirror-cdp',
+  'verify-soak-cdp',
 ];
 
 function lineCount(rel) {
@@ -91,6 +92,12 @@ for (const [name, gates, , implOk] of defects) {
     && staticGates.includes('verify-entity-registry');
   item('二、分层重构', '实体句柄契约', has ? 'done' : 'todo',
     has ? 'src/sim/{entity-id,registry}.ts + verify-entity-registry' : '缺失');
+}
+// 2.2b 双写影子层（换心前的等价性证据）
+{
+  const has = exists('src/sim/shadow-mirror.ts') && exists('tools/verify-shadow-mirror-cdp.mjs');
+  item('二、分层重构', '双写影子层（Registry 接管前的等价性证据）', has ? 'done' : 'todo',
+    has ? 'src/sim/shadow-mirror.ts + verify-shadow-mirror-cdp（5051 帧双写零分歧）' : '缺失');
 }
 // 2.3 割草手感
 {

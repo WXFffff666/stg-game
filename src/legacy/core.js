@@ -453,6 +453,10 @@ class Game {
     entity._arrayIdx = null;
     this._uncategorizeEntity(entity);
     entity._inWorld = false;
+    // 双写影子：让 Registry 同步注销（只观察，不干预；不一致由门禁比对）
+    if (window.__shadowMirror) {
+      try { window.__shadowMirror.onExit(entity); } catch (e) { /* 诊断层不得影响战斗 */ }
+    }
   }
 
   removeEntity(entity) {
@@ -471,6 +475,12 @@ class Game {
     this.entities.length = 0;
     for (let i = 0; i < 8; i++) this.layerBuckets[i].length = 0;
     this.player = null;
+    // 双写影子：清空世界必须同时清空影子层。
+    // 这里**不能**逐实体 onExit —— 数组已被直接置空，实体引用已丢。
+    // 影子层提供 reset() 做整体清空，与 legacy 的"整表置空"语义对齐。
+    if (window.__shadowMirror) {
+      try { window.__shadowMirror.reset(); } catch (e) { /* 诊断层不得影响战斗 */ }
+    }
     // 伤害数字模块状态必须随场景清空(M3): 过期的
     // 引用与棘轮计数器否则会跨局泄漏。
     if (window.ParticleSystem && typeof window.ParticleSystem.resetDamageNumbers === 'function') {
@@ -1344,6 +1354,10 @@ class Game {
         this.entities.push(entity);
         entity._arrayIdx = this.entities.length - 1; // O(1) 移除的反向指针
         this._categorizeEntity(entity);
+        // 双写影子：让 Registry 同步登记（只观察，不干预）
+        if (window.__shadowMirror) {
+          try { window.__shadowMirror.onEnter(entity); } catch (e) { /* 诊断层不得影响战斗 */ }
+        }
       }
       this.pendingAdd.length = 0;
     }
