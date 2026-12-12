@@ -1,15 +1,65 @@
 /**
- * STG 游戏粒子系统
- * 带物理、预设效果、对象池、背景星空场的粒子类。
- * 增强了 nova、内爆、闪电、伤害数字、屏幕闪光、护盾破碎、
- * 分层爆炸、改进拖尾以及武器专属子弹效果。
+ * 粒子与特效系统。
  *
- * 全局对象: window.ParticleSystem
- * 依赖: game (window.game), GAME_CONFIG (window.GAME_CONFIG)
+ * TS 化说明（v3.1.16）：原先在 src/legacy/particles.js（1718 行）。
+ *
+ * 迁移方式：**程序化转换，不手写**（见 tools/migrate-particles.mjs）。
+ * 36 个特效方法、大量视觉参数；手写重排等于重新实现一遍所有观感，
+ * 任何一处抄错都很难定位。脚本只做类型声明与导出，**方法体未改**。
+ *
+ * ⚠️ 本文件**保留**对 game 的运行时依赖（约 30 处，经 __game() 取）。
+ *
+ * 这不是偷懒，是刻意的边界：这些调用（addShake / addEntity / returnToPool /
+ * removeEntity / particlePool）正是"深耦合"的部分。现在给它们抽接口会改动
+ * 30 处调用的语义，而真正的解法是 docs/ARCHITECTURE-v4.md §9 的换心阶段 ——
+ * 让 Registry 成为权威、由它提供这些能力。在那之前保持原样，
+ * 由 verify-particles 锁住"行为不变"。
+ *
+ * 设计约束（不得改变）：
+ *   - 粒子全部走对象池（_pooledParticle），寿命耗尽必须归还
+ *   - 伤害数字有独立的字形位图缓存与合并扫描
+ *   - 屏幕闪光用单个复用 overlay，不每次新建 DOM
  */
 
-// ============ 粒子类 ============
-class Particle {
+/**
+ * 取 game 实例。
+ *
+ * 为什么包一层而不是直接 (__game())：TS 的 Window 类型里没有 game，
+ * 直接访问会报错。包一层既满足类型检查，也把"全局耦合"集中到一个可搜索的点 ——
+ * 将来换心时只要改这里（以及 Registry 提供的等价能力）。
+ */
+function __game(): any {
+  return (window as unknown as { game: any }).game;
+}
+
+export class Particle {
+  // ---- 基础状态（类型收窄；运行时语义与 legacy 一致）----
+  x = 0;
+  y = 0;
+  vx = 0;
+  vy = 0;
+  life = 0;
+  maxLife = 0;
+  size = 0;
+  color = '#ffffff';
+  alpha = 1;
+  gravity = 0;
+  rotation = 0;
+  rotationSpeed = 0;
+  active = false;
+  category = 'particle';
+  _pooledParticle = true;
+  drawLayer = 6;
+  hitRadius = 0;
+  isSquare = false;
+  // 增强效果用的扩展属性
+  _customDraw: ((ctx: CanvasRenderingContext2D) => void) | null = null;
+  _customUpdate: ((dt: number) => void) | null = null;
+  _data: any = null;
+  _tailWidth = 0;
+  _angle = 0;
+  _seed = 0;
+
   constructor() {
     this.x = 0;
     this.y = 0;
@@ -44,7 +94,7 @@ class Particle {
    * @param {number} y
    * @param {object} config - { speed, life, size, colors|color, gravity?, angle?, drawLayer?, isSquare?, rotationSpeed? }
    */
-  init(x, y, config) {
+  init(x: number, y: number, config: any): void {
     this.x = x;
     this.y = y;
 
@@ -91,7 +141,7 @@ class Particle {
     this._seed = Math.random();
   }
 
-  update(dt) {
+  update(dt: number): void {
     if (this._customUpdate) {
       this._customUpdate.call(this, dt);
       return;
@@ -114,13 +164,13 @@ class Particle {
     // 寿命耗尽时失活并归还对象池
     if (this.life <= 0) {
       this.active = false;
-      var g = window.game;
-      g.returnToPool(g.particlePool, this, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+      var g = (__game());
+      g.returnToPool(g.particlePool, this, ((window as any).GAME_CONFIG).BALANCE.MAX_PARTICLES);
       g.removeEntity(this);
     }
   }
 
-  draw(ctx) {
+  draw(ctx: CanvasRenderingContext2D): void {
     if (!this.active) return;
 
     if (this._customDraw) {
@@ -147,13 +197,15 @@ class Particle {
   }
 }
 
+
+
 // ============ 伤害数字系统 ============
-var _damageNumberPool = [];
-var _activeDamageNumberCount = 0;
-var _activeDamageNumbers = [];    // 活跃(已生成)的数字,用于合并扫描
-var _damageNumberGlyphBase = 32;  // 预渲染数字位图的基础字号
-var _damageNumberGlyphs = {};     // 键: color + '|' + char -> {canvas, w, h}
-var _damageNumberGlyphCount = 0;
+let _damageNumberPool: any[] = [];
+let _activeDamageNumberCount: number = 0;
+let _activeDamageNumbers: any[] = [];    // 活跃(已生成)的数字,用于合并扫描
+let _damageNumberGlyphBase: number = 32;  // 预渲染数字位图的基础字号
+let _damageNumberGlyphs: Record<string, any> = {};     // 键: color + '|' + char -> {canvas, w, h}
+let _damageNumberGlyphCount: number = 0;
 
 function _countActiveDamageNumbers() {
   return _activeDamageNumberCount;
@@ -161,14 +213,14 @@ function _countActiveDamageNumbers() {
 
 // 获取(或惰性渲染)某颜色下某字符的预渲染字形位图。
 // 位图已烘焙深色描边 + 彩色填充,使热路径绘制只使用 drawImage。
-function _damageNumberGlyph(ch, color) {
+function _damageNumberGlyph(ch: any, color: any) {
   var key = color + '|' + ch;
   var g = _damageNumberGlyphs[key];
   if (g) return g;
   if (typeof document === 'undefined') return null;
   var base = _damageNumberGlyphBase;
   var c = document.createElement('canvas');
-  var ctx = c.getContext('2d');
+  var ctx = c.getContext('2d')!!;
   if (!ctx) return null;
   var pad = 4;
   ctx.font = 'bold ' + base + 'px monospace';
@@ -176,7 +228,7 @@ function _damageNumberGlyph(ch, color) {
   var h = base + pad * 2;
   c.width = w;
   c.height = h;
-  ctx = c.getContext('2d');
+  ctx = c.getContext('2d')!!;
   ctx.font = 'bold ' + base + 'px monospace';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -224,13 +276,13 @@ function _createDamageNumber() {
     _spawnX: 0,
     _spawnY: 0,
 
-    init: function(x, y, value, color, vx, isCrit, isReact) {
+    init: function (x: any, y: any, value: any, color: any, vx: any, isCrit: any, isReact: any) {
       this.x = x;
       this.y = y;
       this.value = String(value);
       this.color = color || '#ffffff';
-      var maxLifeCfg = (typeof GAME_CONFIG !== 'undefined' && GAME_CONFIG.BALANCE)
-        ? GAME_CONFIG.BALANCE.DAMAGE_NUMBER_MAX_LIFE : 750;
+      var maxLifeCfg = (typeof ((window as any).GAME_CONFIG) !== 'undefined' && ((window as any).GAME_CONFIG).BALANCE)
+        ? ((window as any).GAME_CONFIG).BALANCE.DAMAGE_NUMBER_MAX_LIFE : 750;
       this.life = isCrit ? Math.min(1000, maxLifeCfg + 200) : maxLifeCfg;
       this.maxLife = this.life;
       this.active = true;
@@ -244,7 +296,7 @@ function _createDamageNumber() {
       this._scale = isCrit ? 1.6 : (isReact ? 1.3 : 1.0);
     },
 
-    update: function(dt) {
+    update: function (dt: any) {
       this.life -= dt * 1000;
       var t = 1 - this.life / this.maxLife;
       this.x += this._vx * dt;
@@ -258,11 +310,11 @@ function _createDamageNumber() {
         var _idx = _activeDamageNumbers.indexOf(this);
         if (_idx >= 0) _activeDamageNumbers.splice(_idx, 1);
         _damageNumberPool.push(this);
-        if (window.game) window.game.removeEntity(this);
+        if ((__game())) (__game()).removeEntity(this);
       }
     },
 
-    draw: function(ctx) {
+    draw: function (ctx: any) {
       if (!this.active) return;
       var t = this.life / this.maxLife;
       var alpha = t < 0.2 ? t / 0.2 : 1;
@@ -311,7 +363,7 @@ function _createDamageNumber() {
 // ============ 屏幕闪光系统 ============
 // 屏幕闪光状态存储在游戏对象上
 function _ensureScreenFlashState() {
-  var g = window.game;
+  var g = (__game());
   if (g._screenFlashColor === undefined) g._screenFlashColor = null;
   if (g._screenFlashAlpha === undefined) g._screenFlashAlpha = 0;
   if (g._screenFlashLife === undefined) g._screenFlashLife = 0;
@@ -325,8 +377,8 @@ function _createFlashOverlay() {
     drawLayer: 7,
     _added: false,
 
-    update: function(dt) {
-      var g = window.game;
+    update: function (dt: any) {
+      var g = (__game());
       if (g._screenFlashLife > 0) {
         g._screenFlashLife -= dt * 1000;
         if (g._screenFlashLife <= 0) {
@@ -339,8 +391,8 @@ function _createFlashOverlay() {
       }
     },
 
-    draw: function(ctx) {
-      var g = window.game;
+    draw: function (ctx: any) {
+      var g = (__game());
       if (!g._screenFlashColor || g._screenFlashAlpha <= 0) return;
       ctx.save();
       ctx.globalAlpha = g._screenFlashAlpha;
@@ -352,14 +404,20 @@ function _createFlashOverlay() {
 }
 
 // 天气/闪光覆盖层单例
-var _flashOverlay = null;
+let _flashOverlay: any = null;
 
 // ============ 粒子系统 ============
-var ParticleSystem = {
+
+
+
+/** 全局单例（legacy 通过 window.ParticleSystem 访问）。 */
+export const ParticleSystem = (() => {
+  const system = {
+
 
   // 对象池创建/获取的共享工厂
   // 注意: 池中可能包含来自子弹拖尾的普通对象,因此总是创建全新的
-  _factory: function() {
+  _factory() {
     return new Particle();
   },
 
@@ -369,9 +427,9 @@ var ParticleSystem = {
    * @param {number} y
    * @param {object} config - { count, speed, life, size, colors, gravity?, ... }
    */
-  spawn: function(x, y, config) {
+  spawn(x: any, y: any, config: any) {
     // 实体上限: 场景过载时跳过非必要粒子
-    var g = window.game;
+    var g = (__game());
     if (!g || !g.entities || g.entities.length >= 800 || g.particles.length >= g.ENTITY_LIMITS.particles) return;
 
     var count = config.count || 1;
@@ -389,24 +447,24 @@ var ParticleSystem = {
   /**
    * 爆炸效果。size='small' 使用 smallExplosion 预设。
    */
-  explosion: function(x, y, size) {
+  explosion(x: any, y: any, size: any) {
     var preset = size === 'small'
-      ? GAME_CONFIG.PARTICLE_PRESETS.smallExplosion
-      : GAME_CONFIG.PARTICLE_PRESETS.explosion;
+      ? ((window as any).GAME_CONFIG).PARTICLE_PRESETS.smallExplosion
+      : ((window as any).GAME_CONFIG).PARTICLE_PRESETS.explosion;
     this.spawn(x, y, preset);
-    window.game.addShake(size === 'small' ? 2 : 6);
+    (__game()).addShake(size === 'small' ? 2 : 6);
   },
 
   /**
    * 大型戏剧性 Boss 爆炸,带双重波。
    */
-  bossExplosion: function(x, y) {
-    this.spawn(x, y, GAME_CONFIG.PARTICLE_PRESETS.bossExplosion);
+  bossExplosion(x: any, y: any) {
+    this.spawn(x, y, ((window as any).GAME_CONFIG).PARTICLE_PRESETS.bossExplosion);
     // 短暂延迟后的第二波,用于戏剧效果
     var self = this;
     setTimeout(function() {
-      var g = window.game;
-      if (g && g.scene === GAME_CONFIG.SCENES.GAMEPLAY) {
+      var g = (__game());
+      if (g && g.scene === ((window as any).GAME_CONFIG).SCENES.GAMEPLAY) {
         self.spawn(x, y, {
           count: 20,
           speed: 150,
@@ -416,7 +474,7 @@ var ParticleSystem = {
         });
       }
     }, 250);
-    window.game.addShake(15);
+    (__game()).addShake(15);
   },
 
   /**
@@ -425,12 +483,12 @@ var ParticleSystem = {
    * @param {number} y
    * @param {string} [size='normal'] - 'small', 'normal', 'big'
    */
-  layeredExplosion: function(x, y, size) {
+  layeredExplosion(x: any, y: any, size: any) {
     size = size || 'normal';
-    var counts = { small: [4, 6], normal: [8, 12], big: [15, 25] };
-    var speeds = { small: [80, 50], normal: [200, 100], big: [300, 180] };
-    var lifeSpan = { small: [300, 500], normal: [500, 800], big: [700, 1100] };
-    var sizes = { small: [3, 2], normal: [5, 3], big: [7, 5] };
+    var counts: Record<string, any> = { small: [4, 6], normal: [8, 12], big: [15, 25] };
+    var speeds: Record<string, any> = { small: [80, 50], normal: [200, 100], big: [300, 180] };
+    var lifeSpan: Record<string, any> = { small: [300, 500], normal: [500, 800], big: [700, 1100] };
+    var sizes: Record<string, any> = { small: [3, 2], normal: [5, 3], big: [7, 5] };
 
     var c = counts[size] || counts.normal;
     var sp = speeds[size] || speeds.normal;
@@ -456,7 +514,7 @@ var ParticleSystem = {
       gravity: 30,
       rotationSpeed: 15
     });
-    window.game.addShake(size === 'big' ? 10 : (size === 'small' ? 2 : 5));
+    (__game()).addShake(size === 'big' ? 10 : (size === 'small' ? 2 : 5));
   },
 
   // ================================================================
@@ -468,9 +526,9 @@ var ParticleSystem = {
    * @param {number} y
    * @param {string} [color] - 可选颜色覆盖
    */
-  nova: function(x, y, color) {
+  nova(x: any, y: any, color: any) {
     var colors = color ? [color, '#ffffff'] : ['#44ddff', '#88eeff', '#ffffff'];
-    var g = window.game;
+    var g = (__game());
     var ringCount = 24;
     for (var i = 0; i < ringCount; i++) {
       var angle = (i / ringCount) * Math.PI * 2;
@@ -496,7 +554,7 @@ var ParticleSystem = {
       size: 3,
       gravity: -40
     });
-    window.game.addShake(3);
+    (__game()).addShake(3);
   },
 
   // ================================================================
@@ -507,8 +565,8 @@ var ParticleSystem = {
    * @param {number} x
    * @param {number} y
    */
-  implosion: function(x, y) {
-    var g = window.game;
+  implosion(x: any, y: any) {
+    var g = (__game());
     var colors = ['#aa44ff', '#6644cc', '#ff44aa'];
     var self = this;
 
@@ -531,7 +589,7 @@ var ParticleSystem = {
       p._targetX = x;
       p._targetY = y;
       p._phase = 0; // 0 = 向内,1 = 向外
-      p._customUpdate = function(dt) {
+      p._customUpdate = function (dt: any) {
         var t = 1 - this.life / this.maxLife;
         if (t < 0.6 && this._phase === 0) {
           // 螺旋向内
@@ -562,14 +620,14 @@ var ParticleSystem = {
           this.size *= 0.98;
           if (this.life <= 0) {
             this.active = false;
-            g.returnToPool(g.particlePool, this, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+            g.returnToPool(g.particlePool, this, ((window as any).GAME_CONFIG).BALANCE.MAX_PARTICLES);
             g.removeEntity(this);
           }
         }
       };
       g.addEntity(p);
     }
-    window.game.addShake(5);
+    (__game()).addShake(5);
   },
 
   // ================================================================
@@ -583,8 +641,8 @@ var ParticleSystem = {
    * @param {number} y2
    * @param {string} [color] - 闪电颜色
    */
-  lightning: function(x1, y1, x2, y2, color) {
-    var g = window.game;
+  lightning(x1: any, y1: any, x2: any, y2: any, color: any) {
+    var g = (__game());
     color = color || '#44ccff';
 
     // 生成锯齿线段点
@@ -597,7 +655,7 @@ var ParticleSystem = {
     });
     bolt._segments = segments;
     bolt._glowColor = color;
-    bolt._customDraw = function(ctx) {
+    bolt._customDraw = function (ctx: any) {
       var alpha = this.life / this.maxLife;
       if (alpha <= 0) return;
       var segs = this._segments;
@@ -650,14 +708,14 @@ var ParticleSystem = {
   /**
    * 递归细分线段以生成锯齿闪电点。
    */
-  _generateLightningSegments: function(x1, y1, x2, y2, depth) {
+  _generateLightningSegments(x1: any, y1: any, x2: any, y2: any, depth: any) {
     var points = [{ x: x1, y: y1 }];
     this._subdivideLightning(points, x1, y1, x2, y2, depth);
     points.push({ x: x2, y: y2 });
     return points;
   },
 
-  _subdivideLightning: function(points, x1, y1, x2, y2, depth) {
+  _subdivideLightning(points: any, x1: any, y1: any, x2: any, y2: any, depth: any) {
     if (depth <= 0) return;
     var mx = (x1 + x2) / 2;
     var my = (y1 + y2) / 2;
@@ -684,8 +742,8 @@ var ParticleSystem = {
    * @param {number|string} value - 要显示的伤害值
    * @param {string} [color] - 文字颜色(默认: 伤害用红色)
    */
-  damageNumber: function(x, y, value, color, isCrit, isReact) {
-    var g = window.game;
+  damageNumber(x: any, y: any, value: any, color: any, isCrit: any, isReact: any) {
+    var g = (__game());
     if (!g) return;
     var dn;
 
@@ -707,7 +765,7 @@ var ParticleSystem = {
     }
 
     // init 之前先做预算预检,使被拒绝的生成不会虚增活跃计数。
-    var cfg = (typeof GAME_CONFIG !== 'undefined' && GAME_CONFIG.BALANCE) ? GAME_CONFIG.BALANCE : null;
+    var cfg = (typeof ((window as any).GAME_CONFIG) !== 'undefined' && ((window as any).GAME_CONFIG).BALANCE) ? ((window as any).GAME_CONFIG).BALANCE : null;
     var dnMax = g.isMobile
       ? (cfg && cfg.MAX_DAMAGE_NUMBERS_MOBILE) || 30
       : (cfg && cfg.MAX_DAMAGE_NUMBERS) || 48;
@@ -740,7 +798,7 @@ var ParticleSystem = {
   // 清除所有伤害数字记账。在场景重置/新对局时调用,使过期的
   // 跨局引用与棘轮计数器不会在局间泄漏(见 M3)。活跃实体随
   // clearAllEntities 一并丢弃,因此这里只需重置模块级数组/计数。
-  resetDamageNumbers: function() {
+  resetDamageNumbers() {
     _activeDamageNumbers.length = 0;
     _activeDamageNumberCount = 0;
   },
@@ -753,8 +811,8 @@ var ParticleSystem = {
    * @param {string} color - CSS 颜色(如 '#ffffff', 'rgba(255,0,0,0.3)')
    * @param {number} duration - 以毫秒为单位的时长
    */
-  screenFlash: function(color, duration) {
-    var g = window.game;
+  screenFlash(color: any, duration: any) {
+    var g = (__game());
     _ensureScreenFlashState();
 
     // 确保闪光覆盖层实体存在于游戏中
@@ -781,9 +839,9 @@ var ParticleSystem = {
    * @param {number} y
    * @param {string} [color] - 护盾颜色
    */
-  shieldBreak: function(x, y, color) {
+  shieldBreak(x: any, y: any, color: any) {
     color = color || '#44aaff';
-    var g = window.game;
+    var g = (__game());
 
     // 扩展环
     for (var i = 0; i < 20; i++) {
@@ -834,7 +892,7 @@ var ParticleSystem = {
       }
     }
 
-    window.game.addShake(4);
+    (__game()).addShake(4);
   },
 
   // ================================================================
@@ -844,14 +902,14 @@ var ParticleSystem = {
   /**
    * 快速火花效果(子弹命中、小型打击)。
    */
-  spark: function(x, y) {
-    this.spawn(x, y, GAME_CONFIG.PARTICLE_PRESETS.spark);
+  spark(x: any, y: any) {
+    this.spawn(x, y, ((window as any).GAME_CONFIG).PARTICLE_PRESETS.spark);
   },
 
   /**
    * 治疗拾取物的绿色上升粒子。
    */
-  healEffect: function(x, y) {
+  healEffect(x: any, y: any) {
     this.spawn(x, y, {
       count: 8,
       speed: 60,
@@ -865,7 +923,7 @@ var ParticleSystem = {
   /**
    * 升级庆祝的金色爆发。
    */
-  levelUpEffect: function(x, y) {
+  levelUpEffect(x: any, y: any) {
     this.spawn(x, y, {
       count: 30,
       speed: 180,
@@ -875,14 +933,14 @@ var ParticleSystem = {
       gravity: -40,
       rotationSpeed: 18
     });
-    window.game.addShake(4);
+    (__game()).addShake(4);
   },
 
   /**
    * 敌人受击反馈的白色闪光粒子。
    */
-  hitEffect: function(x, y) {
-    this.spawn(x, y, GAME_CONFIG.PARTICLE_PRESETS.hit);
+  hitEffect(x: any, y: any) {
+    this.spawn(x, y, ((window as any).GAME_CONFIG).PARTICLE_PRESETS.hit);
   },
 
   // ================================================================
@@ -895,8 +953,8 @@ var ParticleSystem = {
    * @param {string} weaponId - 武器配置 ID
    * @param {string} [color] - 子弹颜色
    */
-  bulletImpact: function(x, y, weaponId, color) {
-    var cfg = GAME_CONFIG.WEAPONS[weaponId];
+  bulletImpact(x: any, y: any, weaponId: any, color: any) {
+    var cfg = ((window as any).GAME_CONFIG).WEAPONS[weaponId];
     if (!cfg) {
       this.spark(x, y);
       return;
@@ -915,7 +973,7 @@ var ParticleSystem = {
         this.spawn(x, y, {
           count: 8, speed: 100, life: 350, colors: ['#ff4400', '#ff8800', '#ffcc00'], size: 3, gravity: 10
         });
-        window.game.addShake(2);
+        (__game()).addShake(2);
         break;
       case 'spread':
         // 宽范围小火花爆发
@@ -977,8 +1035,8 @@ var ParticleSystem = {
    * @param {string} [color] - 拖尾颜色覆盖
    * @param {number} [size] - 粒子大小覆盖
    */
-  weaponTrail: function(x, y, weaponId, color, size) {
-    var cfg = GAME_CONFIG.WEAPONS[weaponId];
+  weaponTrail(x: any, y: any, weaponId: any, color: any, size: any) {
+    var cfg = ((window as any).GAME_CONFIG).WEAPONS[weaponId];
     var trailColor = color || (cfg ? cfg.trailColor : '#88aaff');
     var particleSize = size || (cfg ? cfg.bulletSize * 0.45 : 1.5);
     var drawLayer = 1;
@@ -1049,7 +1107,7 @@ var ParticleSystem = {
    * @param {string} color
    * @param {number} size
    */
-  trail: function(x, y, color, size) {
+  trail(x: any, y: any, color: any, size: any) {
     this.spawn(x, y, {
       count: 1,
       speed: 0,
@@ -1071,8 +1129,8 @@ var ParticleSystem = {
    * @param {number} size
    * @param {number} [width=2] - 拖尾初始宽度
    */
-  trailImproved: function(x, y, color, size, width) {
-    var g = window.game;
+  trailImproved(x: any, y: any, color: any, size: any, width: any) {
+    var g = (__game());
     var p = g.getFromPool(g.particlePool, this._factory);
     var baseSize = size || 2;
     var tailWidth = width || baseSize * 3;
@@ -1086,7 +1144,7 @@ var ParticleSystem = {
       drawLayer: 1
     });
     p._tailWidth = tailWidth;
-    p._customDraw = function(ctx) {
+    p._customDraw = function (ctx: any) {
       var alpha = this.alpha;
       if (alpha <= 0) return;
       ctx.save();
@@ -1117,7 +1175,7 @@ var ParticleSystem = {
    * @param {number} y
    * @param {string} [color] - 排气颜色
    */
-  engineTrail: function(x, y, color) {
+  engineTrail(x: any, y: any, color: any) {
     this.spawn(x, y, {
       count: 1,
       speed: 20 + Math.random() * 40,
@@ -1138,12 +1196,12 @@ var ParticleSystem = {
    * 创建持久背景星空场(100+ 缓慢移动的点)。
    * 在游戏场景初始化时调用一次。
    */
-  initBackgroundStars: function() {
-    var colors = GAME_CONFIG.COLORS.backgroundStars;
-    var w = GAME_CONFIG.BALANCE.CANVAS_WIDTH;
-    var h = GAME_CONFIG.BALANCE.CANVAS_HEIGHT;
+  initBackgroundStars() {
+    var colors = ((window as any).GAME_CONFIG).COLORS.backgroundStars;
+    var w = ((window as any).GAME_CONFIG).BALANCE.CANVAS_WIDTH;
+    var h = ((window as any).GAME_CONFIG).BALANCE.CANVAS_HEIGHT;
     var starCount = 120;
-    var g = window.game;
+    var g = (__game());
 
     for (var i = 0; i < starCount; i++) {
       var star = new Particle();
@@ -1166,7 +1224,7 @@ var ParticleSystem = {
       star.hitRadius = 0;
 
       // 覆盖背景星空的更新: 向下滚动并循环
-      star.update = function(dt) {
+      star.update = function (dt: any) {
         this.y += this.vy * dt;
         if (this.y > h + 5) {
           this.y = -5;
@@ -1190,7 +1248,7 @@ var ParticleSystem = {
    * @param {number} y
    * @param {string} reactionName - 'steam', 'explosion', 'shatter', 'paralyze'
    */
-  reactionEffect: function(x, y, reactionName) {
+  reactionEffect(x: any, y: any, reactionName: any) {
     switch (reactionName) {
       case 'steam':     this.steamEffect(x, y); break;
       case 'melt':      this.meltEffect(x, y); break;
@@ -1207,7 +1265,7 @@ var ParticleSystem = {
   /**
    * C4: 融化(火+冰): 带明亮闪光的蒸汽/水爆发。
    */
-  meltEffect: function(x, y) {
+  meltEffect(x: any, y: any) {
     // 大型蒸汽云
     this.spawn(x, y, {
       count: 20,
@@ -1228,14 +1286,14 @@ var ParticleSystem = {
     });
     // 扩展热环
     this._spawnReactionRing(x, y, '#ff6666', 90);
-    window.game.addShake(4);
+    (__game()).addShake(4);
     this.screenFlash('#ffffff', 120);
   },
 
   /**
    * 蒸汽(火+冰): 扩展的白/蓝云。
    */
-  steamEffect: function(x, y) {
+  steamEffect(x: any, y: any) {
     // 大型白色云团
     this.spawn(x, y, {
       count: 18,
@@ -1254,13 +1312,13 @@ var ParticleSystem = {
       size: 3,
       gravity: -50
     });
-    window.game.addShake(3);
+    (__game()).addShake(3);
   },
 
   /**
    * 爆炸(火+毒): 炽热绿橙色爆发 + 冲击波环。
    */
-  explosionReaction: function(x, y) {
+  explosionReaction(x: any, y: any) {
     // 外部爆发
     this.spawn(x, y, {
       count: 25,
@@ -1281,14 +1339,14 @@ var ParticleSystem = {
     });
     // 扩展冲击波环
     this._spawnReactionRing(x, y, '#ff6600', 110);
-    window.game.addShake(8);
+    (__game()).addShake(8);
     this.screenFlash('#ff6600', 150);
   },
 
   /**
    * 碎裂(冰+闪电): 冰晶向外飞出,伴随电火花。
    */
-  shatterEffect: function(x, y) {
+  shatterEffect(x: any, y: any) {
     // 冰晶(方形粒子)
     this.spawn(x, y, {
       count: 15,
@@ -1311,13 +1369,13 @@ var ParticleSystem = {
     });
     // 霜冻环
     this._spawnReactionRing(x, y, '#88ffff', 80);
-    window.game.addShake(5);
+    (__game()).addShake(5);
   },
 
   /**
    * 麻痹(毒+闪电): 绿黄色电击定身。
    */
-  paralyzeEffect: function(x, y) {
+  paralyzeEffect(x: any, y: any) {
     // 毒火花
     this.spawn(x, y, {
       count: 12,
@@ -1345,13 +1403,13 @@ var ParticleSystem = {
       size: 6,
       gravity: 0
     });
-    window.game.addShake(3);
+    (__game()).addShake(3);
   },
 
   /**
    * 超载(火+雷): 金橙色电弧冲击波。
    */
-  overloadEffect: function(x, y) {
+  overloadEffect(x: any, y: any) {
     this.spawn(x, y, {
       count: 22,
       speed: 160,
@@ -1370,14 +1428,14 @@ var ParticleSystem = {
       isSquare: true
     });
     this._spawnReactionRing(x, y, '#ffaa00', 100);
-    window.game.addShake(6);
+    (__game()).addShake(6);
     this.screenFlash('#ffcc44', 120);
   },
 
   /**
    * 冻结剧毒(冰+毒): 翠绿色冰晶凝结。
    */
-  frostbiteEffect: function(x, y) {
+  frostbiteEffect(x: any, y: any) {
     this.spawn(x, y, {
       count: 16,
       speed: 90,
@@ -1396,13 +1454,13 @@ var ParticleSystem = {
       gravity: -10
     });
     this._spawnReactionRing(x, y, '#66ff99', 70);
-    window.game.addShake(4);
+    (__game()).addShake(4);
   },
 
   /**
    * 暗火(影+火): 紫黑色火焰缠绕。
    */
-  darkfireEffect: function(x, y) {
+  darkfireEffect(x: any, y: any) {
     this.spawn(x, y, {
       count: 18,
       speed: 70,
@@ -1420,13 +1478,13 @@ var ParticleSystem = {
       gravity: -30
     });
     this._spawnReactionRing(x, y, '#8833ff', 80);
-    window.game.addShake(5);
+    (__game()).addShake(5);
   },
 
   /**
    * 圣光净化(圣+毒): 圣白金光净化之环。
    */
-  purificationEffect: function(x, y) {
+  purificationEffect(x: any, y: any) {
     this.spawn(x, y, {
       count: 20,
       speed: 100,
@@ -1445,7 +1503,7 @@ var ParticleSystem = {
       isSquare: true
     });
     this._spawnReactionRing(x, y, '#ffffee', 110);
-    if (window.game) window.game.addShake(3);
+    if ((__game())) (__game()).addShake(3);
   },
 
   // ================================================================
@@ -1458,8 +1516,8 @@ var ParticleSystem = {
    * @param {number} x
    * @param {number} y
    */
-  factionUltimateEffect: function(factionId, x, y) {
-    var g = window.game;
+  factionUltimateEffect(factionId: any, x: any, y: any) {
+    var g = (__game());
     switch (factionId) {
       case 'gravity':
         // 重力流：引力场扭曲环 + 向心收缩粒子
@@ -1472,7 +1530,7 @@ var ParticleSystem = {
           gp.init(gx, gy, {
             speed: 0, life: 800, color: '#8866cc', size: 3
           });
-          gp._customUpdate = function(dt) {
+          gp._customUpdate = function (dt: any) {
             var t = 1 - this.life / this.maxLife;
             var pullX = x - this.x;
             var pullY = y - this.y;
@@ -1485,7 +1543,7 @@ var ParticleSystem = {
             this.alpha = Math.max(0, this.life / this.maxLife);
             if (this.life <= 0) {
               this.active = false;
-              g.returnToPool(g.particlePool, this, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+              g.returnToPool(g.particlePool, this, ((window as any).GAME_CONFIG).BALANCE.MAX_PARTICLES);
               g.removeEntity(this);
             }
           };
@@ -1505,7 +1563,7 @@ var ParticleSystem = {
           vp.init(vx, vy, {
             speed: 0, life: 600, color: '#220044', size: 4
           });
-          vp._customUpdate = function(dt) {
+          vp._customUpdate = function (dt: any) {
             var t = 1 - this.life / this.maxLife;
             var angle = Math.atan2(this.y - y, this.x - x) + 3 * dt;
             var radius = 60 * (1 - t);
@@ -1515,7 +1573,7 @@ var ParticleSystem = {
             this.alpha = Math.max(0, this.life / this.maxLife);
             if (this.life <= 0) {
               this.active = false;
-              g.returnToPool(g.particlePool, this, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+              g.returnToPool(g.particlePool, this, ((window as any).GAME_CONFIG).BALANCE.MAX_PARTICLES);
               g.removeEntity(this);
             }
           };
@@ -1546,7 +1604,7 @@ var ParticleSystem = {
           wp.init(wx, wy, {
             speed: 0, life: 500, color: '#88ff88', size: 2
           });
-          wp._customUpdate = function(dt) {
+          wp._customUpdate = function (dt: any) {
             var t = 1 - this.life / this.maxLife;
             var angle = Math.atan2(this.y - y, this.x - x) + 5 * dt;
             var radius = 30 + t * 80;
@@ -1556,7 +1614,7 @@ var ParticleSystem = {
             this.alpha = Math.max(0, this.life / this.maxLife);
             if (this.life <= 0) {
               this.active = false;
-              g.returnToPool(g.particlePool, this, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+              g.returnToPool(g.particlePool, this, ((window as any).GAME_CONFIG).BALANCE.MAX_PARTICLES);
               g.removeEntity(this);
             }
           };
@@ -1591,7 +1649,7 @@ var ParticleSystem = {
           hp.init(hx, hy, {
             speed: 0, life: 700, color: '#ffffcc', size: 2
           });
-          hp._customUpdate = function(dt) {
+          hp._customUpdate = function (dt: any) {
             var t = 1 - this.life / this.maxLife;
             var angle = Math.atan2(this.y - y, this.x - x);
             var radius = t * 120;
@@ -1602,7 +1660,7 @@ var ParticleSystem = {
             this.alpha = Math.max(0, this.life / this.maxLife);
             if (this.life <= 0) {
               this.active = false;
-              g.returnToPool(g.particlePool, this, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+              g.returnToPool(g.particlePool, this, ((window as any).GAME_CONFIG).BALANCE.MAX_PARTICLES);
               g.removeEntity(this);
             }
           };
@@ -1637,7 +1695,7 @@ var ParticleSystem = {
           mp.init(mx, my, {
             speed: 0, life: 600, color: '#cc44cc', size: 2.5
           });
-          mp._customUpdate = function(dt) {
+          mp._customUpdate = function (dt: any) {
             var t = 1 - this.life / this.maxLife;
             var angle = Math.atan2(this.y - y, this.x - x) + 4 * dt;
             var radius = 70 * (1 - t * 0.5);
@@ -1647,7 +1705,7 @@ var ParticleSystem = {
             this.alpha = Math.max(0, this.life / this.maxLife);
             if (this.life <= 0) {
               this.active = false;
-              g.returnToPool(g.particlePool, this, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+              g.returnToPool(g.particlePool, this, ((window as any).GAME_CONFIG).BALANCE.MAX_PARTICLES);
               g.removeEntity(this);
             }
           };
@@ -1683,7 +1741,7 @@ var ParticleSystem = {
           tp.init(tx, ty, {
             speed: 0, life: 800, color: '#ccbb88', size: 2
           });
-          tp._customUpdate = function(dt) {
+          tp._customUpdate = function (dt: any) {
             var t = 1 - this.life / this.maxLife;
             var angle = Math.atan2(this.y - y, this.x - x) + 2 * dt;
             var radius = 60 + Math.sin(t * Math.PI * 4) * 20;
@@ -1693,7 +1751,7 @@ var ParticleSystem = {
             this.alpha = Math.max(0, this.life / this.maxLife);
             if (this.life <= 0) {
               this.active = false;
-              g.returnToPool(g.particlePool, this, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+              g.returnToPool(g.particlePool, this, ((window as any).GAME_CONFIG).BALANCE.MAX_PARTICLES);
               g.removeEntity(this);
             }
           };
@@ -1765,7 +1823,7 @@ var ParticleSystem = {
           dap.init(dax, day, {
             speed: 0, life: 500, color: '#00ffcc', size: 2, isSquare: true
           });
-          dap._customUpdate = function(dt) {
+          dap._customUpdate = function (dt: any) {
             var t = 1 - this.life / this.maxLife;
             this.y -= 60 * dt;
             this.x += Math.sin(t * Math.PI * 6) * 2;
@@ -1773,7 +1831,7 @@ var ParticleSystem = {
             this.alpha = Math.max(0, this.life / this.maxLife);
             if (this.life <= 0) {
               this.active = false;
-              g.returnToPool(g.particlePool, this, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+              g.returnToPool(g.particlePool, this, ((window as any).GAME_CONFIG).BALANCE.MAX_PARTICLES);
               g.removeEntity(this);
             }
           };
@@ -1792,8 +1850,8 @@ var ParticleSystem = {
    * @param {string} color
    * @param {number} maxRadius
    */
-  _spawnReactionRing: function(x, y, color, maxRadius) {
-    var g = window.game;
+  _spawnReactionRing(x: any, y: any, color: any, maxRadius: any) {
+    var g = (__game());
     if (!g || !g.getFromPool || !g.particlePool) return;
 
     // 池化环: 通过 init() 重新初始化的真实 Particle,由内置
@@ -1806,17 +1864,17 @@ var ParticleSystem = {
     ring._age = 0;
     ring.lifetime = 0.5;
     ring._color = color;
-    ring._customUpdate = function(dt) {
+    ring._customUpdate = function (dt: any) {
       this._age += dt;
       this.radius += (this.maxRadius * 2) * dt;
       if (this._age >= this.lifetime) {
         this.active = false;
-        var g2 = window.game;
-        g2.returnToPool(g2.particlePool, this, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+        var g2 = (__game());
+        g2.returnToPool(g2.particlePool, this, ((window as any).GAME_CONFIG).BALANCE.MAX_PARTICLES);
         g2.removeEntity(this);
       }
     };
-    ring._customDraw = function(ctx) {
+    ring._customDraw = function (ctx: any) {
       var alpha = 1 - (this._age / this.lifetime);
       ctx.save();
       ctx.globalAlpha = alpha * 0.6;
@@ -1829,8 +1887,9 @@ var ParticleSystem = {
     };
     g.addEntity(ring);
   }
-};
+  };
+  return system;
+})();
 
-// ============ 导出 ============
-window.Particle = Particle; // 暴露出来,让其他模块可使用池的动态工厂
-window.ParticleSystem = ParticleSystem;
+/** 兼容：部分 legacy 代码用 `new window.Particle()` 直接构造。 */
+export { Particle as default };

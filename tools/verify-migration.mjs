@@ -11,7 +11,7 @@ const root = path.join(__dirname, '..');
 
 const LEGACY_FILES = [
   'faction-effects.js', 'config.js', 'core.js', 'storage.js',
-  'particles.js', 'player.js', 'bullets.js', 'weapons.js', 'enemies.js', 'items.js',
+  'player.js', 'bullets.js', 'weapons.js', 'enemies.js', 'items.js',
   'skills.js', 'ui.js', 'main.js',
 ];
 
@@ -25,6 +25,7 @@ const MIGRATED_MODULES = [
   { from: 'homing.js', to: 'src/engine/homing-flow.ts', globalName: 'homingTargets' },
   { from: 'obstacles.js', to: 'src/engine/obstacles.ts', globalName: 'ObstacleSpawner' },
   { from: 'audio.js', to: 'src/engine/audio.ts', globalName: 'audio' },
+  { from: 'particles.js', to: 'src/engine/particles.ts', globalName: 'ParticleSystem' },
 ];
 
 const REQUIRED_DOM_IDS = [

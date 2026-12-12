@@ -673,6 +673,23 @@ class Game {
   getFromPool(pool, factory) {
     if (pool.length > 0) {
       const obj = pool.pop();
+      /*
+       * 占位壳替换：池里可能存着"注入前预分配"的空壳对象
+       * （见 particlePool 的注释 —— ObjectPool 构造时预分配，那时
+       *  window.Particle 还没被 runtime 注入）。
+       *
+       * 空壳没有 init()/update()/draw()，直接返回会让 spawn 抛
+       * "l.init is not a function"，特效全部静默失效。
+       * 这里检测标记并就地重建，保证调用方拿到的永远是完整实例。
+       *
+       * 为什么放在这里而不是各池工厂：这是所有池的**共同取用入口**，
+       * 一处修好就覆盖了粒子/子弹/敌人/物品全部池。
+       */
+      if (obj && obj._particlePlaceholder) {
+        const fresh = factory ? factory(null) : null;
+        if (fresh && !fresh._particlePlaceholder) return fresh;
+        return obj;   // 注入仍未发生：只能返回空壳，调用方需自守卫
+      }
       if (factory) factory(obj);
       return obj;
     }
@@ -719,10 +736,27 @@ class Game {
     }, poolBullets);
 
     // Particle pool: 从配置读取
+    //
+    // ⚠️ v3.1.16：Particle 已迁到 src/engine/particles.ts（ES 模块导出），
+    // 不再是全局裸标识符。原来的 `typeof Particle !== 'undefined'` 在模块
+    // 作用域里**永远为 false**，于是池里产出的是 `{ active: false }` ——
+    // 这个对象没有 init()，spawn 时直接抛 "l.init is not a function"，
+    // 导致所有爆炸/拖尾/命中特效静默失效（实测连杀蓄能因此卡在 0）。
+    //
+    // ⚠️ 还有一层时序陷阱：`ObjectPool` 构造时会**预分配** initialSize 个对象，
+    // 而 Game 的构造发生在 legacy 模块求值期 —— 那时 runtime.ts 里的
+    // `window.Particle = ...` 尚未执行（ES 静态 import 全部提升）。
+    // 所以即使工厂里读 window.Particle，预分配那批仍是坏对象。
+    //
+    // 解法：预分配 0 个，全部延迟到 pop() 时创建；且工厂每次都**现读**
+    // window.Particle，保证注入完成后取到的都是完整实例。
     this.particlePool = new ObjectPool(function() {
-      if (typeof Particle !== 'undefined') return new Particle();
-      return { active: false };
-    }, poolParticles);
+      var P = (typeof window !== 'undefined' && window.Particle) ? window.Particle : null;
+      if (P) return new P();
+      // 注入尚未发生（极早期/独立加载）：返回空壳，但**不缓存** ——
+      // 见下方 getFromPool 的完整性校验，会在下次取用时替换掉。
+      return { active: false, _particlePlaceholder: true };
+    }, 0);
 
     // Enemy pool: 从配置读取
     this.enemyPool = new ObjectPool(function() {

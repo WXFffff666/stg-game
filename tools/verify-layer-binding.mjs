@@ -118,13 +118,18 @@ const { LAYER_BY_KIND_SUBTYPE, LAYER_DEFAULT_BY_KIND } = LT;
     { file: 'src/legacy/bullets.js', allow: (line) => /p\.drawLayer\s*=\s*6/.test(line),
       why: '拖尾粒子固定 6' },
     // Particle 构造器默认 6（随后被 config.drawLayer 覆盖）
-    { file: 'src/legacy/particles.js', allow: (line) => /this\.drawLayer\s*=\s*6/.test(line),
-      why: 'Particle 构造器默认（可被 config 覆盖）' },
+    //
+    // 迁移到 TS 后形态变了：原来是 `this.drawLayer = 6;`（构造器里赋值），
+    // 现在是类字段声明 `drawLayer = 6;`（无 this 前缀，由 init() 覆盖）。
+    // 两者语义相同 —— 都是"默认值，随后被实例配置改写"，所以都要接受。
+    { file: 'src/engine/particles.ts',
+      allow: (line) => /^\s*(?:this\.)?drawLayer\s*=\s*6\s*;/.test(line),
+      why: 'Particle 默认层 6（可被 config.drawLayer 覆盖）' },
     // 武器尾迹按 weaponId 二选一
-    { file: 'src/legacy/particles.js', allow: (line) => /drawLayer\s*=\s*[14]\b/.test(line),
+    { file: 'src/engine/particles.ts', allow: (line) => /drawLayer\s*=\s*[14]\b/.test(line),
       why: '武器尾迹按 weaponId 二选一' },
     // 背景星固定 0
-    { file: 'src/legacy/particles.js', allow: (line) => /star\.drawLayer\s*=\s*0/.test(line),
+    { file: 'src/engine/particles.ts', allow: (line) => /star\.drawLayer\s*=\s*0/.test(line),
       why: '背景星固定 0' },
     // TS 字段声明默认值（构造器用绑定层覆盖）
     { file: 'src/engine/obstacles.ts', allow: (line) => /^\s*drawLayer\s*=\s*5;/.test(line),

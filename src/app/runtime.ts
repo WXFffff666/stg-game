@@ -28,6 +28,7 @@ import { Registry } from '../sim/registry';
 import { shadowMirror } from '../sim/shadow-mirror';
 import { layerBinding, LayerBinding } from '../sim/layer-binding';
 import { VersionedStore, checksumEntries, checksumUpgrades, encodeJson, decodeJson } from '../data/versioned-store';
+import { Particle, ParticleSystem } from '../engine/particles';
 import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/storage-core';
 
 // 存储底座必须在 legacy/storage.js 之前就位：它的 8 个管理器在模块求值时
@@ -84,6 +85,11 @@ if (typeof location !== 'undefined' && /[?&]shadow=1/.test(location.search)) {
 // 必须在 legacy 模块（config 之后、其它之前）就位 —— legacy 在模块求值期构建
 // 少量单例（如 Particle 原型），构造器会读它。
 (window as unknown as { __layerBinding: LayerBinding }).__layerBinding = layerBinding;
+// 粒子系统：legacy 全部调用方按 window.ParticleSystem / window.Particle 访问。
+// core.js 的引用都带 `window.ParticleSystem &&` 守卫且发生在运行时（不是模块求值期），
+// 所以这里注入即可，不需要调整 legacy 的导入顺序。
+(window as unknown as { ParticleSystem: typeof ParticleSystem }).ParticleSystem = ParticleSystem;
+(window as unknown as { Particle: typeof Particle }).Particle = Particle;
 UpgradeTrack.reset();
 // codex 单例在构造时已读取 GAME_CONFIG；此处只为显式保留引用，避免 tree-shake 误删。
 void codex;
@@ -93,7 +99,6 @@ import '../legacy/faction-effects.js';
 import '../legacy/core.js';
 import '../legacy/pool-adapters.js'; // T40: legacy 池 -> 新架构 poolRegistry 的桥接(依赖 core.js 的 window.game)
 import '../legacy/storage.js';
-import '../legacy/particles.js';
 import '../legacy/player.js';
 import '../legacy/bullets.js';
 import '../legacy/weapons.js';

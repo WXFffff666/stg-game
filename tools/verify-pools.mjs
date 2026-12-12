@@ -79,10 +79,15 @@ function ok(msg) { console.log('OK:', msg); }
 // --- 3. Legacy particle rejection must return acquired objects to the pool ---
 {
   const core = read('src/legacy/core.js');
-  const particles = read('src/legacy/particles.js');
+  /*
+   * particles.js 已迁到 src/engine/particles.ts（v3.1.16）。
+   * 这里检查的仍然是**同一条契约**：粒子必须标记 _pooledParticle = true，
+   * core 的拒绝路径才会走 returnToPool 分支。只是源文件换了位置。
+   */
+  const particles = read('src/engine/particles.ts');
   if (core.includes("cat === 'particle' && entity._pooledParticle") &&
       core.includes('this.returnToPool(this.particlePool, entity, GAME_CONFIG.BALANCE.MAX_PARTICLES)') &&
-      particles.includes('this._pooledParticle = true')) {
+      particles.includes('_pooledParticle = true')) {
     ok('legacy addEntity 触及粒子上限时回收已取出的粒子对象');
   } else {
     fail('legacy addEntity 拒绝粒子时未归还对象池');

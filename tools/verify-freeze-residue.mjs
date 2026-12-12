@@ -8,7 +8,7 @@
  *       死循环模式: deactivate 只归还池、不收缩 playerBullets 数组 → 无限驱逐);
  *     - 应包含同步数组收缩(_uncategorizeEntity);
  *     - 驱逐数应带 + 1(length - lim + 1, 保证至少驱逐 1 颗)。
- *  2. src/legacy/particles.js implosion 自定义更新(_phase === 0 分支):
+ *  2. src/engine/particles.ts implosion 自定义更新(_phase === 0 分支):
  *     - 螺旋向内分支必须包含 this.life -=(当前缺 → 粒子永不死亡/泄漏)。
  *  3. src/legacy/skills.js _doBlackHole/_doSingularity/_doAbyssGate/
  *     _doShockwave/_doMagneticField:
@@ -87,29 +87,38 @@ function defStart(src, name) {
   }
 }
 
-// --- 2. particles.js implosion 自定义更新(_phase === 0 分支) ---
+// --- 2. particles.ts implosion 自定义更新(_phase === 0 分支) ---
 {
-  const src = read('src/legacy/particles.js');
-  const iIdx = src.indexOf('implosion: function(x, y)');
+  const src = read('src/engine/particles.ts');
+  /*
+   * 迁移后签名与赋值形态都变了，匹配要放宽：
+   *   方法：`implosion: function(x, y)`  →  `implosion(x: any, y: any)`
+   *   回调：`_customUpdate = function(dt)` → `_customUpdate = function (dt: any)`
+   *
+   * 用正则而不是 indexOf 精确串，避免下次加类型标注又失配 ——
+   * 这条断言真正要锁的是"_phase===0 分支里有 this.life -=（粒子会正常老化）"，
+   * 不该因为语法糖变化而失败。
+   */
+  const iIdx = src.search(/\bimplosion\s*(?:\(\s*x|\s*:\s*function\s*\(\s*x)/);
   if (iIdx === -1) {
-    fail('src/legacy/particles.js 未找到 implosion 定义');
+    fail('src/engine/particles.ts 未找到 implosion 定义');
   } else {
     const implBody = braceBody(src, src.indexOf('{', iIdx));
-    const cuIdx = implBody.indexOf('_customUpdate = function(dt)');
+    const cuIdx = implBody.search(/_customUpdate\s*=\s*function\s*\(/);
     if (cuIdx === -1) {
-      fail('particles.js implosion 缺少 _customUpdate 自定义更新');
+      fail('particles.ts implosion 缺少 _customUpdate 自定义更新');
     } else {
       const cuBody = braceBody(implBody, implBody.indexOf('{', cuIdx));
       const phaseIdx = cuBody.indexOf('this._phase === 0');
       if (phaseIdx === -1) {
-        fail('particles.js implosion _customUpdate 缺少 _phase === 0 分支');
+        fail('particles.ts implosion _customUpdate 缺少 _phase === 0 分支');
       } else {
         // 第一个 if 分支体 = 螺旋向内(phase 0)分支
         const phase0Body = braceBody(cuBody, cuBody.indexOf('{', phaseIdx));
         if (/this\.life\s*-=/.test(phase0Body)) {
-          ok('particles.js implosion _phase === 0 分支包含 this.life -=(粒子正常老化)');
+          ok('particles.ts implosion _phase === 0 分支包含 this.life -=(粒子正常老化)');
         } else {
-          fail('particles.js implosion: _phase === 0 分支缺少 this.life -=(粒子永不死亡/泄漏)');
+          fail('particles.ts implosion: _phase === 0 分支缺少 this.life -=(粒子永不死亡/泄漏)');
         }
       }
     }
