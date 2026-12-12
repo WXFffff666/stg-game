@@ -15,7 +15,8 @@
     "verify:soak": "node tools/verify-soak-cdp.mjs",
     "verify:blackscreen": "node tools/verify-blackscreen-cdp.mjs",
     "verify:buckets": "node tools/verify-buckets-cdp.mjs",
-    "verify:browser": "node tools/smoke-cdp.mjs && node tools/verify-buckets-cdp.mjs && node tools/verify-blackscreen-cdp.mjs && node tools/verify-frenzy-cdp.mjs && node tools/verify-scene-stack-cdp.mjs && node tools/verify-soak-cdp.mjs"
+    "verify:browser": "node tools/smoke-cdp.mjs && node tools/verify-buckets-cdp.mjs && node tools/verify-blackscreen-cdp.mjs && node tools/verify-frenzy-cdp.mjs && node tools/verify-scene-stack-cdp.mjs && node tools/verify-soak-cdp.mjs",
+    "audit:goal": "node tools/goal-audit.mjs"
   },
   "devDependencies": {
     "typescript": "^5.8.3",
