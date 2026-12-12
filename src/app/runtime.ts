@@ -22,6 +22,7 @@ import { UpgradeTrack } from '../data/upgrade-track';
 import { FACTION_BULLET_MODS } from '../data/faction-weapon-mods';
 import { FactionTalents } from '../data/faction-talents';
 import { HomingTargetManager, homingTargets } from '../engine/homing-flow';
+import { Obstacle, ObstacleSpawner, obstacleSpawner, OBSTACLE_DEFS } from '../engine/obstacles';
 import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/storage-core';
 
 // 存储底座必须在 legacy/storage.js 之前就位：它的 8 个管理器在模块求值时
@@ -43,6 +44,12 @@ import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/
 (window as unknown as { HomingTargetManager: typeof HomingTargetManager }).HomingTargetManager =
   HomingTargetManager;
 (window as unknown as { homingTargets: typeof homingTargets }).homingTargets = homingTargets;
+// 障碍物：legacy 调用方（enemies.js WaveSpawner）按全局访问
+(window as unknown as { Obstacle: typeof Obstacle }).Obstacle = Obstacle;
+(window as unknown as { ObstacleSpawner: typeof obstacleSpawner }).ObstacleSpawner = obstacleSpawner;
+(window as unknown as { OBSTACLE_DEFS: typeof OBSTACLE_DEFS }).OBSTACLE_DEFS = OBSTACLE_DEFS;
+// 保留类引用以便调用方 `new window.ObstacleSpawner.constructor()` 之类的场景
+void ObstacleSpawner;
 UpgradeTrack.reset();
 // codex 单例在构造时已读取 GAME_CONFIG；此处只为显式保留引用，避免 tree-shake 误删。
 void codex;
@@ -58,7 +65,6 @@ import '../legacy/player.js';
 import '../legacy/bullets.js';
 import '../legacy/weapons.js';
 import '../legacy/enemies.js';
-import '../legacy/obstacles.js'; // T21: 固定障碍物系统(Obstacle + ObstacleSpawner)
 import '../legacy/items.js';
 import '../legacy/skills.js';
 import '../legacy/ui.js';

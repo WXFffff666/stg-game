@@ -45,44 +45,52 @@ function defStart(src, name) {
   if (!m) return -1;
   return m.index + m[0].indexOf('{');
 }
-const GATE = /homingStrength\s*>\s*0/;
+// 门控语义的多种等价写法都接受：
+//   homingStrength > 0
+//   (b.homingStrength ?? 0) > 0      ← 迁移后加了 undefined 兜底
+//   typeof x.homingStrength === 'number' && x.homingStrength > 0
+const GATE = /homingStrength(\s*\?\?\s*0)?\s*\)?\s*>\s*0/;
 
-// --- 1. homing.js tick(): 场重建/寻敌必须被活跃追踪弹门控 ---
+// --- 1. homing tick(): 场重建/寻敌必须被活跃追踪弹门控 ---
+// v3.1.3: 已从 src/legacy/homing.js 迁到 src/engine/homing-flow.ts（class 方法）。
+// 门控语义不变：无追踪弹时不建场、不寻敌。
 {
-  const src = read('src/legacy/homing.js');
-  const start = defStart(src, 'tick');
-  if (start === -1) {
-    fail('src/legacy/homing.js 未找到 tick 定义');
+  const src = read('src/engine/homing-flow.ts');
+  // class 方法签名：  tick(dt: number, px: number, py: number): void {
+  const m = /^\s{2}tick\s*\([^)]*\)\s*:\s*void\s*\{/m.exec(src);
+  if (!m) {
+    fail('src/engine/homing-flow.ts 未找到 tick 定义');
   } else {
-    const body = braceBody(src, start);
+    const body = braceBody(src, m.index + m[0].indexOf('{'));
     // 1a. 门控条件本身存在
     if (GATE.test(body)) {
-      ok('homing.js tick() 含 homingStrength > 0 活跃追踪弹门控');
+      ok('homing-flow.ts tick() 含 homingStrength > 0 活跃追踪弹门控');
     } else {
-      fail('homing.js tick(): 缺少 homingStrength > 0 门控(无追踪弹时也重建场/寻敌)');
+      fail('homing-flow.ts tick(): 缺少 homingStrength > 0 门控（无追踪弹时也重建场/寻敌）');
     }
-    // 1b. rebuildField 调用必须在门控内(调用前更早位置含条件)
+    // 1b. rebuildField 调用必须在门控内
     const rbIdx = body.indexOf('rebuildField(');
     if (rbIdx === -1) {
-      fail('homing.js tick() 未调用 rebuildField');
+      fail('homing-flow.ts tick() 未调用 rebuildField');
     } else {
       const rbPrefix = body.slice(Math.max(0, rbIdx - 600), rbIdx);
-      if (GATE.test(rbPrefix)) {
-        ok('homing.js tick() rebuildField 处于 homingStrength > 0 门控内');
+      // 新实现用 _hasHoming 布尔承载门控结果，两种形式都接受
+      if (GATE.test(rbPrefix) || /_hasHoming/.test(rbPrefix)) {
+        ok('homing-flow.ts tick() rebuildField 处于活跃追踪弹门控内');
       } else {
-        fail('homing.js tick(): rebuildField 未处于门控内(无条件重建场)');
+        fail('homing-flow.ts tick(): rebuildField 未处于门控内（无条件重建场）');
       }
     }
-    // 1c. _findNearest 调用必须在门控内
-    const fnIdx = body.indexOf('_findNearest(');
+    // 1c. 目标搜索必须在门控内
+    const fnIdx = body.indexOf('findNearestTo(');
     if (fnIdx === -1) {
-      fail('homing.js tick() 未调用 _findNearest');
+      fail('homing-flow.ts tick() 未调用 findNearestTo（原 _findNearest）');
     } else {
       const fnPrefix = body.slice(Math.max(0, fnIdx - 600), fnIdx);
-      if (GATE.test(fnPrefix)) {
-        ok('homing.js tick() _findNearest 处于 homingStrength > 0 门控内');
+      if (GATE.test(fnPrefix) || /_hasHoming/.test(fnPrefix)) {
+        ok('homing-flow.ts tick() 目标搜索处于活跃追踪弹门控内');
       } else {
-        fail('homing.js tick(): _findNearest 未处于门控内(无追踪弹时仍寻敌)');
+        fail('homing-flow.ts tick(): 目标搜索未处于门控内（无追踪弹时仍寻敌）');
       }
     }
   }
@@ -117,19 +125,21 @@ const GATE = /homingStrength\s*>\s*0/;
   }
 }
 
-// --- 3. obstacles.js Obstacle.prototype.update: 子弹扫描必须半径查询 ---
+// --- 3. obstacles 子弹扫描必须半径查询 ---
+// v3.1.5: 已从 src/legacy/obstacles.js（prototype 赋值）迁到
+// src/engine/obstacles.ts（class 方法），断言改为在新文件里定位 update 方法体。
 {
-  const src = read('src/legacy/obstacles.js');
-  const re = /Obstacle\.prototype\.update\s*=\s*function\s*\(\s*dt\s*\)\s*\{/;
+  const src = read('src/engine/obstacles.ts');
+  const re = /^\s{2}update\s*\(\s*dt:\s*number\s*\)\s*:\s*void\s*\{/m;
   const m = re.exec(src);
   if (!m) {
-    fail('src/legacy/obstacles.js 未找到 Obstacle.prototype.update 定义');
+    fail('src/engine/obstacles.ts 未找到 update(dt) 定义');
   } else {
     const body = braceBody(src, m.index + m[0].indexOf('{'));
     if (body.includes('_getNearbyInRadius')) {
-      ok('obstacles.js Obstacle.prototype.update 子弹扫描使用 _getNearbyInRadius 半径查询');
+      ok('obstacles.ts update 子弹扫描使用 _getNearbyInRadius 半径查询');
     } else {
-      fail('obstacles.js Obstacle.prototype.update: 子弹扫描块未使用 _getNearbyInRadius(仍全量扫 game.playerBullets)');
+      fail('obstacles.ts update: 子弹扫描块未使用 _getNearbyInRadius（仍全量扫 playerBullets）');
     }
   }
 }
