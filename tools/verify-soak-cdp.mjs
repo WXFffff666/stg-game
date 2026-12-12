@@ -53,8 +53,16 @@ const profileDir = path.join(os.tmpdir(), 'stg-soak-' + Date.now());
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 let failures = 0;
+/**
+ * 失败明细。
+ *
+ * 为什么必须留明细：早先只记录数量，产物里只有 `"failures": 3`，
+ * 事后完全无法定位是哪三条、数值多少 —— 门禁失去了诊断价值。
+ * 现在每条失败都带上具体消息，写进 JSON 产物。
+ */
+const failureDetails = [];
 const ok = (m) => console.log('OK:', m);
-const bad = (m) => { console.error('FAIL:', m); failures++; };
+const bad = (m) => { console.error('FAIL:', m); failures++; failureDetails.push(m); };
 const info = (m) => console.log('    ' + m);
 
 // ---------- CDP 最小客户端 ----------
@@ -446,7 +454,7 @@ try {
       url: URL_UNDER_TEST, seconds: SECONDS, cap: BATTLE_CAP,
       medianFps: soak.medianFps, p5Fps: soak.p5Fps, injected: soak.injected,
       thresholds: { maxSlope: MAX_SLOPE, maxDrift: MAX_DRIFT, minFps: MIN_FPS },
-      samples: S, failures,
+      samples: S, failures, failureDetails,
     }, null, 2));
     ok(`报告已写入 ${JSON_OUT}`);
   } catch (e) {

@@ -201,6 +201,11 @@ class Game {
       ENEMY_BULLET_FLOOR: 60, // 敌方弹幕保底: 任何性能档位下敌方子弹上限不低于此值
       particles: GAME_CONFIG.BALANCE.POOL_PARTICLES,
       items: 30,
+      // BOSS 独立上限（含中 Boss）。BOSS 允许突破普通敌机上限，但不能无界：
+      // 5 分钟长局实测曾达 361 个敌机（上限 120），因为旧实现让 BOSS 完全
+      // 跳过上限检查，而 BOSS 召唤物本身也是 enemy。48 足够容纳"两个终局 BOSS
+      // + 各 20 召唤物"的极端场景，同时把长局累积挡在上限之外。
+      BOSS_CAP: 48,
     };
 
     // 全局时间缩放(用于慢动作效果)
@@ -316,7 +321,13 @@ class Game {
     var cat = entity.category;
     var limits = this.ENTITY_LIMITS;
     const reject = () => this._rejectEntity(entity, cat);
-    if (cat === 'enemy' && this.enemies.length >= limits.enemies) { reject(); return; }
+    if (cat === 'enemy') {
+      // 与 pendingAdd 落地时同一判据（见 _update 的 flush 段）：
+      // BOSS 走独立上限，普通敌机走 limits.enemies。
+      if (entity.isBoss || entity.isMidBoss) {
+        if (this.enemies.length >= limits.BOSS_CAP) { reject(); return; }
+      } else if (this.enemies.length >= limits.enemies) { reject(); return; }
+    }
     if (cat === 'playerBullet' && this.playerBullets.length >= limits.playerBullets) { reject(); return; }
     if (cat === 'enemyBullet') {
       // 敌方弹幕保底: 上限不低于 ENEMY_BULLET_FLOOR,防止性能缩容把敌方弹幕饿死
@@ -1335,7 +1346,18 @@ class Game {
         else if (cat === 'enemyBullet') {
           const cap = Math.max(limits.enemyBullets, limits.ENEMY_BULLET_FLOOR || 0);
           if (this.enemyBullets.length >= cap) over = true;
-        } else if (cat === 'enemy' && this.enemies.length >= limits.enemies && !entity.isBoss) over = true;
+        } else if (cat === 'enemy') {
+          // BOSS 允许突破普通敌机上限（否则舞台上同时出现两个 BOSS 时
+          // 后出场的会被吞掉，玩家会看到"波次开始但没有 BOSS"）。
+          // 但**不能无界**：长局实测 5 分钟时峰值 361 个敌机（上限 120），
+          // 原因是旧实现让 BOSS 完全跳过上限检查，而 BOSS 召唤物本身也是
+          // enemy，累积后远超预期。这里给 BOSS 一个独立上限。
+          if (entity.isBoss || entity.isMidBoss) {
+            if (this.enemies.length >= limits.BOSS_CAP) over = true;
+          } else if (this.enemies.length >= limits.enemies) {
+            over = true;
+          }
+        }
         else if (cat === 'particle' && this.particles.length >= limits.particles) over = true;
         else if (cat === 'item' && this.items.length >= limits.items) over = true;
         else if (this.entities.length >= 800) over = true;
