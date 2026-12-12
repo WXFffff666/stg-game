@@ -24,6 +24,7 @@ import { FactionTalents } from '../data/faction-talents';
 import { HomingTargetManager, homingTargets } from '../engine/homing-flow';
 import { Obstacle, ObstacleSpawner, obstacleSpawner, OBSTACLE_DEFS } from '../engine/obstacles';
 import { AudioManager, audio } from '../engine/audio';
+import { Registry } from '../sim/registry';
 import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/storage-core';
 
 // 存储底座必须在 legacy/storage.js 之前就位：它的 8 个管理器在模块求值时
@@ -54,6 +55,11 @@ void ObstacleSpawner;
 // 音频：legacy 全部调用方按 window.audio 访问
 (window as unknown as { AudioManager: typeof AudioManager }).AudioManager = AudioManager;
 (window as unknown as { audio: typeof audio }).audio = audio;
+// 实体注册表（句柄化）：新世界的唯一生命周期入口。
+// 当前 legacy 仍在用对象数组 + 三套反向指针；此注册表先并行存在，
+// 供新代码与门禁使用，后续按 docs/ARCHITECTURE-v4.md §9 整体换心。
+(window as unknown as { simRegistry: Registry }).simRegistry = new Registry();
+(window as unknown as { SimRegistry: typeof Registry }).SimRegistry = Registry;
 UpgradeTrack.reset();
 // codex 单例在构造时已读取 GAME_CONFIG；此处只为显式保留引用，避免 tree-shake 误删。
 void codex;
