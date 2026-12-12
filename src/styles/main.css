@@ -27,6 +27,39 @@ html, body {
   touch-action: none; -webkit-touch-callout: none;
   -webkit-user-select: none; user-select: none;
 }
+
+/*
+ * 统一暗色滚动条
+ *
+ * 默认滚动条在深色主题上是一条亮白色长条（截图里的"边框"主要就是它）。
+ * 这里把它压成细的暗色轨道 + 半透明滑块，视觉上与面板融为一体。
+ *
+ * 为什么用全局规则而不是逐个容器加：滚动条出现在 .menu-screen、
+ * .faction-tabs、.faction-scroll、.loadout-grid 等多处，逐个加必然漏。
+ * 全局设一次，需要特殊处理的地方再覆盖。
+ */
+* {
+  scrollbar-width: thin;                                  /* Firefox */
+  scrollbar-color: rgba(255,255,255,0.18) transparent;    /* Firefox */
+}
+*::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+*::-webkit-scrollbar-thumb {
+  background: rgba(255,255,255,0.18);
+  border-radius: 3px;
+}
+*::-webkit-scrollbar-thumb:hover {
+  background: rgba(255,255,255,0.32);
+}
+/* 角落不需要方块 */
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
 #game-container {
   position: fixed; top: 0; left: 0; width: 100vw; height: 100vh;
   display: flex; align-items: center; justify-content: center;
@@ -387,12 +420,37 @@ canvas {
 /* Menu Screens */
 .menu-screen {
   position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  display: flex; flex-direction: column; align-items: center;
+  /*
+   * 纵向居中，但**内容超高时不能截断顶部**。
+   *
+   * 原来写 `justify-content: center`：当内容高度超过容器时，flex 会向上下
+   * 两侧同时溢出，而向上溢出的部分在滚动容器里**无法滚动到**（滚动原点在
+   * 顶部，负向溢出区不可达）。主菜单在窄屏/矮屏下标题就被切掉了。
+   *
+   * `safe center` 让浏览器在溢出时自动退化为 `flex-start`，
+   * 内容不超高时仍然居中 —— 正是这里要的语义。
+   * 老浏览器不认 `safe`，回落到 `flex-start`（牺牲居中，保证不截断）。
+   */
+  justify-content: flex-start;
+  justify-content: safe center;
   background: var(--bg-panel); color: var(--white);
   z-index: 20;
   padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  /*
+   * 纵向可滚、**横向禁止**。
+   *
+   * 原来是 `overflow-y: auto`，横向按 CSS 规范会跟着变成 `auto`，
+   * 于是任何 1px 的宽度溢出都会在底部画出一条横向滚动条（截图里那条灰条），
+   * 视觉上像给整屏加了个边框。横向溢出应该在子元素层面解决，不该让整屏滚动。
+   */
   overflow-y: auto;
+  overflow-x: hidden;
+  /* 让百分比宽度与内边距的计算基准一致，避免 padding 撑破 100% */
+  box-sizing: border-box;
 }
+/* 内容超高时顶部留一点呼吸空间，避免标题紧贴容器上沿 */
+.menu-screen > :first-child { flex-shrink: 0; }
 .menu-screen h1 {
   font-size: 36px; font-weight: bold; margin-bottom: 8px;
   background: linear-gradient(180deg, var(--gold), var(--gold-deep));
@@ -468,9 +526,27 @@ canvas {
 .faction-tabs {
   display: flex; gap: 6px; flex-wrap: nowrap; overflow-x: auto;
   padding: 2px 0 6px; width: 100%;
-  scrollbar-width: thin;
+  /*
+   * flex-shrink: 0 是必需的。
+   *
+   * #char-select 是 `flex-direction: column` 的 flex 容器，而 tab 条与
+   * .faction-scroll 都是它的子项。默认 flex-shrink:1 时，当列表内容很高，
+   * 浏览器会把 tab 条**纵向压扁**来腾空间 —— 实测只剩半个高度，看起来像
+   * 被裁掉一条。tab 条的高度应当由内容决定，不参与压缩。
+   */
+  flex: 0 0 auto;
+  /*
+   * 隐藏滚动条但保留滚动能力。
+   *
+   * 这行 tab 只有一行高，滚动条（哪怕 6px 细的）会占掉它的视觉空间，
+   * 让 tab 看起来像被一条白线切断 —— 截图1 上方那条"边框"就是它。
+   * 桌面端用鼠标滚轮横向滚、移动端用手指滑，都不需要可见滚动条。
+   */
+  scrollbar-width: none;              /* Firefox */
+  -ms-overflow-style: none;           /* 旧 Edge */
   -webkit-overflow-scrolling: touch;
 }
+.faction-tabs::-webkit-scrollbar { display: none; }
 .faction-tab {
   flex: 0 0 auto; min-height: 30px; padding: 4px 12px;
   border: 2px solid rgba(255,255,255,0.2); border-radius: 999px;
@@ -494,6 +570,13 @@ canvas {
 /* 流派网格独立滚动区:占满剩余高度,仅此处滚动 */
 .faction-scroll {
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
+  /*
+   * width:100% + padding-right 在 content-box 下会比父容器宽 4px，
+   * 于是父级（#char-select-screen）出现横向溢出，浏览器按规范把
+   * overflow-y:auto 的横向也算成 auto，底部就多出一条滚动条 ——
+   * 截图1 里那条灰条。border-box 让 padding 计入 100%。
+   */
+  box-sizing: border-box;
   width: 100%; padding-right: 4px;
   -webkit-overflow-scrolling: touch;
 }
@@ -2789,7 +2872,19 @@ canvas {
   width: auto;
   max-width: min(720px, 94vw);
   margin: 0 auto;
+  /*
+   * 必须 border-box：`.loadout-grid` 有 `padding: 4px` 且 `width: 100%`，
+   * 而全局没有 box-sizing 重置。content-box 下 grid 的实际宽度是
+   * `容器宽 + 8px`，正好把 720px 的容器撑成 728px —— 实测
+   * `client.w=720 / scroll.w=724`，于是整屏多出一条横向滚动条，
+   * 卡片右侧也被切掉（截图3）。
+   *
+   * 这一条比在 grid 上改 padding 更稳：以后给这个屏幕加任何内边距都不会再溢出。
+   */
+  box-sizing: border-box;
 }
+/* 网格自身也用 border-box，让 padding 计入 100% 宽度 */
+#loadout-screen .loadout-grid { box-sizing: border-box; }
 .loadout-title {
   font-size: 24px; font-weight: bold;
   background: linear-gradient(180deg, var(--gold), var(--gold-deep));
@@ -2800,10 +2895,34 @@ canvas {
 #loadout-screen .loadout-title { font-size: 24px; margin-bottom: 4px; }
 .loadout-counter { color: var(--gold); font-size: 14px; margin: 8px 0; }
 .loadout-grid {
-  display: grid; gap: 8px;
-  grid-template-columns: repeat(2, 1fr);
+  /*
+   * 用 flex 而不是 grid。
+   *
+   * 为什么换掉 grid：`grid-template-columns: repeat(3, 220px)` 会**始终生成
+   * 3 条轨道**（共 660px），哪怕只有 1 张卡。`justify-content: center` 居中的
+   * 是"轨道组"（660px），而卡片只占第一条轨道 —— 于是它仍在左侧，
+   * 实测偏移 228px。空轨道不会因为没内容而收缩，这是 grid 的固有行为。
+   *
+   * flex 的 `justify-content: center` 直接作用于**实际存在的卡片**，
+   * 1 张卡就居中 1 张，3 张卡就居中 3 张 —— 正是这里要的语义。
+   * 用 `flex-wrap` + 固定 basis 保持网格观感。
+   */
+  display: flex; flex-wrap: wrap; gap: 8px;
+  justify-content: center;
+  align-content: flex-start;
   max-height: 55vh; overflow-y: auto; padding: 4px;
   width: 100%;
+}
+/* 卡片宽度：桌面三列、窄屏两列、手机一列，与原先的网格断点一致 */
+.loadout-grid > .loadout-card {
+  flex: 0 0 220px;
+  max-width: 100%;
+}
+@media (max-width: 768px) {
+  .loadout-grid > .loadout-card { flex-basis: 240px; }
+}
+@media (max-width: 480px) {
+  .loadout-grid > .loadout-card { flex-basis: 100%; }
 }
 .loadout-card {
   display: flex; align-items: center; gap: 8px; padding: 10px 12px;
@@ -2822,15 +2941,17 @@ canvas {
 .loadout-desc { font-size: 10px; color: #88ccff; margin-top: 2px; line-height: 1.3; }
 .loadout-check { color: var(--gold); font-size: 18px; flex-shrink: 0; }
 
-/* Loadout grid 断点:1列(<=480) / 2列(481-768) / 3列(>=769) */
-@media (max-width: 480px) {
-  #loadout-screen .loadout-grid { grid-template-columns: 1fr; }
-}
-@media (min-width: 481px) and (max-width: 768px) {
-  #loadout-screen .loadout-grid { grid-template-columns: repeat(2, 1fr); }
+/* Loadout 卡片宽度断点已并入 .loadout-grid > .loadout-card 的规则（见上）。
+   原先是按 grid-template-columns 分三档，现在用 flex-basis 分档 —— 语义相同，
+   但空轨道不再生成，所以只有 1 张卡时能真正居中。 */
+
+/* 屏幕级响应式：窄屏收紧左右留白，让卡片有更多可用宽度。
+   卡片宽度断点由上面的 flex-basis 负责，这里只管容器。 */
+@media (max-width: 768px) {
+  #loadout-screen { max-width: 96vw; padding-left: 8px; padding-right: 8px; }
 }
 @media (min-width: 769px) {
-  #loadout-screen .loadout-grid { grid-template-columns: repeat(3, 1fr); }
+  #loadout-screen { max-width: min(720px, 94vw); padding-left: 16px; padding-right: 16px; }
 }
 
 /* ---- 确认弹窗 (confirm) — T2 引用类契约 ---- */
