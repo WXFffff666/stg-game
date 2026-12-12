@@ -20,7 +20,7 @@ import '../legacy/config.js';
 import { codex, CodexProgressManager } from '../data/codex';
 import { UpgradeTrack } from '../data/upgrade-track';
 import { FACTION_BULLET_MODS } from '../data/faction-weapon-mods';
-import { FactionTalents } from '../data/faction-talents';
+import { FactionTalents, FACTION_TALENT_DATA } from '../data/faction-talents';
 import { HomingTargetManager, homingTargets } from '../engine/homing-flow';
 import { Obstacle, ObstacleSpawner, obstacleSpawner, OBSTACLE_DEFS } from '../engine/obstacles';
 import { AudioManager, audio } from '../engine/audio';
@@ -58,6 +58,10 @@ import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/
 (window as unknown as { FACTION_BULLET_MODS: typeof FACTION_BULLET_MODS }).FACTION_BULLET_MODS =
   FACTION_BULLET_MODS;
 (window as unknown as { FactionTalents: typeof FactionTalents }).FactionTalents = FactionTalents;
+// 天赋数据表也暴露出来：外部工具（门禁、调试面板）需要枚举 faction id，
+// 而 FactionTalents 只提供 getBranches(id)，没有列 id 的入口。
+(window as unknown as { FACTION_TALENT_DATA: typeof FACTION_TALENT_DATA }).FACTION_TALENT_DATA =
+  FACTION_TALENT_DATA;
 (window as unknown as { HomingTargetManager: typeof HomingTargetManager }).HomingTargetManager =
   HomingTargetManager;
 (window as unknown as { homingTargets: typeof homingTargets }).homingTargets = homingTargets;

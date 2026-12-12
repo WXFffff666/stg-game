@@ -15,14 +15,15 @@
     "verify:soak": "node tools/verify-soak-cdp.mjs",
     "verify:blackscreen": "node tools/verify-blackscreen-cdp.mjs",
     "verify:buckets": "node tools/verify-buckets-cdp.mjs",
-    "verify:browser": "node tools/smoke-cdp.mjs && node tools/verify-buckets-cdp.mjs && node tools/verify-blackscreen-cdp.mjs && node tools/verify-frenzy-cdp.mjs && node tools/verify-scene-stack-cdp.mjs && node tools/verify-shadow-mirror-cdp.mjs && node tools/verify-layout-cdp.mjs && node tools/verify-soak-cdp.mjs",
+    "verify:browser": "node tools/smoke-cdp.mjs && node tools/verify-buckets-cdp.mjs && node tools/verify-blackscreen-cdp.mjs && node tools/verify-frenzy-cdp.mjs && node tools/verify-scene-stack-cdp.mjs && node tools/verify-shadow-mirror-cdp.mjs && node tools/verify-wiring-cdp.mjs && node tools/verify-layout-cdp.mjs && node tools/verify-soak-cdp.mjs",
     "audit:goal": "node tools/goal-audit.mjs",
     "verify:shadow": "node tools/verify-shadow-mirror-cdp.mjs",
     "probe:mirror": "node tools/probe-mirror-extras.mjs",
     "verify:layout": "node tools/verify-layout-cdp.mjs",
     "probe:layout": "node tools/probe-layout.mjs",
     "shots": "node tools/shot-screens.mjs",
-    "verify:deploy": "node tools/verify-deploy.mjs"
+    "verify:deploy": "node tools/verify-deploy.mjs",
+    "verify:wiring": "node tools/verify-wiring-cdp.mjs"
   },
   "devDependencies": {
     "typescript": "^5.8.3",
