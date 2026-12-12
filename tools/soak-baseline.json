@@ -1,0 +1,202 @@
+{
+  "meta": {
+    "version": "3.0.1",
+    "frames": 7200,
+    "attackSpeed": 25,
+    "sampleEvery": 2400,
+    "loaded": [
+      "src/legacy/config.js",
+      "src/legacy/codex.js",
+      "src/legacy/faction-weapon-mods.js",
+      "src/legacy/homing.js",
+      "src/legacy/core.js",
+      "src/legacy/particles.js",
+      "src/legacy/player.js",
+      "src/legacy/bullets.js",
+      "src/legacy/weapons.js",
+      "src/legacy/enemies.js",
+      "src/legacy/obstacles.js",
+      "src/legacy/items.js"
+    ],
+    "skipped": [],
+    "wallMs": 14762,
+    "gcAvailable": true,
+    "node": "v24.18.0"
+  },
+  "thresholds": {
+    "p99Ms": 16.7,
+    "p95Ms": 11,
+    "lateEarlyP99": 1.5,
+    "bucketRatio": 1.5,
+    "overdraw": 1.2,
+    "invisibleActive": 0,
+    "updateErrors": 0,
+    "drawErrors": 0,
+    "saveLeakPerFrame": 0,
+    "heapGrowthMBPerMin": 40
+  },
+  "frameTime": {
+    "update": {
+      "p50": 1.0794,
+      "p95": 1.9191,
+      "p99": 2.409,
+      "max": 5.3704
+    },
+    "draw": {
+      "p50": 0.8092,
+      "p95": 1.4521,
+      "p99": 1.7818,
+      "max": 5.6032
+    },
+    "total": {
+      "p50": 1.9154,
+      "p95": 3.2402,
+      "p99": 4.0297,
+      "max": 7.1046
+    },
+    "firstHalf": {
+      "p50": 1.8938000000000001,
+      "p95": 3.1946,
+      "p99": 4.2168
+    },
+    "secondHalf": {
+      "p50": 1.9331999999999998,
+      "p95": 3.2824999999999998,
+      "p99": 3.9351000000000003
+    },
+    "lateEarlyP99Ratio": 0.9331957882754696
+  },
+  "errors": {
+    "update": 0,
+    "draw": 0,
+    "firstUpdate": null,
+    "firstDraw": null
+  },
+  "saveStack": {
+    "save": 7410265,
+    "restore": 7410265,
+    "netDepth": 0,
+    "maxDepth": 4
+  },
+  "heap": {
+    "samplesMB": [
+      12.591781616210938,
+      14.756126403808594,
+      14.642906188964844
+    ],
+    "growthMB": 2.0511245727539062,
+    "growthMBPerMin": 8.336775122966698
+  },
+  "samples": [
+    {
+      "frame": 2400,
+      "entities": 521,
+      "entitiesActive": 521,
+      "catSum": 632,
+      "catActive": 632,
+      "enemies": 82,
+      "playerBullets": 188,
+      "enemyBullets": 166,
+      "particles": 195,
+      "bucketTotal": 2165,
+      "bucketActive": 2165,
+      "bucketMismatch": 998,
+      "invisibleActive": 0,
+      "invisibleByCat": {},
+      "drawCalls": 2772,
+      "uniqueDrawn": 520,
+      "maxRep": 17,
+      "overdraw": 5.3307692307692305,
+      "poolIdle": {
+        "bullet": 144,
+        "particle": 75,
+        "enemy": 120,
+        "item": 30
+      },
+      "created": {
+        "bullet": 0,
+        "particle": 0,
+        "enemy": 0,
+        "item": 0
+      },
+      "dropped": 502,
+      "saveDepth": 0,
+      "heapMB": 15.614387512207031
+    },
+    {
+      "frame": 4800,
+      "entities": 533,
+      "entitiesActive": 499,
+      "catSum": 639,
+      "catActive": 605,
+      "enemies": 79,
+      "playerBullets": 208,
+      "enemyBullets": 181,
+      "particles": 170,
+      "bucketTotal": 1566,
+      "bucketActive": 1326,
+      "bucketMismatch": 601,
+      "invisibleActive": 0,
+      "invisibleByCat": {},
+      "drawCalls": 2563,
+      "uniqueDrawn": 498,
+      "maxRep": 14,
+      "overdraw": 5.146586345381526,
+      "poolIdle": {
+        "bullet": 118,
+        "particle": 134,
+        "enemy": 120,
+        "item": 30
+      },
+      "created": {
+        "bullet": 0,
+        "particle": 0,
+        "enemy": 0,
+        "item": 0
+      },
+      "dropped": 1093,
+      "saveDepth": 0,
+      "heapMB": 15.980201721191406
+    },
+    {
+      "frame": 7200,
+      "entities": 542,
+      "entitiesActive": 539,
+      "catSum": 632,
+      "catActive": 629,
+      "enemies": 83,
+      "playerBullets": 198,
+      "enemyBullets": 143,
+      "particles": 207,
+      "bucketTotal": 1789,
+      "bucketActive": 1775,
+      "bucketMismatch": 739,
+      "invisibleActive": 0,
+      "invisibleByCat": {},
+      "drawCalls": 2794,
+      "uniqueDrawn": 537,
+      "maxRep": 20,
+      "overdraw": 5.202979515828678,
+      "poolIdle": {
+        "bullet": 102,
+        "particle": 126,
+        "enemy": 120,
+        "item": 30
+      },
+      "created": {
+        "bullet": 0,
+        "particle": 0,
+        "enemy": 0,
+        "item": 0
+      },
+      "dropped": 1763,
+      "saveDepth": 0,
+      "heapMB": 15.705734252929688
+    }
+  ],
+  "verdict": "FAIL",
+  "failures": [
+    "bucket/entities = 3.30 > 1.5（bucket 孤儿条目）",
+    "overdraw 5.20x > 1.2x（重复绘制）"
+  ]
+}

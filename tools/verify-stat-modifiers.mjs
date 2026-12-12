@@ -81,6 +81,9 @@ for (const e of setEffects) {
 }
 
 // ---- 行为断言 ----
+// 注意语义变更: applyStatModifiers() 现在只置 _recalcDirty, 真正重算在帧末
+// flushRecalc()(运行时由 main.js:3112 每帧调用一次)。所以断言"应用后立即读
+// stats"必须先 flush, 否则读到的是上一次快照 —— 那是测试过时, 不是实现错。
 function newPlayer() {
   const p = new Player(0, 0);
   p._baseStats = { attack: 10, hp: 100 };
@@ -88,10 +91,23 @@ function newPlayer() {
   p.maxHp = 100;
   return p;
 }
+/** 按运行时的帧末节奏把挂起的重算落地。 */
+function settle(p) { p.flushRecalc(); return p; }
 
 console.log('--- op:set 行为 ---');
 let p = newPlayer();
+
+console.log('--- 语义契约: apply 只置脏位, flush 才重算 ---');
+p = newPlayer();
+p.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: 0.5 }]);
+assert(p._recalcDirty === true, 'applyStatModifiers 后 _recalcDirty === true（热路径不重算）');
+p.flushRecalc();
+assert(p._recalcDirty === false, 'flushRecalc 后 _recalcDirty === false');
+assert(p.stats.attack === 15, `flushRecalc 后 attack === 15 (got ${p.stats.attack})`);
+
+p = newPlayer();
 p.applyStatModifiers([{ stat: 'ricochet', op: 'set', value: 3 }]);
+settle(p);
 assert(p.stats.ricochet === 3, `set 单独生效: ricochet === 3 (got ${p.stats.ricochet})`);
 
 p = newPlayer();
@@ -100,6 +116,7 @@ p.applyStatModifiers([
   { stat: 'ricochet', op: 'multiply', value: 0.5 },
   { stat: 'ricochet', op: 'add', value: 2 },
 ]);
+settle(p);
 assert(p.stats.ricochet === 6.5, `set + multiply + add: 3*(1+0.5)+2 === 6.5 (got ${p.stats.ricochet})`);
 
 p = newPlayer();
@@ -107,21 +124,25 @@ p.applyStatModifiers([
   { stat: 'ricochet', op: 'set', value: 3 },
   { stat: 'ricochet', op: 'set', value: 5 },
 ]);
+settle(p);
 assert(p.stats.ricochet === 5, `最后一个 set 生效: === 5 (got ${p.stats.ricochet})`);
 
 p = newPlayer();
 p.applyStatModifiers([{ stat: 'droneBlock', op: 'set', value: true }]);
+settle(p);
 assert(p.stats.droneBlock === true, `布尔 set: droneBlock === true (got ${p.stats.droneBlock})`);
 
 p = newPlayer();
 p._baseStats.critRate = 0.1;
 p.applyStatModifiers([{ stat: 'critRate', op: 'set', value: 0.5 }]);
+settle(p);
 assert(p.stats.critRate === 0.5, `set 覆盖 base: critRate === 0.5 (got ${p.stats.critRate})`);
 
 console.log('--- config 中每个 op:set 效果均被引擎应用 ---');
 for (const e of setEffects) {
   const p2 = newPlayer();
   p2.applyStatModifiers([{ stat: e.fx.stat, op: 'set', value: e.fx.value }]);
+  settle(p2);
   const got = p2.stats[e.fx.stat];
   assert(got === e.fx.value, `${e.key}#${e.id}: ${e.fx.stat} set ${JSON.stringify(e.fx.value)} 生效 (got ${JSON.stringify(got)})`);
 }
@@ -129,6 +150,7 @@ for (const e of setEffects) {
 console.log('--- condition 求值 ---');
 p = newPlayer();
 p.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: 0.5, condition: 'lowHp' }]);
+settle(p);
 assert(p.stats.attack === 10, `lowHp 满血不生效: attack === 10 (got ${p.stats.attack})`);
 p.hp = 20;
 p._recalculateStats();
@@ -136,6 +158,7 @@ assert(p.stats.attack === 15, `lowHp 20% HP 生效: attack === 15 (got ${p.stats
 
 p = newPlayer();
 p.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: 0.2, condition: 'highHp' }]);
+settle(p);
 assert(p.stats.attack === 12, `highHp 满血生效: attack === 12 (got ${p.stats.attack})`);
 p.hp = 20;
 p._recalculateStats();
@@ -144,11 +167,14 @@ assert(p.stats.attack === 10, `highHp 20% HP 不生效: attack === 10 (got ${p.s
 console.log('--- HP 变化触发重算 ---');
 p = newPlayer();
 p.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: 0.5, condition: 'lowHp' }]);
+settle(p);
 p.hp = 41;
 p.maxHp = 100;
 p.takeDamage(40); // hardCap=maxHp*0.4=40 → hp 41-40=1 (1%)
+settle(p);        // takeDamage 只置脏, 帧末 flush
 assert(p.stats.attack === 15, `takeDamage 触发重算, lowHp 在 1% HP 生效: attack === 15 (got ${p.stats.attack})`);
 p.heal(90); // hp → 91 (91%)
+settle(p);
 assert(p.stats.attack === 10, `heal 触发重算, lowHp 在 91% HP 移除: attack === 10 (got ${p.stats.attack})`);
 
 console.log(errors === 0 ? '\n✔ 全部通过' : `\n✘ ${errors} 项失败`);

@@ -299,32 +299,23 @@ class Game {
 
   // ===== 实体管理 =====
   addEntity(entity) {
-    // 重置反向指针: 实体(重新)进入实体关系图。
-    // 索引会在 _update(pendingAdd)与 _categorizeEntity 中重新分配。
+    // 单个实体只能有一个"在世界里"的身份位。
+    // 池复用 / 重复添加时,先把旧关系彻底摘干净:
+    // 若先清反向指针再摘除,就失去定位依据,旧条目永远留在桶与分类
+    // 数组里成为孤儿(被当活实体绘制、永不释放引用)—— 这正是
+    // "痕迹不回收 / 越跑越慢 / 幽灵实体"的入口。
+    if (entity._inWorld) {
+      this._removeFromWorld(entity);
+    }
     entity._arrayIdx = null;
     entity._catIdx = null;
     entity._layerIdx = null;
+    entity._layerBucket = null;
 
     // 每类别的实体上限
     var cat = entity.category;
     var limits = this.ENTITY_LIMITS;
-    const reject = () => {
-      // Effects can be initialized before reaching this shared cap. Return
-      // pooled particles instead of letting overload cause allocation churn.
-      if (cat === 'particle' && entity._pooledParticle) {
-        entity.active = false;
-        entity._customDraw = null;
-        entity._customUpdate = null;
-        entity._data = null;
-        this.returnToPool(this.particlePool, entity, GAME_CONFIG.BALANCE.MAX_PARTICLES);
-      } else if (cat === 'enemy' && !entity.isBoss && !entity._isClone && !entity._isAfterimage && !entity._inPool) {
-        entity.active = false;
-        entity._inPool = true;
-        this.returnToPool(this.enemyPool, entity, 120);
-      } else if ((cat === 'playerBullet' || cat === 'enemyBullet') && typeof entity._deactivate === 'function') {
-        entity._deactivate();
-      }
-    };
+    const reject = () => this._rejectEntity(entity, cat);
     if (cat === 'enemy' && this.enemies.length >= limits.enemies) { reject(); return; }
     if (cat === 'playerBullet' && this.playerBullets.length >= limits.playerBullets) { reject(); return; }
     if (cat === 'enemyBullet') {
@@ -361,6 +352,7 @@ class Game {
         if (!list[idx].active) { i = idx; break; }
       }
       if (i >= 0) {
+        const victim = list[i];
         const last = list.length - 1;
         const moved = list[last];
         if (i !== last) {
@@ -368,6 +360,16 @@ class Game {
           if (moved._arrayIdx != null) moved._arrayIdx = i;
         }
         list.pop();
+        // 被驱逐的实体必须同时脱离分类数组与绘制层桶。
+        // 历史缺陷: 这里只 list.pop(),实体离开更新循环但仍留在
+        // enemies/particles 与 layerBuckets 中 —— 撞得到、打不死、不动,
+        // 且被 _draw 当作活实体每帧绘制(幽灵实体),引用永不释放。
+        if (victim) {
+          victim._arrayIdx = null;
+          victim.active = false;
+          this._uncategorizeEntity(victim);
+          victim._inWorld = false;
+        }
         // 下次添加会重新检查换入的槽位(它可能也是非活跃的)。
         this._inactiveHint = moved.active ? (i + 1) % list.length : i;
       }
@@ -376,7 +378,86 @@ class Game {
     this.pendingAdd.push(entity);
   }
 
+  /**
+   * 把一个被拒绝的实体完整回收(唯一出口)。
+   *
+   * 关键点: 拒绝必须等于"回收到池",否则该实体既不在世界里、也不在池里,
+   * 池会被逐次抽干 —— 实测子弹池空闲数从 286 掉到 0,后续每次发射都要
+   * 新建对象,GC 压力随之升高,表现为长局越来越卡。
+   */
+  _rejectEntity(entity, cat) {
+    if (!entity) return;
+
+    // 子弹必须先走自己的 _deactivate: 它开头就有 `if (!this.active) return`,
+    // 若提前把 active 置 false,回池动作会被整个跳过 —— 池被逐次抽干,
+    // 后续每次发射都新建对象,长局表现为越来越卡。顺序不能反。
+    if (cat === 'playerBullet' || cat === 'enemyBullet') {
+      const wasActive = entity.active;
+      entity._rejected = true;          // 抑制 _deactivate 里的 removeEntity(它没进过世界)
+      if (typeof entity._deactivate === 'function') {
+        if (!wasActive) entity.active = true;  // 让 _deactivate 的回池分支可执行
+        entity._deactivate();
+        entity.active = false;
+      } else {
+        entity.active = false;
+        this.returnToPool(this.bulletPool, entity, 600);
+      }
+      entity._rejected = false;
+      return;
+    }
+
+    entity.active = false;
+    if (cat === 'particle' && entity._pooledParticle) {
+      entity._customDraw = null;
+      entity._customUpdate = null;
+      entity._data = null;
+      this.returnToPool(this.particlePool, entity, GAME_CONFIG.BALANCE.MAX_PARTICLES);
+      return;
+    }
+    if (cat === 'enemy' && !entity.isBoss && !entity._isClone && !entity._isAfterimage && !entity._inPool) {
+      entity._inPool = true;
+      this.returnToPool(this.enemyPool, entity, 120);
+      return;
+    }
+    if (cat === 'item') {
+      this.returnToPool(this.itemPool, entity, 30);
+      return;
+    }
+    if (cat === 'damageNumber') {
+      this.returnToPool(this.damageNumberPool, entity, 50);
+    }
+  }
+
+  /**
+   * 把实体从世界的所有索引中摘除(唯一出口,幂等)。
+   * 覆盖三处: entities 数组 / 分类数组 / 绘制层桶。
+   * 任何"实体离开世界"的路径都必须走它,否则会留下一半关系 ——
+   * 那就是幽灵实体(撞得到、打不死、不动)与桶孤儿。
+   */
+  _removeFromWorld(entity) {
+    if (!entity) return;
+    const list = this.entities;
+    let i = entity._arrayIdx;
+    if (i == null || i < 0 || i >= list.length || list[i] !== entity) {
+      i = list.lastIndexOf(entity);
+    }
+    if (i >= 0) {
+      const last = list.length - 1;
+      const moved = list[last];
+      if (i !== last) {
+        list[i] = moved;
+        if (moved && moved !== entity && moved._arrayIdx != null) moved._arrayIdx = i;
+      }
+      list.pop();
+    }
+    entity._arrayIdx = null;
+    this._uncategorizeEntity(entity);
+    entity._inWorld = false;
+  }
+
   removeEntity(entity) {
+    // 被上限拒绝的实体从未进入世界,不应再走一次摘除(它会污染队列)
+    if (entity && entity._rejected) return;
     this.pendingRemove.push(entity);
   }
 
@@ -397,6 +478,23 @@ class Game {
     }
   }
 
+  /**
+   * 把任意 drawLayer 值归一为合法层号(0-7)。
+   *
+   * 这是唯一合法的层号来源: 入桶、摘除、绘制三处必须共用它。历史上这三处
+   * 各写一套判断(入桶钳制 / 摘除读当前值 / 绘制用原值比对),于是
+   * `drawLayer = 8 | -1 | '4' | 5.5` 会分别导致静默隐形、查错桶、抛错,
+   * 是"隐形敌人"的机制性根因。
+   */
+  _normalizeLayer(layer) {
+    var n = typeof layer === 'number' ? layer : Number(layer);
+    if (!isFinite(n)) return 0;          // NaN / Infinity / undefined / 非数字串
+    n = n | 0;                            // 截断小数: 4.9 -> 4
+    if (n < 0) return 0;
+    if (n > 7) return 7;
+    return n;
+  }
+
   _categorizeEntity(entity) {
     // 记录分类数组索引作为反向指针,使移除为 O(1)。
     switch (entity.category) {
@@ -409,15 +507,60 @@ class Game {
       case 'damageNumber': break;
       case 'obstacle': this.obstacles.push(entity); entity._catIdx = this.obstacles.length - 1; break;
     }
+    entity._inWorld = true;
     // 按 drawLayer(0-7)分桶,让 _draw 每层只需遍历一个桶。
     // damageNumber 被排除: 它不由 _draw 绘制(仅通过
     // _updateEphemeralParticles 更新),分桶会改变渲染行为。
     if (entity.category !== 'damageNumber') {
-      let layer = entity.drawLayer || 0;
-      if (layer < 0 || layer > 7) layer = 0; // 防御性钳制
-      this.layerBuckets[layer].push(entity);
-      entity._layerIdx = this.layerBuckets[layer].length - 1;
+      // 去重: 同一实体只允许在桶里出现一次。若它带着旧快照回来
+      // (池复用 / 重复 categorize),先把旧条目摘掉,否则摘除时只摘一个,
+      // 剩下的成为永久孤儿(被 _draw 当活实体绘制 + 永不释放引用)。
+      if (entity._layerBucket != null || entity._layerIdx != null) {
+        this._detachFromBucket(entity);
+      }
+      const layer = this._normalizeLayer(entity.drawLayer);
+      const bucket = this.layerBuckets[layer];
+      bucket.push(entity);
+      entity._layerIdx = bucket.length - 1;
+      entity._layerBucket = layer;        // 入桶时快照: 摘除必须用它,不能读当前 drawLayer
     }
+  }
+
+  /**
+   * 从绘制层桶中摘除一个实体(唯一入口)。
+   * 用入桶快照 `_layerBucket` 定位桶,而不是当前 `drawLayer` ——
+   * 池复用会改写 drawLayer(particles.js:80),否则会查错桶、
+   * indexOf 返回 -1、条目永不摘除。
+   */
+  _detachFromBucket(entity) {
+    if (entity._layerIdx == null && entity._layerBucket == null) return;
+    let layer = entity._layerBucket;
+    if (layer == null || layer < 0 || layer > 7) layer = this._normalizeLayer(entity.drawLayer);
+    let bucket = this.layerBuckets[layer];
+    let idx = entity._layerIdx;
+    if (idx == null || idx < 0 || idx >= bucket.length || bucket[idx] !== entity) {
+      idx = bucket.indexOf(entity); // fallback: 过期/未跟踪指针(非热路径,仅在快照失效时兜底)
+    }
+    // 快照层查不到时,再全域扫一遍兜底(快照被外部改写的情况)。
+    if (idx < 0) {
+      for (let l = 0; l < 8; l++) {
+        if (l === layer) continue;
+        const alt = this.layerBuckets[l];
+        const j = alt.indexOf(entity); // fallback: 快照层失效,仅异常路径
+        if (j >= 0) { bucket = alt; idx = j; break; }
+      }
+    }
+    if (idx >= 0) {
+      const last = bucket.length - 1;
+      if (idx !== last) {
+        const moved = bucket[last];
+        bucket[idx] = moved;
+        if (moved && moved !== entity) moved._layerIdx = idx;
+      }
+      bucket.pop();
+    }
+    entity._layerIdx = null;
+    entity._layerBucket = null;
   }
 
   _uncategorizeEntity(entity) {
@@ -446,27 +589,9 @@ class Game {
         list.pop();
       }
     }
-    // 从其绘制层桶中移除(交换并弹出,与上面类似)。
-    // drawLayer 在生成时即固定,因此桶索引稳定。
-    if (entity.category !== 'damageNumber' && entity._layerIdx != null) {
-      const layer = entity.drawLayer || 0;
-      const bucket = (layer >= 0 && layer <= 7) ? this.layerBuckets[layer] : null;
-      if (bucket) {
-        let idx = entity._layerIdx;
-        if (idx < 0 || idx >= bucket.length || bucket[idx] !== entity) {
-          idx = bucket.indexOf(entity); // fallback: 过期/未跟踪指针
-        }
-        if (idx >= 0) {
-          const last = bucket.length - 1;
-          if (idx !== last) {
-            const moved = bucket[last];
-            bucket[idx] = moved;
-            if (moved._layerIdx != null) moved._layerIdx = idx;
-          }
-          bucket.pop();
-        }
-      }
-      entity._layerIdx = null;
+    // 从绘制层桶中移除(唯一入口,用入桶快照定位)。
+    if (entity.category !== 'damageNumber') {
+      this._detachFromBucket(entity);
     }
   }
 
@@ -491,20 +616,36 @@ class Game {
     purgeList(this.particles);
     purgeList(this.obstacles);
 
-    // 同样清理绘制层桶中的非活跃实体(相同的压缩,
-    // 但修正 _layerIdx 而非 _catIdx)。
-    const purgeBucket = (bucket) => {
+    // 绘制层桶按实体去重 + 重建索引(不是原地压缩)。
+    // 原地压缩只按 `active` 过滤: 同一实体的重复条目会一并保留,
+    // `_layerIdx` 被后一次覆盖,于是摘除时摘错对象、留下孤儿。
+    const purgeBucket = (bucket, layer) => {
       let write = 0;
       for (let read = 0; read < bucket.length; read++) {
-        if (bucket[read].active) {
-          bucket[write] = bucket[read];
-          bucket[write]._layerIdx = write;
-          write++;
+        const e = bucket[read];
+        if (!e || !e.active) continue;
+        // 去重: 同一实体只保留第一次出现的条目
+        let dup = false;
+        for (let k = 0; k < write; k++) {
+          if (bucket[k] === e) { dup = true; break; }
+        }
+        if (dup) continue;
+        bucket[write] = e;
+        e._layerIdx = write;
+        e._layerBucket = layer;
+        write++;
+      }
+      // 被丢弃的条目清空反向指针,避免下次复用带着过期快照回来
+      for (let d = write; d < bucket.length; d++) {
+        const stale = bucket[d];
+        if (stale && stale._layerBucket === layer) {
+          stale._layerIdx = null;
+          stale._layerBucket = null;
         }
       }
       bucket.length = write;
     };
-    for (let l = 0; l < 8; l++) purgeBucket(this.layerBuckets[l]);
+    for (let l = 0; l < 8; l++) purgeBucket(this.layerBuckets[l], l);
   }
 
   // ===== 对象池 =====
@@ -617,6 +758,27 @@ class Game {
   }
 
   /**
+   * 把坐标折算为网格下标。返回 -1 表示坐标不可用(NaN/Infinity),
+   * 调用方必须跳过该实体,而不是让它落进 grid[-1] / grid[NaN]。
+   *
+   * 历史缺陷: `Math.floor(NaN/x) = NaN`,`NaN < 0` 与 `NaN >= cols` 都是 false,
+   * 两道钳制全部放行 → `collisionGrid[NaN]` = undefined → TypeError。
+   * 抛错点在实体更新循环之前,`player.update()` 一次都不执行,
+   * 表现就是"指针能动、飞机不动、画面全黑"且不可自恢复。
+   */
+  _cellIndex(x, y) {
+    if (!isFinite(x) || !isFinite(y)) return -1;
+    let col = Math.floor(x / this.gridCellW);
+    let row = Math.floor(y / this.gridCellH);
+    if (!isFinite(col) || !isFinite(row)) return -1;
+    if (col < 0) col = 0;
+    if (col >= this.gridCols) col = this.gridCols - 1;
+    if (row < 0) row = 0;
+    if (row >= this.gridRows) row = this.gridRows - 1;
+    return row * this.gridCols + col;
+  }
+
+  /**
    * 将实体分配到空间网格
    * 统一收集：敌人 + 玩家子弹 + 重力井范围
    * @param {Array} entities - 实体数组
@@ -629,52 +791,34 @@ class Game {
     // 将活跃实体分配到对应网格
     for (var j = 0; j < entities.length; j++) {
       var entity = entities[j];
-      if (!entity.active) continue;
-      var col = Math.floor(entity.x / this.gridCellW);
-      var row = Math.floor(entity.y / this.gridCellH);
-      // 边界检查
-      if (col < 0) col = 0;
-      if (col >= this.gridCols) col = this.gridCols - 1;
-      if (row < 0) row = 0;
-      if (row >= this.gridRows) row = this.gridRows - 1;
-      var gridIndex = row * this.gridCols + col;
+      if (!entity || !entity.active) continue;
+      var gridIndex = this._cellIndex(entity.x, entity.y);
+      if (gridIndex < 0) continue;               // 坐标不可用: 跳过,不污染网格
       this.collisionGrid[gridIndex].push(entity);
     }
     // 玩家子弹也纳入网格（用于子弹vs敌人碰撞）
     for (var bi = 0; bi < this.playerBullets.length; bi++) {
       var bullet = this.playerBullets[bi];
-      if (!bullet.active) continue;
-      var bCol = Math.floor(bullet.x / this.gridCellW);
-      var bRow = Math.floor(bullet.y / this.gridCellH);
-      if (bCol < 0) bCol = 0;
-      if (bCol >= this.gridCols) bCol = this.gridCols - 1;
-      if (bRow < 0) bRow = 0;
-      if (bRow >= this.gridRows) bRow = this.gridRows - 1;
-      this.collisionGrid[bRow * this.gridCols + bCol].push(bullet);
+      if (!bullet || !bullet.active) continue;
+      var bIdx = this._cellIndex(bullet.x, bullet.y);
+      if (bIdx < 0) continue;
+      this.collisionGrid[bIdx].push(bullet);
     }
     // 敌人子弹也纳入网格（用于敌弹vs玩家碰撞）
     for (var ebi = 0; ebi < this.enemyBullets.length; ebi++) {
       var eBullet = this.enemyBullets[ebi];
-      if (!eBullet.active) continue;
-      var ebCol = Math.floor(eBullet.x / this.gridCellW);
-      var ebRow = Math.floor(eBullet.y / this.gridCellH);
-      if (ebCol < 0) ebCol = 0;
-      if (ebCol >= this.gridCols) ebCol = this.gridCols - 1;
-      if (ebRow < 0) ebRow = 0;
-      if (ebRow >= this.gridRows) ebRow = this.gridRows - 1;
-      this.collisionGrid[ebRow * this.gridCols + ebCol].push(eBullet);
+      if (!eBullet || !eBullet.active) continue;
+      var ebIdx = this._cellIndex(eBullet.x, eBullet.y);
+      if (ebIdx < 0) continue;
+      this.collisionGrid[ebIdx].push(eBullet);
     }
     // 重力井范围也纳入网格（挂在阵亡敌人上，位置固定）
     for (var wi = 0; wi < this.enemies.length; wi++) {
       var well = this.enemies[wi]._gravityWell;
       if (!well) continue;
-      var wCol = Math.floor(well.x / this.gridCellW);
-      var wRow = Math.floor(well.y / this.gridCellH);
-      if (wCol < 0) wCol = 0;
-      if (wCol >= this.gridCols) wCol = this.gridCols - 1;
-      if (wRow < 0) wRow = 0;
-      if (wRow >= this.gridRows) wRow = this.gridRows - 1;
-      this.collisionGrid[wRow * this.gridCols + wCol].push(well);
+      var wIdx = this._cellIndex(well.x, well.y);
+      if (wIdx < 0) continue;
+      this.collisionGrid[wIdx].push(well);
     }
   }
 
@@ -715,8 +859,11 @@ class Game {
    * @returns {Array} 传入的 out(就地填充)
    */
   _getNearbyInRadius(x, y, radius, category, out) {
+    out.length = 0;
+    if (!isFinite(x) || !isFinite(y) || !isFinite(radius)) return out;
     var col = Math.floor(x / this.gridCellW);
     var row = Math.floor(y / this.gridCellH);
+    if (!isFinite(col) || !isFinite(row)) return out;
     var dcMax = Math.ceil(radius / this.gridCellW);
     var drMax = Math.ceil(radius / this.gridCellH);
     var r2 = radius * radius;
@@ -741,9 +888,11 @@ class Game {
    * 获取实体所在网格附近的指定类别实体（复用内部缓冲）
    */
   _getNearbyForEntity(entity, category) {
-    if (!entity || !entity.active) return this._nearbyScratch;
+    if (!entity || !entity.active) { this._nearbyScratch.length = 0; return this._nearbyScratch; }
+    if (!isFinite(entity.x) || !isFinite(entity.y)) { this._nearbyScratch.length = 0; return this._nearbyScratch; }
     var col = Math.floor(entity.x / this.gridCellW);
     var row = Math.floor(entity.y / this.gridCellH);
+    if (!isFinite(col) || !isFinite(row)) { this._nearbyScratch.length = 0; return this._nearbyScratch; }
     if (col < 0) col = 0;
     if (col >= this.gridCols) col = this.gridCols - 1;
     if (row < 0) row = 0;
@@ -981,7 +1130,24 @@ class Game {
 
     if (!this.isPaused) {
       this.gameTime += rawDt;
-      try { this._update(dt); } catch(e) { console.warn('update err:', e.message); }
+      // 帧级异常兜底 + 自愈:
+      // 实体级异常已在 _update 内被隔离,能冒到这里的都是"系统级"故障
+      // (例如某个子系统状态被写坏)。历史上这里只 console.warn,于是
+      // 循环活着但每帧死在同一处 —— 玩家看到的就是画面冻结、操作无响应,
+      // 且永远不会自己恢复。现在连续失败达到阈值就重建世界,
+      // 让局可以继续而不是卡死。
+      try {
+        this._update(dt);
+        this._updateFailStreak = 0;
+      } catch (e) {
+        this._updateFailStreak = (this._updateFailStreak || 0) + 1;
+        if (this._updateFailStreak <= 3) {
+          console.warn('update err:', e && e.message);
+        } else if (this._updateFailStreak === 4) {
+          console.error('[loop] _update 连续失败,进入自愈重建:', e && e.message);
+        }
+        if (this._updateFailStreak >= 30) this._recoverFromFrameFailure('update');
+      }
     } else {
       // 暂停时让伤害数字/短效 UI 粒子继续计时
       var pauseDt = Math.min(rawDt, 50) * 0.001;
@@ -1007,8 +1173,61 @@ class Game {
       }
     }
 
-    try { this._draw(); } catch(e) { console.warn('draw err:', e.message); }
+    try {
+      this._draw();
+      this._drawFailStreak = 0;
+    } catch (e) {
+      // _draw 内部已按实体隔离,能到这里说明系统级故障(变换/画布状态被写坏)。
+      this._drawFailStreak = (this._drawFailStreak || 0) + 1;
+      if (this._drawFailStreak <= 3) {
+        console.warn('draw err:', e && e.message);
+      } else if (this._drawFailStreak === 4) {
+        console.error('[loop] _draw 连续失败:', e && e.message);
+      }
+      if (this._drawFailStreak >= 30) this._recoverFromFrameFailure('draw');
+    }
     this.rafId = requestAnimationFrame(this._loop);
+  }
+
+  /**
+   * 帧级故障自愈: 把画布状态与实体注册表重置到可继续的状态。
+   *
+   * 目标不是"假装没出错",而是让玩家不必刷新页面: 清空世界比整局卡死
+   * 更可接受,且门禁能通过 _quarantine/_drawFailStreak 看到发生过什么。
+   */
+  _recoverFromFrameFailure(phase) {
+    const q = this._quarantine || { update: 0, draw: 0 };
+    console.error('[recover] 帧级故障自愈:', phase, 'streak=',
+      phase === 'draw' ? this._drawFailStreak : this._updateFailStreak,
+      'quarantine=', JSON.stringify({ update: q.update, draw: q.draw }));
+    if (phase === 'draw') this._drawFailStreak = 0; else this._updateFailStreak = 0;
+
+    // 画布状态灾难恢复: 强行把变换与绘制属性拉回默认
+    try {
+      const ctx = this.ctx;
+      if (ctx) {
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.globalAlpha = 1;
+        ctx.globalCompositeOperation = 'source-over';
+        if (ctx.filter !== undefined) ctx.filter = 'none';
+      }
+    } catch (e) { /* ignore */ }
+
+    // 实体注册表重置: 清空比留下半坏状态更安全
+    try {
+      this.clearAllEntities();
+      this.pendingAdd.length = 0;
+      this.pendingRemove.length = 0;
+      if (this._quarantine) {
+        this._quarantine.update = 0;
+        this._quarantine.draw = 0;
+      }
+    } catch (e) { /* ignore */ }
+
+    // 通知外部(玩法层可重新生成玩家/波次),但不强制
+    if (typeof this.onFrameRecovered === 'function') {
+      try { this.onFrameRecovered(phase); } catch (e) { /* ignore */ }
+    }
   }
 
   _updateEphemeralParticles(dt) {
@@ -1087,27 +1306,41 @@ class Game {
     // 若先 flush pendingAdd, 新子弹的 _arrayIdx 会被 pendingRemove 用旧指针误摘除。
     if (this.pendingRemove.length > 0) {
       for (const entity of this.pendingRemove) {
-        const list = this.entities;
-        let idx = entity._arrayIdx;
-        if (idx == null || idx < 0 || idx >= list.length || list[idx] !== entity) {
-          idx = list.indexOf(entity); // fallback: 未跟踪实体(旧路径)
-        }
-        if (idx >= 0) {
-          const last = list.length - 1;
-          const moved = list[last];
-          if (idx !== last) {
-            list[idx] = moved;
-            if (moved._arrayIdx != null) moved._arrayIdx = idx;
-          }
-          list.pop();
-        }
-        this._uncategorizeEntity(entity);
+        this._removeFromWorld(entity);
       }
       this.pendingRemove.length = 0;
     }
 
     if (this.pendingAdd.length > 0) {
+      // 落地时二次校验上限 —— 只在入队时检查是不够的:
+      // 同一帧内批量 addEntity 时每个调用看到的都是旧长度,于是
+      // "全部通过检查 → 一次性落地"造成突发溢出(实测敌弹 161>150、
+      // 敌人 940 vs 80)。这里按类别实时计数,已满就不再落地。
+      const limits = this.ENTITY_LIMITS;
       for (const entity of this.pendingAdd) {
+        if (!entity) continue;
+        const cat = entity.category;
+        let over = false;
+        if (cat === 'playerBullet' && this.playerBullets.length >= limits.playerBullets) over = true;
+        else if (cat === 'enemyBullet') {
+          const cap = Math.max(limits.enemyBullets, limits.ENEMY_BULLET_FLOOR || 0);
+          if (this.enemyBullets.length >= cap) over = true;
+        } else if (cat === 'enemy' && this.enemies.length >= limits.enemies && !entity.isBoss) over = true;
+        else if (cat === 'particle' && this.particles.length >= limits.particles) over = true;
+        else if (cat === 'item' && this.items.length >= limits.items) over = true;
+        else if (this.entities.length >= 800) over = true;
+
+        // 非有限坐标的实体不允许进入世界(会在碰撞网格/绘制里制造 NaN 传播)
+        if (!over && (cat === 'enemy' || cat === 'obstacle') &&
+            (!isFinite(entity.x) || !isFinite(entity.y))) {
+          over = true;
+        }
+
+        if (over) {
+          // 拒绝 = 完整回收(回池),否则池被抽干、后续每次新建对象
+          this._rejectEntity(entity, cat);
+          continue;
+        }
         this.entities.push(entity);
         entity._arrayIdx = this.entities.length - 1; // O(1) 移除的反向指针
         this._categorizeEntity(entity);
@@ -1158,27 +1391,58 @@ class Game {
 
     // 更新所有活跃实体(倒序迭代以便安全移除)
     // 同时从数组中清理非活跃实体,防止内存泄漏
+    //
+    // 单实体异常隔离: 某个实体 update 抛错不得杀死整帧,更不得让玩家
+    // 无法移动。历史上异常会被 _loop 的 try/catch 吞成 warn,导致
+    // "循环活着但每帧死在同一处"的不可自恢复状态。这里改为隔离到
+    // 该实体: 停用它并计数,其余实体照常推进。
     for (let i = this.entities.length - 1; i >= 0; i--) {
       const entity = this.entities[i];
-      if (!entity.active) {
-        this._uncategorizeEntity(entity);
-        // 交换并弹出: O(1) 移除,而非 splice 的 O(N)
-        const last = this.entities.length - 1;
-        const moved = this.entities[last];
-        if (i !== last) {
-          this.entities[i] = moved;
-          if (moved._arrayIdx != null) moved._arrayIdx = i;
-        }
-        this.entities.pop();
+      if (!entity || !entity.active) {
+        if (entity) this._removeFromWorld(entity);
         continue;
       }
       if (entity.update) {
-        entity.update(dt);
+        try {
+          entity.update(dt);
+        } catch (err) {
+          this._quarantineEntity(entity, err, 'update');
+        }
       }
     }
 
     // F4: EventManager 计时(每 120-240 秒触发随机事件)
     if (window.EventManager) window.EventManager.update(dt);
+  }
+
+  /**
+   * 隔离一个在 update/draw 中抛错的实体。
+   *
+   * 目标不是隐藏错误,而是把错误的影响面从"整帧死亡"缩到"这一个实体":
+   * 停用 + 从注册表摘除 + 计数上报。连续异常会升级为控制台 error,
+   * 让真机门禁能看见(CDP 只看 error 级,历史上全被 warn 吞掉)。
+   */
+  _quarantineEntity(entity, err, phase) {
+    if (!entity) return;
+    const cat = entity.category || '?';
+    if (!this._quarantine) {
+      this._quarantine = { update: 0, draw: 0, byCategory: Object.create(null), last: null };
+    }
+    const q = this._quarantine;
+    q[phase] = (q[phase] || 0) + 1;
+    q.byCategory[cat] = (q.byCategory[cat] || 0) + 1;
+    q.last = cat + '/' + phase + ': ' + (err && err.message ? err.message : String(err));
+
+    // 停用并摘除: 否则每帧都会在同一实体上再抛一次
+    entity.active = false;
+    this._uncategorizeEntity(entity);
+
+    // 单个实体反复抛错时升级为 error,让门禁能捕获
+    if (q[phase] <= 3) {
+      console.warn('[' + phase + ' quarantined] ' + q.last);
+    } else if (q[phase] === 4) {
+      console.error('[quarantine] 异常实体持续出现,已开始隔离:', JSON.stringify(q.byCategory));
+    }
   }
 
   _draw() {
@@ -1223,13 +1487,43 @@ class Game {
 
     // 实体在 _categorizeEntity 中按 drawLayer 分桶,因此每层
     // 只需遍历自己的桶: 8 次遍历,而非
-    // 8 层 × 7 个分类数组 = 56 次。逐实体图层复核保持
-    // 渲染正确,即使桶偶尔过期。
+    // 8 层 × 7 个分类数组 = 56 次。
+    //
+    // 单实体绘制异常隔离 + 去重:
+    //  - 异常隔离: 某个 draw 抛错只影响它自己。历史上异常一路冒到
+    //    _loop 的 try/catch,清屏已完成而实体层中断 → 画布纯黑。
+    //  - 去重: 同一实体在一帧里只画一次。桶条目重复(池复用/重复入桶)
+    //    曾导致单实体单帧被画 17 次(overdraw 5.2×)。
+    //  - 出错后恢复画布状态: 泄漏的 save 栈会让后续帧变换错乱,
+    //    这里用灾难恢复式的 setTransform + 属性重置,只在出错时执行。
+    const seen = this._drawSeen || (this._drawSeen = new Set());
+    seen.clear();
+    // 记录本帧基准变换,供出错恢复使用(每帧一次,可忽略开销)
+    let baseT = null;
+    try { baseT = ctx.getTransform ? ctx.getTransform() : null; } catch (e) { baseT = null; }
+
     for (let layer = 0; layer <= 7; layer++) {
       const bucket = this.layerBuckets[layer];
-      for (const entity of bucket) {
-        if (entity.active && entity.draw && (entity.drawLayer || 0) === layer) {
+      for (let bi = 0; bi < bucket.length; bi++) {
+        const entity = bucket[bi];
+        if (!entity || !entity.active || !entity.draw) continue;
+        // 层号用归一化值比对,而不是原始 drawLayer:
+        // `drawLayer = '4'` / `5.5` / `8` 曾在绘制侧静默隐形。
+        if (this._normalizeLayer(entity.drawLayer) !== layer) continue;
+        if (seen.has(entity)) continue;   // 去重
+        seen.add(entity);
+        try {
           entity.draw(ctx);
+        } catch (err) {
+          this._quarantineEntity(entity, err, 'draw');
+          // 出错后把画布状态拉回基准,避免后续实体画在错变换上
+          try {
+            if (baseT && ctx.setTransform) ctx.setTransform(baseT.a, baseT.b, baseT.c, baseT.d, baseT.e, baseT.f);
+            ctx.globalAlpha = 1;
+            ctx.globalCompositeOperation = 'source-over';
+            if (ctx.filter !== undefined) ctx.filter = 'none';
+            ctx.lineWidth = 1;
+          } catch (e) { /* ignore */ }
         }
       }
     }

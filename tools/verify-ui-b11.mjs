@@ -50,10 +50,16 @@ check('main.js lock btn uses class only', /class="shop-lock-btn' \+ \(item\.lock
 check('main.js lock btn no inline style', !/shop-lock-btn[^>]*style=/.test(mainJs), 'lock btn still has inline style');
 check('css .shop-lock-btn min-width 40px', /\.shop-lock-btn\s*\{[^}]*min-width:\s*40px[^}]*min-height:\s*40px/.test(css), 'lock btn < 40px');
 
-// ---- 7. Inflation price red ----
-check('main.js inflated flag', /var inflated = getInflationMultiplier\(\) > 1\.001/.test(mainJs), 'inflated flag missing');
-check('main.js inflated class on buy btn', /shop-item-btn' \+ \(inflated \? ' inflated' : ''\)/.test(mainJs), 'inflated class missing on buy button');
-check('css .shop-item-btn.inflated', /\.shop-item-btn\.inflated\s*\{[^}]*#ff5555/.test(css));
+// ---- 7. 买不起的反馈（T9 现行语义，非 v2 的 inflated 常驻红）----
+// 历史冲突: 本脚本曾断言 main.js 保留 `inflated` 变量与 `.shop-item-btn.inflated`
+// CSS，而 verify-shop-afford 断言它们已被删除（T9 改配色时删的）。两者直接互斥，
+// 只能有一个绿。以 verify-shop-afford + main.css 的现行实现为准：
+// 不再用 inflated 常驻标红，改为"点击买不起 → flash-red 爆红闪烁 + toast"。
+check('main.js 不再有 inflated 常驻标红变量', !/var inflated = getInflationMultiplier\(\) > 1\.001/.test(mainJs), 'inflated 变量又回来了（与 T9 配色冲突）');
+check('main.js 未按 inflated 拼接按钮类', !/\+\s*\(inflated \? ' inflated' : ''\)/.test(mainJs), '按钮又按 inflated 标红');
+check('css 已移除 .shop-item-btn.inflated', !/\.shop-item-btn\.inflated\s*\{/.test(css), '旧 inflated 规则残留');
+check('css 买不起反馈为 .shop-item-btn.flash-red', /\.shop-item-btn\.flash-red\s*\{[^}]*#ff4444/.test(css), 'flash-red 反馈缺失');
+check('css flash-red 关键帧存在', /@keyframes\s+flash-red\s*\{/.test(css), 'flash-red 动画缺失');
 check('main.js inflation display high toggle', /inflEl\.classList\.toggle\('high', inflPct >= 40\)/.test(mainJs), 'inflation display .high toggle missing');
 check('css #shop-inflation-display.high', /#shop-inflation-display\.high\s*\{[^}]*#ff5555/.test(css));
 

@@ -525,7 +525,7 @@ export function applyMassContentExtension(): void {
     },
     // 召唤系 —— 母体孵化 + 环轨
     {
-      id: 'ext_nen_hiveMother', name: '虫巢母体', ai: 'spawner', movementPattern: 'circular',
+      id: 'ext_nen_hiveMother', name: '孵化母巢', ai: 'spawner', movementPattern: 'circular',
       hp: 200, speed: 25, damage: 10, score: 400, xp: 70,
       size: 22, color: '#ccaa66',
       fireRate: 3000, bulletSpeed: 200, bulletDamage: 8, bulletColor: '#ddcc88',
@@ -681,7 +681,7 @@ export function applyMassContentExtension(): void {
     },
     // 召唤师 —— 持续召唤魔仆助战
     {
-      id: 'ext_nen_masterSummoner', name: '召唤师', ai: 'spawner',
+      id: 'ext_nen_masterSummoner', name: '唤灵师', ai: 'spawner',
       hp: 130, speed: 35, damage: 14, score: 380, xp: 64,
       size: 18, color: '#aa44ff',
       fireRate: 2600, bulletSpeed: 200, bulletDamage: 9, bulletColor: '#cc66ff',
