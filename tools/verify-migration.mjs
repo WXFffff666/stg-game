@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 
 const LEGACY_FILES = [
-  'faction-effects.js', 'config.js', 'core.js', 'storage.js', 'audio.js',
+  'faction-effects.js', 'config.js', 'core.js', 'storage.js',
   'particles.js', 'player.js', 'bullets.js', 'weapons.js', 'enemies.js', 'items.js',
   'skills.js', 'ui.js', 'main.js',
 ];
@@ -23,6 +23,8 @@ const MIGRATED_MODULES = [
   { from: 'faction-weapon-mods.js', to: 'src/data/faction-weapon-mods.ts', globalName: 'FACTION_BULLET_MODS' },
   { from: 'faction-talents.js', to: 'src/data/faction-talents.ts', globalName: 'FactionTalents' },
   { from: 'homing.js', to: 'src/engine/homing-flow.ts', globalName: 'homingTargets' },
+  { from: 'obstacles.js', to: 'src/engine/obstacles.ts', globalName: 'ObstacleSpawner' },
+  { from: 'audio.js', to: 'src/engine/audio.ts', globalName: 'audio' },
 ];
 
 const REQUIRED_DOM_IDS = [

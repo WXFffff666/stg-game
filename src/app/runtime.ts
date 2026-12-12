@@ -23,6 +23,7 @@ import { FACTION_BULLET_MODS } from '../data/faction-weapon-mods';
 import { FactionTalents } from '../data/faction-talents';
 import { HomingTargetManager, homingTargets } from '../engine/homing-flow';
 import { Obstacle, ObstacleSpawner, obstacleSpawner, OBSTACLE_DEFS } from '../engine/obstacles';
+import { AudioManager, audio } from '../engine/audio';
 import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/storage-core';
 
 // 存储底座必须在 legacy/storage.js 之前就位：它的 8 个管理器在模块求值时
@@ -50,6 +51,9 @@ import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/
 (window as unknown as { OBSTACLE_DEFS: typeof OBSTACLE_DEFS }).OBSTACLE_DEFS = OBSTACLE_DEFS;
 // 保留类引用以便调用方 `new window.ObstacleSpawner.constructor()` 之类的场景
 void ObstacleSpawner;
+// 音频：legacy 全部调用方按 window.audio 访问
+(window as unknown as { AudioManager: typeof AudioManager }).AudioManager = AudioManager;
+(window as unknown as { audio: typeof audio }).audio = audio;
 UpgradeTrack.reset();
 // codex 单例在构造时已读取 GAME_CONFIG；此处只为显式保留引用，避免 tree-shake 误删。
 void codex;
@@ -59,7 +63,6 @@ import '../legacy/faction-effects.js';
 import '../legacy/core.js';
 import '../legacy/pool-adapters.js'; // T40: legacy 池 -> 新架构 poolRegistry 的桥接(依赖 core.js 的 window.game)
 import '../legacy/storage.js';
-import '../legacy/audio.js';
 import '../legacy/particles.js';
 import '../legacy/player.js';
 import '../legacy/bullets.js';

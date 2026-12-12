@@ -45,7 +45,8 @@ function extractBalanced(src, startIdx) {
 
 const uiSrc = readFileSync(path.join(SRC, 'ui.js'), 'utf8');
 const enemiesSrc = readFileSync(path.join(SRC, 'enemies.js'), 'utf8');
-const audioSrc = readFileSync(path.join(SRC, 'audio.js'), 'utf8');
+// v3.1.6: audio.js 已迁到 src/engine/audio.ts（程序化转换，方法体未改）
+const audioSrc = readFileSync(path.join(ROOT, 'src', 'engine', 'audio.ts'), 'utf8');
 
 console.log('== 1. 中Boss 显示全宽 DOM 血条(ui.js Boss 扫描) ==');
 const hudStart = uiSrc.indexOf('updateHUD()');
