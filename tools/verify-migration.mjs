@@ -10,10 +10,17 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 
 const LEGACY_FILES = [
-  'codex.js', 'faction-effects.js', 'faction-talents.js', 'faction-weapon-mods.js',
-  'config.js', 'homing.js', 'upgrade-track.js', 'core.js', 'storage.js', 'audio.js',
+  'faction-effects.js', 'faction-talents.js', 'faction-weapon-mods.js',
+  'config.js', 'homing.js', 'core.js', 'storage.js', 'audio.js',
   'particles.js', 'player.js', 'bullets.js', 'weapons.js', 'enemies.js', 'items.js',
   'skills.js', 'ui.js', 'main.js',
+];
+
+// 已 TS 化（从 legacy/ 迁出）的模块 → 它们现在应该在的位置。
+// 迁移是单向的：出现在这里就必须存在于新路径、且必须已从 legacy/ 删除。
+const MIGRATED_MODULES = [
+  { from: 'codex.js', to: 'src/data/codex.ts', globalName: 'CodexProgressManager' },
+  { from: 'upgrade-track.js', to: 'src/data/upgrade-track.ts', globalName: 'UpgradeTrack' },
 ];
 
 const REQUIRED_DOM_IDS = [
@@ -41,6 +48,18 @@ for (const f of LEGACY_FILES) {
 }
 if (errors === 0) ok(`all ${LEGACY_FILES.length} legacy modules present`);
 
+// 1b. 已 TS 化的模块：新路径存在 + 旧路径已删除 + 全局导出面仍在
+for (const m of MIGRATED_MODULES) {
+  if (!fs.existsSync(path.join(root, m.to))) {
+    fail(`migrated module missing: ${m.to}`);
+    continue;
+  }
+  if (fs.existsSync(path.join(root, 'src/legacy', m.from))) {
+    fail(`src/legacy/${m.from} 仍存在 —— 迁移后必须删除旧文件，否则双份实现会发散`);
+  }
+  ok(`migrated ${m.from} → ${m.to}`);
+}
+
 // 2. No duplicate js/ tree (v1 removed)
 const oldJs = path.join(root, 'js');
 if (fs.existsSync(oldJs)) {
@@ -62,6 +81,16 @@ const mainTs = fs.readFileSync(path.join(root, 'src/main.ts'), 'utf8');
 for (const f of LEGACY_FILES) {
   if (!runtimeTs.includes(`../legacy/${f}`)) {
     fail(`src/app/runtime.ts missing import for legacy/${f}`);
+  }
+}
+// 已迁移模块必须从 src/data 导入，并挂回 window（legacy 调用方按全局访问）
+for (const m of MIGRATED_MODULES) {
+  const tsPath = `../data/${path.basename(m.to, '.ts')}`;
+  if (!runtimeTs.includes(`'${tsPath}'`)) {
+    fail(`src/app/runtime.ts missing import of ${tsPath} (${m.from} 已迁移)`);
+  }
+  if (!runtimeTs.includes(m.globalName)) {
+    fail(`src/app/runtime.ts 未把 ${m.globalName} 挂回 window（legacy 调用方会拿到 undefined）`);
   }
 }
 // main.ts 必须保留到 runtime 的动态 import，否则游戏体永远不会加载

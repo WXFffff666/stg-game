@@ -19,9 +19,11 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { createContext, runInContext } from 'node:vm';
+import ts from 'typescript';
 
 const here = dirname(fileURLToPath(import.meta.url));
-const src = join(here, '..', 'src', 'legacy');
+const root = join(here, '..');
+const src = join(root, 'src', 'legacy');
 
 const failures = [];
 function check(name, cond, detail) {
@@ -83,13 +85,39 @@ const badRefs = Object.values(metaWeapon || {}).filter((w) => w && w.weaponId &&
 check('every META_SHOP weapon references an existing weapon', badRefs.length === 0, `broken: ${badRefs.map((w) => w.id).join(',')}`);
 
 // ---------- 4. UpgradeTrack milestone name resolution ----------
-const utSrc = readFileSync(join(src, 'upgrade-track.js'), 'utf8');
+//
+// v3.1.1: upgrade-track 已从 legacy/upgrade-track.js 迁到 src/data/upgrade-track.ts。
+// 这里改为用真实 TS 编译器转译后装载 —— 与构建产物一致，且不再依赖 legacy 全局脚本形态。
+const utTsPath = join(root, 'src/data/upgrade-track.ts');
+const utBridgeTsPath = join(root, 'src/data/legacy-bridge.ts');
+const utSrc = ts.transpileModule(
+  readFileSync(utTsPath, 'utf8'),
+  { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS }, fileName: 'upgrade-track.ts' },
+).outputText;
+// legacy-bridge 只有类型 + 一个 window 收窄函数，转译后极小
+const bridgeSrc = ts.transpileModule(
+  readFileSync(utBridgeTsPath, 'utf8'),
+  { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS }, fileName: 'legacy-bridge.ts' },
+).outputText;
+
 const ut = { console, GAME_CONFIG };
 ut.window = ut;
 ut.ui = { showToast(msg) { ut._lastToast = msg; } };
 ut.eventBus = { emit() {} };
-runInContext(utSrc, createContext(ut));
-const UpgradeTrack = ut.UpgradeTrack;
+// 迷你 CommonJS：先装 bridge，再装 upgrade-track（后者 require 前者）
+const utModules = {};
+function utRequire(id) {
+  const key = id.replace(/^.*\//, '');
+  if (utModules[key]) return utModules[key].exports;
+  const mod = { exports: {} };
+  utModules[key] = mod;
+  const source = key === 'legacy-bridge.js' || key === 'legacy-bridge' ? bridgeSrc : utSrc;
+  const fn = new Function('module', 'exports', 'require', 'window', 'console', 'GAME_CONFIG',
+    source + '\n;return module.exports;');
+  mod.exports = fn.call(ut, mod, mod.exports, utRequire, ut, console, GAME_CONFIG) || mod.exports;
+  return mod.exports;
+}
+const { UpgradeTrack } = utRequire('./upgrade-track');
 
 console.log('[runtime] UpgradeTrack._checkMilestone name resolution');
 const weaponId = 'iceShard';

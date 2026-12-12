@@ -138,6 +138,13 @@ class Enemy {
     var hpScale = Math.min(Math.pow(1 + diff * 0.06, 2), _maxHpScale);
     // 难度曲线：前期HP×0.8，后期HP逐渐增加
     if (window.game && window.game.hpMultiplier) hpScale *= window.game.hpMultiplier;
+    // Arena（局内多场景交互）：场景化的敌人强度倍率，见 src/data/arena.ts。
+    // 取值失败时保持 1，不影响既有难度曲线。
+    var _arenaFx = null;
+    try { if (window.arena) _arenaFx = window.arena.effects(); } catch (e) { _arenaFx = null; }
+    if (_arenaFx && _arenaFx.enemyHpMultiplier && _arenaFx.enemyHpMultiplier !== 1) {
+      hpScale *= _arenaFx.enemyHpMultiplier;
+    }
     this.maxHp = Math.floor(template.hp * hpScale * (1 + (this.enemyLevel - 1) * 0.08));
     this.hp = this.maxHp;
     this.speed = template.speed;

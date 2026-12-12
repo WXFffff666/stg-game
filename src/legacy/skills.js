@@ -1408,6 +1408,26 @@ class SkillManager {
   /**
    * 显示升级技能选择(暂停游戏,触发回调)。
    */
+  /**
+   * 退出升级覆盖层（唯一出口）。
+   *
+   * 历史上这段逻辑被复制了 4 处（_finishLevelUpFlow / learnSkill /
+   * selectWeapon / _shopUpgradeRandomSkill），每处都直接写
+   * `window._isLevelingUp = false`，于是它变成独立状态而非界面状态的投影。
+   * 现在统一走这里：优先让 SceneStack 弹栈（它会把 _isLevelingUp 投影为
+   * false），场景栈未注入时才退回直接赋值。
+   */
+  _exitLevelUpScene() {
+    if (window.sceneStack) {
+      try {
+        if (window.sceneStack.active === 'levelUp') window.sceneStack.back();
+        else window._isLevelingUp = false;
+        return;
+      } catch (e) { /* 落到下面的兜底 */ }
+    }
+    window._isLevelingUp = false;
+  }
+
   _finishLevelUpFlow() {
     this._pendingLevelUps = Math.max(0, (this._pendingLevelUps || 1) - 1);
     if (this._pendingLevelUps > 0) {
@@ -1416,7 +1436,7 @@ class SkillManager {
       return;
     }
     this._isChoosing = false;
-    window._isLevelingUp = false;
+    this._exitLevelUpScene();
     if (window.game) window.game.resume();
   }
 
@@ -1428,7 +1448,13 @@ class SkillManager {
       return;
     }
     this._isChoosing = true;
-    window._isLevelingUp = true;
+    // 场景栈是权威状态；_isLevelingUp 由它投影（见 src/data/scene-stack.ts）。
+    // 守卫保留：场景栈未注入时退回旧的直接赋值，行为不变。
+    if (window.sceneStack) {
+      try { window.sceneStack.enter('levelUp'); } catch (e) { window._isLevelingUp = true; }
+    } else {
+      window._isLevelingUp = true;
+    }
     if (this.onLevelUp) {
       this.onLevelUp(choices);
     }
@@ -1718,7 +1744,8 @@ class SkillManager {
       this._showLevelUpChoices();
     } else {
       this._isChoosing = false;
-      window._isLevelingUp = false;
+      // 退出升级覆盖层：_isLevelingUp 由 SceneStack 投影（唯一权威）
+      this._exitLevelUpScene();
       if (window.game) window.game.resume();
     }
   }
@@ -1803,7 +1830,8 @@ class SkillManager {
       this._showLevelUpChoices();
     } else {
       this._isChoosing = false;
-      window._isLevelingUp = false;
+      // 退出升级覆盖层：_isLevelingUp 由 SceneStack 投影（唯一权威）
+      this._exitLevelUpScene();
       if (window.game) window.game.resume();
     }
   }
@@ -1960,7 +1988,8 @@ class SkillManager {
       this._showLevelUpChoices();
     } else {
       this._isChoosing = false;
-      window._isLevelingUp = false;
+      // 退出升级覆盖层：_isLevelingUp 由 SceneStack 投影（唯一权威）
+      this._exitLevelUpScene();
       if (window.game) window.game.resume();
     }
   }

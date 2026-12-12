@@ -35,7 +35,8 @@ function check(name, cond, detail = '') {
 const cfgSrc = readFileSync(path.join(SRC, 'config.js'), 'utf8');
 const skillsSrc = readFileSync(path.join(SRC, 'skills.js'), 'utf8');
 const weaponsSrc = readFileSync(path.join(SRC, 'weapons.js'), 'utf8');
-const upgradeSrc = readFileSync(path.join(SRC, 'upgrade-track.js'), 'utf8');
+// v3.1.1: upgrade-track 已迁到 src/data/upgrade-track.ts（带类型），这里改读 TS 源。
+const upgradeSrc = readFileSync(path.join(ROOT, 'src/data/upgrade-track.ts'), 'utf8');
 const bulletsSrc = readFileSync(path.join(SRC, 'bullets.js'), 'utf8');
 const mainSrc = readFileSync(path.join(SRC, 'main.js'), 'utf8');
 
@@ -54,8 +55,8 @@ check('config.js WEAPON_UPGRADE 有 milestoneBonuses', /milestoneBonuses:\s*\{/.
 check('milestoneBonuses 含 Lv3 bulletCount', /\{?\s*3\s*:\s*\{\s*type:\s*'bulletCount'/.test(upgBlock) || /3:\s*\{\s*type:\s*'bulletCount'/.test(upgBlock));
 check('milestoneBonuses 含 Lv5 specialMult', /5:\s*\{\s*type:\s*'specialMult'/.test(upgBlock));
 check('milestoneBonuses 含 Lv8 ultimate', /8:\s*\{\s*type:\s*'ultimate'/.test(upgBlock));
-check('upgrade-track.js 读取 milestoneBonuses', /GAME_CONFIG\.WEAPON_UPGRADE[^;]*milestoneBonuses/.test(upgradeSrc));
-check('upgrade-track.js 应用到 weaponSlots', /slot\.milestoneBonuses\[bonus\.type\]\s*=\s*bonus\.value/.test(upgradeSrc));
+check('upgrade-track 读取 milestoneBonuses', /WEAPON_UPGRADE\?[.\s\S]{0,40}milestoneBonuses/.test(upgradeSrc));
+check('upgrade-track 应用到 weaponSlots', /slot\.milestoneBonuses\[bonus\.type\]\s*=\s*bonus\.value/.test(upgradeSrc));
 check('weapons.js 消费 bulletCount 加成', /getWeaponMilestoneBonus\(weaponId,\s*'bulletCount'\)/.test(weaponsSrc));
 check('weapons.js 消费 ultimate 加成', /getWeaponMilestoneBonus\(weaponId,\s*'ultimate'\)/.test(weaponsSrc));
 check('skills.js 里程碑叠加到 specialMult', /msBonus\s*=\s*this\.getWeaponMilestoneBonus\(weaponId,\s*'specialMult'\)/.test(skillsSrc));
@@ -71,7 +72,8 @@ check('main.js 伤害计算消费 elementalBonus (1 + ...)', /\(1\s*\+\s*_elBonu
 check('main.js 带元素子弹才触发加成', /if \(bullet\.element\)\s*\{/.test(mainSrc));
 
 console.log('== 5. 中文文案 (抽查) ==');
-check('upgrade-track.js 里程碑 toast 中文', /达到 Lv\.\s*'\s*\+\s*level\s*\+\s*'\s*里程碑/.test(upgradeSrc) && /解锁终极清屏/.test(upgradeSrc));
+check('upgrade-track 里程碑 toast 中文',
+  /达到 Lv\.\$\{level\} 里程碑/.test(upgradeSrc) && /解锁终极清屏/.test(upgradeSrc));
 check('config.js milestoneBonuses 注释中文', /里程碑真实数值加成/.test(cfgSrc));
 check('bullets.js 墙反弹注释中文', /墙反弹上限 1 次保平衡/.test(bulletsSrc));
 check('main.js 元素加成注释中文', /元素伤害加成/.test(mainSrc));

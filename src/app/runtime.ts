@@ -13,12 +13,26 @@
 
 // Legacy modules — config MUST be first (sets window.GAME_CONFIG)
 import '../legacy/config.js';
-import '../legacy/codex.js';
+
+// ---- 已 TS 化的模块（v3.1.1）----
+// 这些模块原先在 legacy/ 下，现已迁到 src/data/ 并带类型与单测。
+// 迁移判断依据：零每帧调用、无 canvas 交互、不产生实体，属于叶子逻辑。
+import { codex, CodexProgressManager } from '../data/codex';
+import { UpgradeTrack } from '../data/upgrade-track';
+
+// 导出面必须与 legacy 版本完全一致：调用方按 window.* 访问。
+(window as unknown as { CodexProgressManager: typeof CodexProgressManager }).CodexProgressManager =
+  CodexProgressManager;
+(window as unknown as { UpgradeTrack: typeof UpgradeTrack }).UpgradeTrack = UpgradeTrack;
+UpgradeTrack.reset();
+// codex 单例在构造时已读取 GAME_CONFIG；此处只为显式保留引用，避免 tree-shake 误删。
+void codex;
+
+// ---- 仍在 legacy/ 的模块（后续批次迁移）----
 import '../legacy/faction-effects.js';
 import '../legacy/faction-talents.js';
 import '../legacy/faction-weapon-mods.js';
 import '../legacy/homing.js';
-import '../legacy/upgrade-track.js';
 import '../legacy/core.js';
 import '../legacy/pool-adapters.js'; // T40: legacy 池 -> 新架构 poolRegistry 的桥接(依赖 core.js 的 window.game)
 import '../legacy/storage.js';

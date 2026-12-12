@@ -1373,7 +1373,15 @@ let waveShopLastWave = 0;
     if (shopEl) shopEl.style.display = 'none';
     state.open = false;
     state.waveShopMode = false;
-    window._isWaveShopOpen = false;
+    // 弹回战斗层：_isWaveShopOpen 由 SceneStack 投影为 false（唯一权威）。
+    if (window.sceneStack) {
+      try {
+        if (window.sceneStack.active === 'inGameShop') window.sceneStack.back();
+        else window._isWaveShopOpen = false;
+      } catch (e) { window._isWaveShopOpen = false; }
+    } else {
+      window._isWaveShopOpen = false;
+    }
 
     if (game.timeScale !== undefined) game.timeScale = 1;
     if (state.wasPaused) {
@@ -2182,7 +2190,12 @@ let waveShopLastWave = 0;
     if (waveNumber === waveShopLastWave) return; // Already shown for this wave
 
     waveShopLastWave = waveNumber;
-    window._isWaveShopOpen = true;
+    // 场景栈是权威状态：进商店覆盖层，_isWaveShopOpen 由它投影。
+    if (window.sceneStack) {
+      try { window.sceneStack.enter('inGameShop'); } catch (e) { window._isWaveShopOpen = true; }
+    } else {
+      window._isWaveShopOpen = true;
+    }
     _openInRunShop(true);
   };
 
@@ -3181,6 +3194,21 @@ let waveShopLastWave = 0;
       try { window.frenzy.tick(dt * 1000); } catch (e) { /* 手感层异常不得影响战斗 */ }
     }
 
+    // Arena（局内多场景交互）：纯函数在 src/data/arena.ts。
+    // 节奏收敛、权重、按时间解锁都在那边；这里只负责播报与接线。
+    if (window.arena) {
+      try {
+        var _ar = window.arena.tick(dt * 1000, game.gameTime);
+        if (_ar.started) {
+          game.addMessage(_ar.started.label + ' — ' + _ar.started.description, _ar.started.color);
+          if (window.ParticleSystem) window.ParticleSystem.screenFlash(_ar.started.backgroundTint || 'rgba(255,255,255,0.12)', 320);
+          if (window.audio && window.audio.playLevelUp) window.audio.playLevelUp();
+        } else if (_ar.ended) {
+          game.addMessage('场景恢复稳定', '#8899aa');
+        }
+      } catch (e) { /* Arena 异常不得影响战斗 */ }
+    }
+
     if (!playerEntity || !playerEntity.active) {
       if (!gameOverShown) endGame();
       return;
@@ -4061,6 +4089,15 @@ let waveShopLastWave = 0;
 
     // 经验
     let xpGain = enemy.xp;
+    // Arena 场景加成（打捞场/离子风暴等给的经验倍率）
+    try {
+      if (window.arena) {
+        var _xf = window.arena.effects();
+        if (_xf && _xf.xpMultiplier && _xf.xpMultiplier !== 1) {
+          xpGain = Math.floor(xpGain * _xf.xpMultiplier);
+        }
+      }
+    } catch (e) { /* ignore */ }
     // 难度曲线：前期经验加成
     if (game.xpMultiplier && game.xpMultiplier > 1) xpGain = Math.floor(xpGain * game.xpMultiplier);
     if (playerEntity.stats.xpMultiplier) xpGain = Math.floor(xpGain * playerEntity.stats.xpMultiplier);

@@ -7,6 +7,14 @@ import { registerI18n } from './i18n';
 import { applyMassContentExtension } from './mass-content-ext';
 import { applyPerfExtension } from './perf-ext';
 import { computeDifficulty, tuningFromBalance } from '../data/difficulty';
+import { SceneStack } from '../data/scene-stack';
+import {
+  arenaEffects,
+  createArenaState,
+  tickArena,
+  type ArenaSpec,
+  type ArenaState,
+} from '../data/arena';
 import {
   applyKill,
   createFrenzyState,
@@ -39,6 +47,63 @@ export function bootstrapEngine(): void {
   patchAutoQuality();
   installDifficultyCurve();
   installFrenzyCurve();
+  installSceneStack();
+  installArena();
+}
+
+/**
+ * 把 Arena（局内多场景交互）挂到 window。
+ *
+ * 与既有 `EventManager`（enemies.js）的关系：那个是四类硬编码事件的随机池，
+ * 节奏不可控也无法换场景。Arena 是它的纯函数内核替代 —— 这里有节奏收敛、
+ * 权重、解锁时间、场景化参数包；EventManager 保留不动（其它代码仍读它）。
+ */
+function installArena(): void {
+  const w = window as StgWindow & {
+    arena?: {
+      tick: (dtMs: number, elapsedMs: number) => { started: ArenaSpec | null; ended: string | null };
+      getState: () => ArenaState;
+      effects: () => ReturnType<typeof arenaEffects>;
+      reset: () => void;
+    };
+  };
+  if (w.arena) return;
+
+  let state = createArenaState();
+  w.arena = {
+    tick(dtMs: number, elapsedMs: number) {
+      const step = tickArena(state, dtMs, elapsedMs);
+      state = step.state;
+      return { started: step.started, ended: step.ended };
+    },
+    getState() { return state; },
+    effects() { return arenaEffects(state); },
+    reset() { state = createArenaState(); },
+  };
+}
+
+/**
+ * 把 SceneStack 挂到 window，并把 legacy 的 `_isLevelingUp` / `_isWaveShopOpen`
+ * 从"独立状态"降级为它的投影。
+ *
+ * 不替换 legacy 的 `game.setScene()`：它被 200+ 处调用，一次性替换风险远大于收益。
+ * 这里做的是"建立权威 + 单向投影"——不再出现两个布尔同时为真或与真实界面不符。
+ */
+function installSceneStack(): void {
+  const w = window as StgWindow & { sceneStack?: SceneStack };
+  if (w.sceneStack) return;
+  w.sceneStack = new SceneStack({
+    initial: 'menu',
+    onApply: (snap) => {
+      // 让 legacy 的 game.scene 跟上栈顶（legacy 只读单值，语义等价）
+      const g = (w as { game?: { scene?: string; isPaused?: boolean } }).game;
+      if (g && typeof g.scene === 'string' && g.scene !== snap.active) {
+        // 只在目标值存在时才写，避免把非法场景名塞进 legacy
+        const known = ['menu', 'characterSelect', 'gameplay', 'levelUp', 'gameOver', 'leaderboard'];
+        if (known.includes(snap.active)) g.scene = snap.active;
+      }
+    },
+  });
 }
 
 /**
