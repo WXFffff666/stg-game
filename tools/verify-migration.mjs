@@ -10,8 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 
 const LEGACY_FILES = [
-  'faction-effects.js', 'faction-talents.js', 'faction-weapon-mods.js',
-  'config.js', 'homing.js', 'core.js', 'storage.js', 'audio.js',
+  'faction-effects.js', 'config.js', 'homing.js', 'core.js', 'storage.js', 'audio.js',
   'particles.js', 'player.js', 'bullets.js', 'weapons.js', 'enemies.js', 'items.js',
   'skills.js', 'ui.js', 'main.js',
 ];
@@ -21,6 +20,8 @@ const LEGACY_FILES = [
 const MIGRATED_MODULES = [
   { from: 'codex.js', to: 'src/data/codex.ts', globalName: 'CodexProgressManager' },
   { from: 'upgrade-track.js', to: 'src/data/upgrade-track.ts', globalName: 'UpgradeTrack' },
+  { from: 'faction-weapon-mods.js', to: 'src/data/faction-weapon-mods.ts', globalName: 'FACTION_BULLET_MODS' },
+  { from: 'faction-talents.js', to: 'src/data/faction-talents.ts', globalName: 'FactionTalents' },
 ];
 
 const REQUIRED_DOM_IDS = [

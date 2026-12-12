@@ -26,7 +26,8 @@ function assert(cond, msg) { cond ? ok(msg) : fail(msg); }
 const configPath = path.join(root, 'src/legacy/config.js');
 const mainPath = path.join(root, 'src/legacy/main.js');
 const skillsPath = path.join(root, 'src/legacy/skills.js');
-const bulletModsPath = path.join(root, 'src/legacy/faction-weapon-mods.js');
+// v3.1.2: 表已迁到 src/data/faction-weapon-mods.ts（纯数据 + 类型）
+const bulletModsPath = path.join(root, 'src/data/faction-weapon-mods.ts');
 const configSrc = fs.readFileSync(configPath, 'utf8');
 const mainSrc = fs.readFileSync(mainPath, 'utf8');
 const skillsSrc = fs.readFileSync(skillsPath, 'utf8');

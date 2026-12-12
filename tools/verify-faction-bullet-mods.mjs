@@ -1,23 +1,25 @@
 /**
- * FACTION_BULLET_MODS 死字段校验 — 枚举 config 全部字段,断言每个存活字段都有运行时读取点。
+ * FACTION_BULLET_MODS 死字段校验 — 枚举全部字段,断言每个存活字段都有运行时读取点。
  * Usage: node tools/verify-faction-bullet-mods.mjs
  *
  * 读取点定义:
  *   - 弹道 mod: 字段名出现在 weapons.js(_fireWeapon) / bullets.js(_create) 的 fm 消费代码
  *   - 玩家 stat: 字段名出现在 player.js / faction-effects.js / main.js 的 stats 读取代码
- *   (config.js / faction-talents.js / skills.js 里的 effects 声明不算运行时读取点)
+ *   (config.js / faction-talents / skills.js 里的 effects 声明不算运行时读取点)
+ *
+ * v3.1.2: 表已迁到 src/data/faction-weapon-mods.ts，改为用真实 tsc 转译装载，
+ * 不再是 legacy 的 window 全局脚本。判定逻辑与读取点集合不变。
  *
  * 退出码 0 = 全绿;1 = 存在死字段(需从 FACTION_BULLET_MODS 移除或补消费逻辑)。
  */
-import vm from 'vm';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { loadTsExport, REPO_ROOT } from './lib/data-parity.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 const legacy = path.join(root, 'src/legacy');
-const configFile = path.join(legacy, 'faction-weapon-mods.js');
 
 // 运行时消费文件:在这些文件里出现 = 真实读取点
 const runtimeFiles = new Set([
@@ -28,13 +30,13 @@ const runtimeFiles = new Set([
   path.join(legacy, 'main.js'),
 ]);
 
-// ---- 加载 faction-weapon-mods.js 到 vm 沙箱,提取 FACTION_BULLET_MODS ----
-const sandbox = { window: {} };
-vm.createContext(sandbox);
-vm.runInContext(fs.readFileSync(configFile, 'utf8'), sandbox, { filename: 'faction-weapon-mods.js' });
-
-const mods = sandbox.window.FACTION_BULLET_MODS;
-if (!mods) { console.error('FAIL: window.FACTION_BULLET_MODS not loaded'); process.exit(1); }
+// ---- 装载新表（真实 tsc 转译）----
+const mods = loadTsExport({
+  tsPath: 'src/data/faction-weapon-mods.ts',
+  exportName: 'FACTION_BULLET_MODS',
+});
+if (!mods) { console.error('FAIL: FACTION_BULLET_MODS not loaded'); process.exit(1); }
+void REPO_ROOT;
 
 // ---- 枚举 config 全部字段 ----
 const fields = new Set();
@@ -53,7 +55,9 @@ function walk(dir) {
   }
   return out;
 }
-const files = walk(root + '/src').filter((f) => f !== configFile);
+// 排除表自身（表里当然会写出所有字段名，那不是"读取点"）
+const tableFile = path.join(root, 'src', 'data', 'faction-weapon-mods.ts');
+const files = walk(root + '/src').filter((f) => f !== tableFile);
 const contents = files.map((f) => ({ file: f, text: fs.readFileSync(f, 'utf8') }));
 
 function countOccurrences(text, field) {

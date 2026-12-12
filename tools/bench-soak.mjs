@@ -52,11 +52,24 @@ const TH = {
   heapGrowthMBPerMin: 40,
 };
 
+/**
+ * 最短可信帧数。
+ *
+ * 堆斜率必须跨过预热期才有意义：前 ~500 帧是资源加载、池预分配、JIT 编译、
+ * 首次渐变缓存等一次性分配，此时算出的 MB/min 全是预热噪声。
+ * 实测同一份代码：
+ *   600 帧   → 232.7 MB/min（FAIL，纯预热）
+ *   3600 帧  → 60.2 MB/min（仍偏高）
+ *   18000 帧 → 16.4 MB/min（PASS，曲线已走平：末段 15.7→15.8）
+ * 因此低于该阈值时直接拒绝判定，避免给出误导性的 FAIL。
+ */
+const MIN_FRAMES_FOR_HEAP = 6000;
+
 // ════════════════════════════════════════════════════════════
 //  沙箱
 // ════════════════════════════════════════════════════════════
 const grad = { addColorStop: () => {} };
-const ctxStats = { save: 0, restore: 0, depth: 0, maxDepth: 0, drawCalls: 0, gradients: 0 };
+const ctxStats = { save: 0, restore: 0, depth: 0, maxDepth: 0, drawCalls: 0, entityDraws: 0, gradients: 0 };
 const noop = () => {};
 
 function makeCtx() {
@@ -117,8 +130,11 @@ function makeSandbox(ctx) {
 const ctx = makeCtx();
 const sb = makeSandbox(ctx);
 const vmCtx = vm.createContext(sb);
+// v3.1.2: codex / upgrade-track / faction-weapon-mods / faction-talents 已迁到
+// src/data/*.ts，不再是 legacy 全局脚本，因此从 VM 装载列表移除（它们的数据在
+// 构建期已并入产物，与 soak 的实体/池压测目标无关）。
 const LOAD_FILES = [
-  'src/legacy/config.js', 'src/legacy/codex.js', 'src/legacy/faction-weapon-mods.js',
+  'src/legacy/config.js',
   'src/legacy/homing.js', 'src/legacy/core.js', 'src/legacy/particles.js',
   'src/legacy/player.js', 'src/legacy/bullets.js', 'src/legacy/weapons.js',
   'src/legacy/enemies.js', 'src/legacy/obstacles.js', 'src/legacy/items.js',
@@ -192,21 +208,46 @@ let lastGCHeap = null;
 function snapshot(frame) {
   let bucketTotal = 0, bucketActive = 0, bucketMismatch = 0;
   const bucketSet = new Set();
+  // 层号归一化必须与运行时（core.js `_normalizeLayer`）保持一致。
+  // 历史：这里用 `(e.drawLayer || 0) !== l` 直接比原值，于是 drawLayer 为
+  // undefined / NaN / 越界的实体被算成"桶不匹配"，同时因为它们在归一化后的
+  // 桶里而被当成"隐形"。那不是运行时缺陷，是检测口径比实现更旧。
+  const normLayer = (v) => {
+    const n = typeof v === 'number' ? v : Number(v);
+    if (!isFinite(n)) return 0;
+    const t = n | 0;
+    return t < 0 ? 0 : (t > 7 ? 7 : t);
+  };
+  // 已入桶的实体集合（按实体对象身份，跨全部 8 层）
+  const bucketed = new Set();
   for (let l = 0; l < 8; l++) {
     const b = g.layerBuckets[l];
     bucketTotal += b.length;
     for (const e of b) {
       bucketSet.add(e);
+      bucketed.add(e);
       if (e.active) bucketActive++;
-      if ((e.drawLayer || 0) !== l) bucketMismatch++;
+      if (normLayer(e.drawLayer) !== l) bucketMismatch++;
     }
   }
+  // 隐形 = active、本应被绘制（非 damageNumber）、且**已经在 entities 世界里**
+  // 但不在任何桶里。
+  //
+  // 两个必须排除的假阳性（都不是运行时缺陷）：
+  //   1. pendingAdd 里的实体：addEntity 只入队，active 已为 true，但尚未落地
+  //      到 entities/_categorizeEntity。这不是"渲染丢失"，是还没进世界。
+  //   2. damageNumber：由 _updateEphemeralParticles 驱动，本来就不入桶。
+  const pendingSet = new Set(g.pendingAdd || []);
+  const entSet = new Set(g.entities || []);
   let invisibleActive = 0;
   const invisibleByCat = {};
   for (const key of LISTS) {
     for (const e of (g[key] || [])) {
       if (!e || !e.active) continue;
-      if (!bucketSet.has(e)) {
+      if (e.category === 'damageNumber') continue;
+      if (pendingSet.has(e)) continue;      // 还没落地，不算隐形
+      if (!entSet.has(e)) continue;         // 不在世界数组（分类数组残留，另有断言）
+      if (!bucketed.has(e)) {
         invisibleActive++;
         invisibleByCat[e.category || key] = (invisibleByCat[e.category || key] || 0) + 1;
       }
@@ -223,14 +264,22 @@ function snapshot(frame) {
     for (const e of g.layerBuckets[l]) {
       if (typeof e.draw !== 'function' || e.__benchWrapped) continue;
       const od = e.draw;
-      e.draw = function (cx) { drawCount.set(this, (drawCount.get(this) || 0) + 1); return od.call(this, cx); };
+      e.draw = function (cx) {
+        drawCount.set(this, (drawCount.get(this) || 0) + 1);
+        ctxStats.entityDraws++;
+        return od.call(this, cx);
+      };
       e.__benchWrapped = true;
       wrapped.push(e);
     }
   }
-  const prevCalls = ctxStats.drawCalls;
+  const prevCalls = ctxStats.entityDraws;
   try { g._draw(); } catch { /* 计入 drawErrors */ }
-  const drawCalls = ctxStats.drawCalls - prevCalls;
+  // overdraw 的正确口径是**实体 draw() 被调用的次数**，不是 canvas 图元数。
+  // 历史：这里曾用 ctxStats.drawCalls（fill/stroke/fillRect… 的调用次数），
+  // 而单个实体 draw() 内部通常有几十个图元，于是 overdraw 恒为 3x 左右，
+  // 无论有没有真的重复绘制 —— 指标本身失效。改为在实体 draw 包装里计数。
+  const drawCalls = ctxStats.entityDraws - prevCalls;
   for (const e of wrapped) { e.__benchWrapped = false; delete e.draw; }
   let maxRep = 0;
   for (const [, n] of drawCount) if (n > maxRep) maxRep = n;
@@ -325,6 +374,7 @@ const totFirst = totalTimes.slice(0, half), totSecond = totalTimes.slice(half);
 const first = samples[0] || {};
 const last = samples[samples.length - 1] || {};
 const fails = [];
+let heapSkipped = false;
 const check = (cond, msg) => { if (!cond) fails.push(msg); };
 
 check(pct(totalTimes, 0.99) <= TH.p99Ms, `总帧时 P99 ${pct(totalTimes, 0.99).toFixed(2)}ms > ${TH.p99Ms}ms`);
@@ -340,7 +390,15 @@ check(errors.draw <= TH.drawErrors, `_draw 抛错 ${errors.draw} 次`);
 check(ctxStats.depth <= TH.saveLeakPerFrame, `save 栈净泄漏 ${ctxStats.depth}（每帧累积）`);
 const heapGrowth = heapSamples.length > 1 ? heapSamples[heapSamples.length - 1] - heapSamples[0] : 0;
 const heapPerMin = heapGrowth / Math.max(1e-6, (wallMs / 60000));
-check(heapPerMin <= TH.heapGrowthMBPerMin, `堆增长 ${heapPerMin.toFixed(1)}MB/min > ${TH.heapGrowthMBPerMin}MB/min`);
+if (FRAMES < MIN_FRAMES_FOR_HEAP) {
+  // 预热期斜率没有意义，拒绝判定而不是给出误导性的 FAIL
+  console.log(`  ⚠ 堆增长跳过判定：${FRAMES} 帧 < ${MIN_FRAMES_FOR_HEAP}（预热期斜率不可信，` +
+    `实测同代码 600/3600/18000 帧分别给出 232/60/16 MB/min）`);
+  heapSkipped = true;
+} else {
+  check(heapPerMin <= TH.heapGrowthMBPerMin,
+    `堆增长 ${heapPerMin.toFixed(1)}MB/min > ${TH.heapGrowthMBPerMin}MB/min`);
+}
 
 const report = {
   meta: {

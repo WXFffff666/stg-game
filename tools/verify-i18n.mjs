@@ -19,7 +19,10 @@ function ok(msg) { console.log('OK:', msg); }
 function fail(msg) { console.error('FAIL:', msg); errors++; }
 function assert(cond, msg) { cond ? ok(msg) : fail(msg); }
 
-const talentsSrc = fs.readFileSync(path.join(root, 'src/legacy/faction-talents.js'), 'utf8');
+// v3.1.2: 天赋表已迁到 src/data/faction-talents.ts（程序化转换，数据未改字符）。
+// 本脚本靠 t('id','name','desc','icon',{...}) 的正则提取天赋条目，
+// TS 版保留了同样的 t() 调用形态，所以提取逻辑无需改动，只换路径。
+const talentsSrc = fs.readFileSync(path.join(root, 'src/data/faction-talents.ts'), 'utf8');
 const configSrc = fs.readFileSync(path.join(root, 'src/legacy/config.js'), 'utf8');
 
 // ---- 通用工具:提取从 line 起始的括号平衡块 ----
