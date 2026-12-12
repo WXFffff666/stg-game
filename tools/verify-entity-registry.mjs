@@ -44,26 +44,29 @@ function load(modRelPath, exportsName) {
 const M = load('src/sim/entity-id.ts');
 const { idOf, slotOf, genOf, isValidId, NO_ENTITY, MAX_SLOTS, MAX_GEN, Life, layerOfKind, idToString } = M;
 
-// registry 需要 entity-id
+// registry 需要 entity-id + layer-table
 function loadRegistry() {
-  const idJs = ts.transpileModule(fs.readFileSync(path.join(root, 'src/sim/entity-id.ts'), 'utf8'), {
+  const transpile = (p, name) => ts.transpileModule(fs.readFileSync(path.join(root, p), 'utf8'), {
     compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
-    fileName: 'entity-id.ts',
+    fileName: name,
   }).outputText;
-  const regJs = ts.transpileModule(fs.readFileSync(path.join(root, 'src/sim/registry.ts'), 'utf8'), {
-    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
-    fileName: 'registry.ts',
-  }).outputText;
+
+  const sources = {
+    'entity-id': transpile('src/sim/entity-id.ts', 'entity-id.ts'),
+    'layer-table': transpile('src/sim/layer-table.ts', 'layer-table.ts'),
+    registry: transpile('src/sim/registry.ts', 'registry.ts'),
+  };
 
   const modules = {};
   const req = (id) => {
-    const key = /entity-id/.test(id) ? 'entity-id' : 'registry';
+    const key = /entity-id/.test(id) ? 'entity-id'
+      : /layer-table/.test(id) ? 'layer-table'
+      : 'registry';
     if (modules[key]) return modules[key].exports;
     const mod = { exports: {} };
     modules[key] = mod;
-    const code = key === 'entity-id' ? idJs : regJs;
     const fn = new Function('module', 'exports', 'require', 'Number', 'Math', 'Object', 'Array',
-      'Set', 'Map', code + '\n;return module.exports;');
+      'Set', 'Map', sources[key] + '\n;return module.exports;');
     mod.exports = fn.call({}, mod, mod.exports, req, Number, Math, Object, Array, Set, Map) || mod.exports;
     return mod.exports;
   };

@@ -24,6 +24,7 @@
 
 import { Registry } from './registry';
 import { EntityId, NO_ENTITY, layerOfKind } from './entity-id';
+import { layerOf } from './layer-table';
 
 /** legacy 实体在影子层需要的最小形状。 */
 export interface MirroredEntity {
@@ -106,19 +107,75 @@ export interface MirrorStats extends MirrorDivergence {
  */
 class ShadowEntity {
   readonly kind: string;
+  /**
+   * 子类型：从 legacy 实体推断，供 LayerTable 解析层。
+   *
+   * 推断规则来自实测（见 src/sim/layer-table.ts 的表头注释）：
+   *   enemy      : 有 subType 用 subType（crate/crystal 在 2 层），否则 default
+   *   particle   : 有 _isBackgroundStar → backgroundStar；有 type==='zone' → damageZone
+   *   playerBullet: 有 drone/orbital 标记 → wingman/orbital
+   *   enemyBullet: default
+   * 推断失败时返回 undefined，走 kind 默认层（不会错层，只是不精确）。
+   */
+  readonly subtype: string | undefined;
   x = 0;
   y = 0;
   hitRadius = 0;
   readonly ref: MirroredEntity;
 
-  constructor(ref: MirroredEntity, kind: string) {
+  constructor(ref: MirroredEntity, kind: string, subtype?: string) {
     this.ref = ref;
     this.kind = kind;
+    this.subtype = subtype;
   }
 
   resetAll(): void {
     // 只清影子层自己的标记
     delete this.ref.__shadowId;
+  }
+}
+
+/** 从 legacy 实体推断 (kind, subtype)。 */
+export function inferKindSubtype(entity: MirroredEntity): { kind: string; subtype?: string } {
+  const cat = entity.category ?? '';
+  const kind = typeof entity.kind === 'string' ? entity.kind : (KIND_BY_CATEGORY[cat] ?? 'effect');
+
+  const asStr = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+
+  switch (cat) {
+    case 'enemy': {
+      const sub = asStr(entity.subType) ?? asStr(entity.type);
+      if (sub && (sub === 'crate' || sub === 'crystal' || sub === 'destructible')) {
+        return { kind: 'enemy', subtype: sub === 'destructible' ? 'destructible' : sub };
+      }
+      return { kind: 'enemy' };
+    }
+    case 'particle': {
+      // 用真实存在的字段推断（不是猜的）：
+      //   背景星：particles.js:1155-1165 设置 life=Infinity 且 drawLayer=0
+      //           （没有专门的标记位，只能靠 life 与 drawLayer 反推）
+      //   伤害区域：enemies.js:8545 `this.type = type || 'fire'`，其 drawLayer=1
+      //   武器尾迹：particles.js:1036 直接传 drawLayer（1 或 4）
+      if (entity.life === Infinity) return { kind: 'particle', subtype: 'backgroundStar' };
+      if (typeof entity.weaponId === 'string' && entity.drawLayer === 4) {
+        return { kind: 'particle', subtype: 'weaponTrail' };
+      }
+      if (typeof entity.type === 'string' && entity.drawLayer === 1) {
+        return { kind: 'particle', subtype: 'damageZone' };
+      }
+      return { kind: 'particle' };
+    }
+    case 'playerBullet': {
+      if (entity._isWingman) return { kind: 'playerBullet', subtype: 'wingman' };
+      if (entity._isOrbital) return { kind: 'playerBullet', subtype: 'orbital' };
+      return { kind: 'playerBullet' };
+    }
+    case 'enemyBullet':
+      return { kind: 'enemyBullet', subtype: 'default' };
+    case 'obstacle':
+      return { kind: 'obstacle', subtype: asStr(entity.subType) };
+    default:
+      return { kind };
   }
 }
 
@@ -266,9 +323,10 @@ export class ShadowMirror {
         this.onExit(entity);
       }
       let wrapper = this.wrappers.get(entity);
-      const kind = this.kindOf(entity);
+      const inferred = inferKindSubtype(entity);
+      const kind = inferred.kind;
       if (!wrapper) {
-        wrapper = new ShadowEntity(entity, kind);
+        wrapper = new ShadowEntity(entity, kind, inferred.subtype);
         this.wrappers.set(entity, wrapper);
       }
       wrapper.x = entity.x ?? 0;
@@ -450,27 +508,26 @@ export class ShadowMirror {
       this.extraBreakdown = extraByCat;
       this.stats.pendingRemoval = pendingRemoval;
 
-      // 3. 层归属一致（legacy 的 drawLayer vs kind 派生层）
+      // 3. 层归属一致（legacy 的 drawLayer vs (kind,subtype) 派生层）
       //
-      // 注意：这里**不把不一致当缺陷**，只做统计。原因来自实测 ——
-      // legacy 的 drawLayer 并不是"每个 kind 一个固定值"：
-      //   enemy 用 3（enemies.js:175），但 clone/afterimage 用 1/2
-      //   particle 在 0/1/4/5/6/7 之间漂移（particles.js:80 由 config 决定）
-      //   item 用 1，wingman drone 用 4
-      // 所以"层由 kind 唯一派生"这个假设**与现状不符**，硬套会把 135 个
-      // 完全正常的实体标成错误。真正可行的做法是把 layer 作为 kind + 子类型
-      // 的函数（后续工作），本影子层先把差异如实统计出来，作为那次设计的输入。
+      // v3.1.9：改用 LayerTable 的 (kind, subtype) 派生，而不是只看 kind。
+      // 上一版按 kind 唯一派生时这里会报 135 个"差异"，实测全部是正常实体
+      // （enemy 有 3/2 两种，particle 有 0/1/4/6，playerBullet 有 3/4）——
+      // 那是**假设错了**，不是实体错了。现在这些差异应该基本消失。
       let informationalLayerDiff = 0;
       for (const e of liveSet) {
         const id = e.__shadowId;
         if (id === undefined) continue;
-        const expected = layerOfKind(this.kindOf(e));
+        const inferred = inferKindSubtype(e);
+        const expected = layerOf(inferred.kind, inferred.subtype);
         const actual = this.reg.layerOf(id);
         if ((e.category ?? '') === 'damageNumber') continue;
         if (actual !== -1 && typeof e.drawLayer === 'number' && e.drawLayer !== actual) {
           informationalLayerDiff++;
           if (out.samples.length < 20) {
-            out.samples.push(`layer-info: ${e.category ?? '?'} legacy=${e.drawLayer} vs kind=${actual}`);
+            out.samples.push(
+              `layer-info: ${e.category ?? '?'} legacy=${e.drawLayer} vs (${inferred.kind}/${inferred.subtype ?? '-'})=${actual}`,
+            );
           }
         }
         void expected;

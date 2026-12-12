@@ -13,7 +13,8 @@
  *
  * 设计要点：
  *   - **不持有对象引用的外部可见性**：调用方只拿 `EntityId`
- *   - **层由 kind 派生**：`layerOfKind(kind)`，spawn 后不可改
+ *   - **层由 (kind, subtype) 派生**：spawn 时解析并缓存到槽上，此后不可改。
+ *     "每 kind 一个固定层"这个假设已被实测证伪（见 src/sim/layer-table.ts）。
  *   - **四态**含 `Dying`：可绘制但不参与逻辑（死亡特效）
  *   - **租约制**：容量不足时 spawn 返回 `NO_ENTITY`，由调用方显式处理，
  *     不做"静默丢弃"（旧实现静默丢弃过 1,820 个敌人而无任何信号）
@@ -27,15 +28,23 @@ import {
   DrawLayerIndex,
   genOf,
   idOf,
-  layerOfKind,
   slotOf,
   MAX_GEN,
 } from './entity-id';
+import { LayerTable, layerTable as defaultLayerTable } from './layer-table';
 
 /** 实体必须提供的最小契约。 */
 export interface WorldEntity {
-  /** 实体种类（决定绘制层，spawn 后不可改）。 */
+  /** 实体种类（决定绘制层的第一个维度，spawn 后不可改）。 */
   readonly kind: string;
+  /**
+   * 子类型（决定绘制层的第二个维度，spawn 后不可改）。
+   *
+   * 存在的理由：同一个 kind 下真实存在不同层。例如 enemy 主战机体在 3 层，
+   * 而可破坏物（crate/crystal）在 2 层；playerBullet 主弹在 3/4，僚机在 4。
+   * 只按 kind 查层会把上百个正常实体判成"层错位"（双写影子层实测）。
+   */
+  readonly subtype?: string;
   /** 世界坐标。 */
   x: number;
   y: number;
@@ -77,6 +86,17 @@ interface Slot {
   gen: number;
   life: LifeState;
   kind: string;
+  /** 该实体的子类型（决定层的第二个维度），spawn 时确定后不再改变。 */
+  subtype: string;
+  /**
+   * spawn 时解析出的绘制层，**缓存**在槽上。
+   *
+   * 为什么不每次 `resolveLayer(kind, subtype)` 现算：
+   *   1. 层必须"spawn 后不可漂移"，缓存是最强的保证（不可能因为表被改而变）
+   *   2. 摘除时要用同一个值找层序列 —— 现算的话，一旦表被热更新就可能查错层，
+   *      重现 v3.0.1 的"桶孤儿"缺陷
+   */
+  layer: DrawLayerIndex;
   /** 该实体在层序列中的位置；-1 表示不在任何层序列。 */
   layerIndex: number;
 }
@@ -95,6 +115,9 @@ export class Registry {
   /** kind → 预算。 */
   private budget: Record<string, number> = {};
 
+  /** 层解析表（可注入，默认全局单例）。 */
+  private layers: LayerTable;
+
   private stats: RegistryStats = {
     live: 0,
     free: 0,
@@ -106,6 +129,15 @@ export class Registry {
     staleHandleAttempts: 0,
     byKind: {},
   };
+
+  constructor(layers: LayerTable = defaultLayerTable) {
+    this.layers = layers;
+  }
+
+  /** 暴露层表（诊断用）。 */
+  layerTable(): LayerTable {
+    return this.layers;
+  }
 
   // ================================================================
   //  预算
@@ -143,7 +175,10 @@ export class Registry {
       slotIdx = this.slots.length;
       // 新槽的初始 gen 从 1 开始：`NO_ENTITY = (slot 0, gen 0)` 被保留为"无"，
       // 若首个槽的 gen 也是 0，就会与 NO_ENTITY 撞号。
-      this.slots.push({ entity: null, gen: 1, life: Life.Free, kind: '', layerIndex: -1 });
+      this.slots.push({
+        entity: null, gen: 1, life: Life.Free, kind: '', subtype: '',
+        layer: 0 as DrawLayerIndex, layerIndex: -1,
+      });
     }
 
     const slot = this.slots[slotIdx];
@@ -162,8 +197,12 @@ export class Registry {
     slot.entity = entity;
     slot.life = Life.Live;
     slot.kind = kind;
+    slot.subtype = entity.subtype ?? '';
 
-    const layer = layerOfKind(kind) as DrawLayerIndex;
+    // 层在 spawn 时解析并缓存到槽上：之后任何路径都读这个缓存，
+    // 不再现算 —— 保证"层不会漂移"（v3.0.1 桶孤儿的根因就是摘除时重算）。
+    const layer = this.layers.resolve(kind, slot.subtype);
+    slot.layer = layer;
     this.byLayer[layer].push(slotIdx);
     slot.layerIndex = this.byLayer[layer].length - 1;
 
@@ -205,6 +244,8 @@ export class Registry {
     slot.entity = null;
     slot.life = Life.Free;
     slot.kind = '';
+    slot.subtype = '';
+    slot.layer = 0 as DrawLayerIndex;
     slot.layerIndex = -1;
 
     // 清空引用，防止池中对象持有上一世代的引用链
@@ -220,7 +261,7 @@ export class Registry {
 
   private removeFromLayer(slotIdx: number, slot: Slot): void {
     if (slot.layerIndex < 0) return;
-    const layer = layerOfKind(slot.kind) as DrawLayerIndex;
+    const layer = slot.layer;
     const list = this.byLayer[layer];
     const idx = slot.layerIndex;
     if (idx >= 0 && idx < list.length && list[idx] === slotIdx) {
@@ -312,7 +353,7 @@ export class Registry {
       this.stats.staleHandleAttempts++;
       return -1;
     }
-    return layerOfKind(slot.kind) as DrawLayerIndex;
+    return slot.layer;
   }
 
   /** 某层的全部句柄（按入层顺序）。 */
@@ -351,6 +392,8 @@ export class Registry {
       if (slot.entity) { slot.entity.resetAll(); slot.entity = null; }
       slot.life = Life.Free;
       slot.kind = '';
+      slot.subtype = '';
+      slot.layer = 0 as DrawLayerIndex;
       slot.layerIndex = -1;
     }
     for (let l = 0; l < 8; l++) this.byLayer[l].length = 0;
@@ -379,7 +422,7 @@ export class Registry {
     for (let i = 0; i < this.slots.length; i++) {
       const slot = this.slots[i];
       if (!slot.entity) continue;
-      const layer = layerOfKind(slot.kind) as DrawLayerIndex;
+      const layer = slot.layer;
       const list = this.byLayer[layer];
       if (slot.layerIndex < 0 || list[slot.layerIndex] !== i) {
         problems.push(`slot ${i} (${slot.kind}) 的 layerIndex=${slot.layerIndex} 与层序列不一致`);
@@ -404,7 +447,7 @@ export class Registry {
         if (slot.layerIndex !== idx) {
           problems.push(`层 ${l} 的 slot ${slotIdx} layerIndex=${slot.layerIndex} != ${idx}`);
         }
-        const expectLayer = layerOfKind(slot.kind);
+        const expectLayer = slot.layer;
         if (expectLayer !== l) {
           problems.push(`slot ${slotIdx} kind=${slot.kind} 应在层 ${expectLayer} 却在层 ${l}`);
         }
