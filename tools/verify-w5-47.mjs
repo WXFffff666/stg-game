@@ -22,8 +22,11 @@
  */
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join } from 'node:path';
+import { dirname, join, basename } from 'node:path';
 import vm from 'node:vm';
+import fs from 'node:fs';
+import path from 'node:path';
+import ts from 'typescript';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -38,15 +41,69 @@ function check(name, cond, detail) {
 // ------------------------------------------------------------------
 //  Sandbox factory: browser globals storage.js depends on
 // ------------------------------------------------------------------
+// v3.1.4: storage.js 的存储底座（_safeStorage / _crc32）已迁到
+// src/data/storage-core.ts，运行时由 src/app/runtime.ts 注入到 window.__storageCore。
+// 这里必须按**真实链路**注入，而不是只加载 storage.js —— 否则会走到文件内的
+// 最小回退实现，测到的就不是生产路径。
+function loadStorageCore(localStorageImpl, extra = {}) {
+  const corePath = path.join(root, 'src', 'data', 'storage-core.ts');
+  const bridgePath = path.join(root, 'src', 'data', 'legacy-bridge.ts');
+  const transpile = (p) => ts.transpileModule(fs.readFileSync(p, 'utf8'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+    fileName: path.basename(p),
+  }).outputText;
+
+  const coreJs = transpile(corePath);
+  const bridgeJs = transpile(bridgePath);
+
+  const win = {
+    localStorage: localStorageImpl,
+    ...extra,
+  };
+  win.window = win;
+
+  const modules = {};
+  const requireShim = (id) => {
+    const key = /legacy-bridge/.test(id) ? 'legacy-bridge' : id;
+    if (modules[key]) return modules[key].exports;
+    const mod = { exports: {} };
+    modules[key] = mod;
+    const code = key === 'legacy-bridge' ? bridgeJs : coreJs;
+    const fn = new Function('module', 'exports', 'require', 'window', 'console',
+      'localStorage', 'btoa', 'atob', 'escape', 'unescape', 'encodeURIComponent',
+      'decodeURIComponent', 'Uint32Array', 'Math', 'Number', 'Object', 'Array', 'JSON',
+      code + '\n;return module.exports;');
+    mod.exports = fn.call(win, mod, mod.exports, requireShim, win, console,
+      localStorageImpl, btoa, atob, escape, unescape, encodeURIComponent,
+      decodeURIComponent, Uint32Array, Math, Number, Object, Array, JSON) || mod.exports;
+    return mod.exports;
+  };
+
+  const core = requireShim('storage-core');
+  return {
+    safeStorage: core.createSafeStorage({
+      storage: localStorageImpl,
+      warn: () => {},
+      toast: (m) => { if (win.ui && win.ui.showToast) win.ui.showToast(m); },
+    }),
+    crc32: core.crc32,
+    encodePayload: core.encodePayload,
+    decodePayload: core.decodePayload,
+  };
+}
+
 function makeSandbox(localStorageImpl, extra = {}) {
   const sandbox = {
     console,
     btoa, atob, escape, unescape, encodeURIComponent, decodeURIComponent,
     Map, Set, Date, Math, JSON, Object, Array, String, Number, parseInt, parseFloat, isNaN,
+    Uint32Array,
     localStorage: localStorageImpl,
     ...extra,
   };
   sandbox.window = sandbox; // storage.js exports to window.*
+  // 注入存储底座（真实链路：runtime.ts 在 storage.js 之前完成注入）
+  sandbox.__storageCore = loadStorageCore(localStorageImpl, extra);
   vm.createContext(sandbox);
   vm.runInContext(storageSrc, sandbox);
   return sandbox;

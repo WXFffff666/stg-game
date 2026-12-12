@@ -22,6 +22,16 @@ import { UpgradeTrack } from '../data/upgrade-track';
 import { FACTION_BULLET_MODS } from '../data/faction-weapon-mods';
 import { FactionTalents } from '../data/faction-talents';
 import { HomingTargetManager, homingTargets } from '../engine/homing-flow';
+import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/storage-core';
+
+// 存储底座必须在 legacy/storage.js 之前就位：它的 8 个管理器在模块求值时
+// 就通过 window.__storageCore 取 _safeStorage 与 _crc32。
+(window as unknown as { __storageCore: unknown }).__storageCore = {
+  safeStorage: createSafeStorage(),
+  crc32,
+  encodePayload,
+  decodePayload,
+};
 
 // 导出面必须与 legacy 版本完全一致：调用方按 window.* 访问。
 (window as unknown as { CodexProgressManager: typeof CodexProgressManager }).CodexProgressManager =

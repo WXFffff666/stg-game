@@ -7,91 +7,61 @@
  */
 
 // ====================================================================
-//  安全的 localStorage 封装(隐私模式下的内存回退)
+//  存储底座已迁到 src/data/storage-core.ts（v3.1.4）
+//
+//  原文件里 `_safeStorage` 与 `_crc32` 两段在此处替换为对新模块的引用。
+//  新模块由 src/app/runtime.ts 注入到 window.__storageCore，本文件其余
+//  8 个管理器继续用它们，接口零改动。
+//
+//  ⚠️ 关键时序：ES 模块的静态 import **全部提升**到模块体之前执行，所以
+//  runtime.ts 里写在 import 语句后面的注入赋值，实际发生在所有 legacy
+//  模块求值**之后**。早期实现直接在模块顶层取 `window.__storageCore`，
+//  于是永远拿到 null，全部存档静默走最小回退实现（真机门禁立刻炸了）。
+//  正确做法是**延迟解析**：每次调用时再取，首次取到后缓存。
+//
+//  为什么先迁这一层：8 个管理器共享同一套失败语义（配额耗尽不静默回退、
+//  读取永不抛、会话中途禁用切内存），这类语义最容易在重构中被悄悄改坏，
+//  而它一旦坏了玩家"存档消失"却看不到任何报错。
 // ====================================================================
 
-var _safeStorage = (function() {
-  var memoryStore = {};
-  var useMemory = false;
+var _coreCache = null;
 
-  // 测试 localStorage 是否可用且可写
-  try {
-    var testKey = '__stg_test__';
-    localStorage.setItem(testKey, '1');
-    localStorage.removeItem(testKey);
-  } catch (e) {
-    useMemory = true;
-    console.warn('localStorage unavailable, using memory fallback (data won\'t persist)');
+/** 延迟解析存储底座（见上方时序说明）。 */
+function _getCore() {
+  if (_coreCache) return _coreCache;
+  if (typeof window !== 'undefined' && window.__storageCore) _coreCache = window.__storageCore;
+  return _coreCache;
+}
+
+var _safeStorage = {
+  getItem: function (k) {
+    var c = _getCore();
+    if (c) return c.safeStorage.getItem(k);
+    return _fallbackMemory.getItem(k);
+  },
+  setItem: function (k, v) {
+    var c = _getCore();
+    if (c) return c.safeStorage.setItem(k, v);
+    return _fallbackMemory.setItem(k, v);
+  },
+  removeItem: function (k) {
+    var c = _getCore();
+    if (c) return c.safeStorage.removeItem(k);
+    return _fallbackMemory.removeItem(k);
   }
+};
 
-  /**
-   * 当错误表示存储配额已用尽时为 true
-   * (QuotaExceededError、Firefox 的 NS_ERROR_DOM_QUOTA_REACHED,或旧代码 22)。
-   */
-  function _isQuotaError(e) {
-    if (!e) return false;
-    return e.name === 'QuotaExceededError' ||
-           e.name === 'NS_ERROR_DOM_QUOTA_REACHED' ||
-           e.code === 22;
-  }
-
-  /**
-   * 存储已满时向玩家显示警告,而不是静默丢弃写入。
-   */
-  function _warnQuota() {
-    console.warn('localStorage quota exceeded — write rejected');
-    try {
-      if (window.ui && typeof window.ui.showToast === 'function') {
-        window.ui.showToast('存储空间不足，进度可能无法保存', 3000, '#ff6644');
-      }
-    } catch (e) { /* 忽略 */ }
-  }
-
+// 底座不可用时的最小回退（只应在上游注入失败时命中）
+var _fallbackMemory = (function () {
+  var mem = {};
   return {
-    getItem: function(key) {
-      if (useMemory) return memoryStore.hasOwnProperty(key) ? memoryStore[key] : null;
-      try { return localStorage.getItem(key); } catch (e) { return null; }
-    },
-    setItem: function(key, value) {
-      if (useMemory) { memoryStore[key] = value; return; }
-      try {
-        localStorage.setItem(key, value);
-      } catch (e) {
-        if (_isQuotaError(e)) {
-          // 配额已用尽:警告玩家,且不要静默回退到
-          // 内存(数据看似已保存,但刷新后会丢失)。
-          _warnQuota();
-          return;
-        }
-        // 其他失败(如会话中途存储被禁用):切换到内存,
-        // 以便后续读取与此写入保持对称。
-        useMemory = true;
-        memoryStore[key] = value;
-      }
-    },
-    removeItem: function(key) {
-      if (useMemory) { delete memoryStore[key]; return; }
-      try { localStorage.removeItem(key); } catch (e) { useMemory = true; delete memoryStore[key]; }
-    }
+    getItem: function (k) { return Object.prototype.hasOwnProperty.call(mem, k) ? mem[k] : null; },
+    setItem: function (k, v) { mem[k] = v; },
+    removeItem: function (k) { delete mem[k]; }
   };
 })();
 
-// ====================================================================
-//  CRC-32 (IEEE 802.3,反射多项式 0xEDB88320)
-//  零依赖实现,用于存档完整性校验。
-// ====================================================================
-
-var _crcTable = (function () {
-  var table = new Array(256);
-  for (var i = 0; i < 256; i++) {
-    var c = i;
-    for (var j = 0; j < 8; j++) {
-      c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
-    }
-    table[i] = c >>> 0;
-  }
-  return table;
-})();
+var _crcTable = null;
 
 /**
  * 计算字符串的标准 CRC-32。
@@ -99,9 +69,22 @@ var _crcTable = (function () {
  * @returns {number} 无符号 32 位 CRC
  */
 function _crc32(str) {
+  var c = _getCore();
+  if (c && typeof c.crc32 === 'function') return c.crc32(str);
+  // 回退实现（与 storage-core 完全同构）
+  var table = _crcTable || (function () {
+    var t = new Array(256);
+    for (var i = 0; i < 256; i++) {
+      var v = i;
+      for (var j = 0; j < 8; j++) v = (v & 1) ? (0xEDB88320 ^ (v >>> 1)) : (v >>> 1);
+      t[i] = v >>> 0;
+    }
+    _crcTable = t;
+    return t;
+  })();
   var crc = 0xFFFFFFFF;
-  for (var i = 0; i < str.length; i++) {
-    crc = _crcTable[(crc ^ str.charCodeAt(i)) & 0xFF] ^ (crc >>> 8);
+  for (var k = 0; k < str.length; k++) {
+    crc = table[(crc ^ str.charCodeAt(k)) & 0xFF] ^ (crc >>> 8);
   }
   return (crc ^ 0xFFFFFFFF) >>> 0;
 }
