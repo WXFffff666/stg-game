@@ -822,6 +822,11 @@ class WeaponManager {
       if (skillMgr) {
         effectiveFireRate *= skillMgr.getWeaponFireRateMult(slot.weaponId);
       }
+      // 杀潮：连续清场时的射速过载窗口（src/data/frenzy.ts）。
+      // 最多 +45%，且断手后自动衰减 —— 放大已有 build，不替代 build。
+      if (window.frenzy) {
+        try { effectiveFireRate /= window.frenzy.fireRateMul(); } catch (e) { /* ignore */ }
+      }
       // Focus fire trades some coverage for stronger single-target pressure.
       if (this.focusedSlot === i) effectiveFireRate /= 1.3;
       if (effectiveFireRate < 30) effectiveFireRate = 30;

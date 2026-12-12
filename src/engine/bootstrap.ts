@@ -6,6 +6,15 @@ import { applyContentExtension } from './content-ext';
 import { registerI18n } from './i18n';
 import { applyMassContentExtension } from './mass-content-ext';
 import { applyPerfExtension } from './perf-ext';
+import { computeDifficulty, tuningFromBalance } from '../data/difficulty';
+import {
+  applyKill,
+  createFrenzyState,
+  frenzyTuningFromBalance,
+  tickFrenzy,
+  type FrenzyState,
+  type FrenzyTuning,
+} from '../data/frenzy';
 
 interface GameLike {
   lastTime: number;
@@ -28,6 +37,72 @@ export function bootstrapEngine(): void {
   patchVisibilityReset();
   patchWeaponMissileCap();
   patchAutoQuality();
+  installDifficultyCurve();
+  installFrenzyCurve();
+}
+
+/**
+ * 把「杀潮」挂到 window 供 legacy 调用。
+ *
+ * legacy 模块不参与 TS 依赖图，直接 import 会形成反向依赖；这里做单向注入。
+ *
+ * 暴露的接口刻意做得极窄：
+ *   onKill(kind)    击杀时调用，返回 {tier, tierUp}
+ *   tick(dtMs)      每帧推进；内部自己记 sinceLastKill
+ *   getState()      只读快照（门禁与 HUD 用）
+ *   fireRateMul()   当前射速倍率，供武器层乘算
+ *   blast()         当前击杀爆裂参数（半径 0 表示无爆裂）
+ */
+function installFrenzyCurve(): void {
+  const w = window as StgWindow & {
+    frenzy?: {
+      onKill: (kind?: 'normal' | 'elite' | 'boss') => { tier: string; tierUp: boolean };
+      tick: (dtMs: number) => void;
+      getState: () => FrenzyState;
+      fireRateMul: () => number;
+      blast: () => { radius: number; damageRatio: number };
+      reset: () => void;
+    };
+  };
+  if (w.frenzy) return;
+
+  const balance = (w.GAME_CONFIG as { BALANCE?: Record<string, unknown> } | undefined)?.BALANCE;
+  const tuning: FrenzyTuning = frenzyTuningFromBalance(balance);
+  let state = createFrenzyState(tuning);
+  let sinceLastKill = Number.POSITIVE_INFINITY;
+
+  w.frenzy = {
+    onKill(kind = 'normal') {
+      const res = applyKill(state, { kind }, tuning);
+      state = res.state;
+      sinceLastKill = 0;
+      return { tier: state.tier, tierUp: res.tierUp };
+    },
+    tick(dtMs: number) {
+      sinceLastKill = Math.min(sinceLastKill + dtMs, Number.MAX_SAFE_INTEGER);
+      state = tickFrenzy(state, dtMs, sinceLastKill, tuning);
+    },
+    getState() { return state; },
+    fireRateMul() { return state.fireRateMultiplier; },
+    blast() { return { radius: state.killBlastRadius, damageRatio: state.killBlastDamageRatio }; },
+    reset() { state = createFrenzyState(tuning); sinceLastKill = Number.POSITIVE_INFINITY; },
+  };
+}
+
+/**
+ * 把难度曲线纯函数挂到 window，供 legacy main.js 每帧调用。
+ *
+ * 为什么走 window 而不是直接 import：legacy 模块是 IIFE 风格、不参与 TS
+ * 依赖图，直接 import 会形成 TS↔legacy 反向依赖。这里做单向注入，
+ * 并用 tuningFromBalance 把 BALANCE 的旋钮带进去，曲线参数仍只有一处。
+ */
+function installDifficultyCurve(): void {
+  const w = window as StgWindow & { computeDifficulty?: typeof computeDifficulty };
+  if (w.computeDifficulty) return;
+  const tuning = tuningFromBalance(
+    (w.GAME_CONFIG as { BALANCE?: Record<string, unknown> } | undefined)?.BALANCE,
+  );
+  w.computeDifficulty = (input) => computeDifficulty(input, tuning);
 }
 
 function patchVisibilityReset(): void {

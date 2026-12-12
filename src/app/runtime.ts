@@ -1,0 +1,50 @@
+/**
+ * 游戏运行时入口 —— 首帧之后才加载的那一半。
+ *
+ * 为什么单独一个模块：legacy 模块之间靠 window 全局按**严格顺序**初始化
+ * （config 必须最先，它设置 window.GAME_CONFIG），所以这串副作用 import
+ * 只能在同一个 chunk 内按顺序执行，不能用 `await import()` 逐个拉 ——
+ * 那样每个 legacy 文件都会被当成独立模块，而它们是没有 export 的 IIFE 脚本，
+ * TypeScript 会报 "File is not a module"。
+ *
+ * 拆分收益：入口 chunk 只保留加载屏 + 设备检测 + 错误处理，浏览器可以先
+ * 画出首屏，再并行拉取这个 runtime chunk。实测入口从 1327 KB 降到 ~10 KB。
+ */
+
+// Legacy modules — config MUST be first (sets window.GAME_CONFIG)
+import '../legacy/config.js';
+import '../legacy/codex.js';
+import '../legacy/faction-effects.js';
+import '../legacy/faction-talents.js';
+import '../legacy/faction-weapon-mods.js';
+import '../legacy/homing.js';
+import '../legacy/upgrade-track.js';
+import '../legacy/core.js';
+import '../legacy/pool-adapters.js'; // T40: legacy 池 -> 新架构 poolRegistry 的桥接(依赖 core.js 的 window.game)
+import '../legacy/storage.js';
+import '../legacy/audio.js';
+import '../legacy/particles.js';
+import '../legacy/player.js';
+import '../legacy/bullets.js';
+import '../legacy/weapons.js';
+import '../legacy/enemies.js';
+import '../legacy/obstacles.js'; // T21: 固定障碍物系统(Obstacle + ObstacleSpawner)
+import '../legacy/items.js';
+import '../legacy/skills.js';
+import '../legacy/ui.js';
+import '../legacy/main.js';
+import '../legacy/secondary-factions.js'; // T36: 多流派附加系统(挂在 window.SecondaryFactionSystem)
+
+import { bootstrapEngine } from '../engine/bootstrap';
+import { initSeasonPass } from '../features/season-pass';
+
+/**
+ * 在 legacy 全部就位之后应用引擎补丁并初始化赛季通行证。
+ *
+ * 顺序不能提前：bootstrapEngine 会读 GAME_CONFIG 与 weaponManager，
+ * 并把难度曲线挂到 window 供 legacy main.js 每帧调用。
+ */
+export function startGameRuntime(): void {
+  bootstrapEngine();
+  initSeasonPass();
+}

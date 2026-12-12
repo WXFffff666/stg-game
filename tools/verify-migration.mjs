@@ -52,16 +52,29 @@ if (fs.existsSync(path.join(root, 'sw.js'))) {
   fail('obsolete root sw.js still exists');
 }
 
-// 4. main.ts imports all legacy modules
+// 4. 运行时入口 (src/app/runtime.ts) imports all legacy modules
+//
+// 历史: 这串 import 原本在 src/main.ts。为了把首帧成本从入口 chunk 里移出，
+// legacy 初始化序列整体搬到了 src/app/runtime.ts（由 main.ts 动态 import）。
+// 断言目标随之改为 runtime.ts —— 它才是"legacy 全部装进来"的那个文件。
+const runtimeTs = fs.readFileSync(path.join(root, 'src/app/runtime.ts'), 'utf8');
 const mainTs = fs.readFileSync(path.join(root, 'src/main.ts'), 'utf8');
 for (const f of LEGACY_FILES) {
-  if (!mainTs.includes(`./legacy/${f}`)) {
-    fail(`src/main.ts missing import for legacy/${f}`);
+  if (!runtimeTs.includes(`../legacy/${f}`)) {
+    fail(`src/app/runtime.ts missing import for legacy/${f}`);
   }
 }
-if (!mainTs.includes('initSeasonPass')) fail('src/main.ts missing initSeasonPass');
-if (!mainTs.includes('bootstrapEngine')) fail('src/main.ts missing bootstrapEngine');
-ok('main.ts imports complete');
+// main.ts 必须保留到 runtime 的动态 import，否则游戏体永远不会加载
+if (!mainTs.includes(`import('./app/runtime')`)) fail('src/main.ts missing dynamic import of ./app/runtime');
+if (!runtimeTs.includes('initSeasonPass')) fail('src/app/runtime.ts missing initSeasonPass');
+if (!runtimeTs.includes('bootstrapEngine')) fail('src/app/runtime.ts missing bootstrapEngine');
+// 顺序契约：config 必须排在所有其它 legacy 之前（它设置 window.GAME_CONFIG）
+const cfgIdx = runtimeTs.indexOf(`../legacy/config.js`);
+const coreIdx = runtimeTs.indexOf(`../legacy/core.js`);
+if (cfgIdx < 0 || coreIdx < 0) fail('runtime.ts 缺少 config.js 或 core.js');
+else if (cfgIdx > coreIdx) fail('runtime.ts 中 config.js 必须排在 core.js 之前（GAME_CONFIG 初始化顺序）');
+else ok('runtime.ts 中 config.js 先于 core.js（初始化顺序正确）');
+ok('runtime.ts imports complete');
 
 // 5. Season pass hook in legacy main
 const legacyMain = fs.readFileSync(path.join(root, 'src/legacy/main.js'), 'utf8');

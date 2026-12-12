@@ -41,6 +41,10 @@ let waveShopLastWave = 0;
   let _enemyNearbyBuf = [];
   let _enemyBulletFallbackFrame = 0;
 
+  // 杀潮击杀爆裂的半径查询缓冲：必须是独立 buffer，不能复用 _enemyNearbyBuf
+  // （handleEnemyKilled 可能在 _enemyNearbyBuf 仍在遍历时被调用，共享会互相覆盖）。
+  let _frenzyBlastBuf = [];
+
   // T16: 暂停覆盖层元素引用缓存(避免每帧 getElementById)
   let _pauseOverlayEl = null;
   let _pauseSeedEl = null;
@@ -3170,69 +3174,75 @@ let waveShopLastWave = 0;
     if (game.scene !== cfg.SCENES.GAMEPLAY || game.isPaused) return;
     // 重置每帧特效预算
     window._hitFxBudget = 0;
+
+    // 杀潮推进（割草节奏层）：纯函数在 src/data/frenzy.ts，这里只喂时间。
+    // 击杀处调用 onKill 蓄能，这里负责衰减 —— 断手后压力自然回到基线。
+    if (window.frenzy) {
+      try { window.frenzy.tick(dt * 1000); } catch (e) { /* 手感层异常不得影响战斗 */ }
+    }
+
     if (!playerEntity || !playerEntity.active) {
       if (!gameOverShown) endGame();
       return;
     }
 
-    // Update difficulty — 难度曲线：前期简单、后期有挑战
-    var baseDifficulty = Math.floor(game.score / 5000) + Math.floor(game.gameTime / cfg.BALANCE.DIFFICULTY_INTERVAL);
-
-    // 前期(0-5分钟)：降低难度，让玩家轻松上手
-    if (game.gameTime < cfg.BALANCE.EARLY_PHASE_END) {
-      game.difficulty = Math.max(0, baseDifficulty - 1);
-      game.hpMultiplier = cfg.BALANCE.EARLY_HP_MULTIPLIER;    // 敌人HP×0.8
-      game.xpMultiplier = cfg.BALANCE.EARLY_XP_MULTIPLIER;    // 经验×1.2
-      game.dropMultiplier = cfg.BALANCE.EARLY_DROP_MULTIPLIER; // 掉率×1.5
-    }
-    // 中期(5-15分钟)：标准难度
-    else if (game.gameTime < cfg.BALANCE.MID_PHASE_END) {
-      game.difficulty = baseDifficulty;
-      game.hpMultiplier = 1;
-      game.xpMultiplier = 1;
-      game.dropMultiplier = 1;
-    }
-    // 后期(15分钟+)：难度逐渐提升
-    else {
-      var lateMinutes = (game.gameTime - cfg.BALANCE.MID_PHASE_END) / 60000;
-      var lateBonus = Math.floor(lateMinutes * cfg.BALANCE.LATE_DIFFICULTY_SCALE * 10) / 10;
-      game.difficulty = baseDifficulty + lateBonus;
-      game.hpMultiplier = 1 + lateBonus * 0.05; // 后期敌人HP逐渐增加
-      game.xpMultiplier = 1;
-      game.dropMultiplier = 1;
-    }
-
-    // 为无尽模式应用难度上限
-    game.difficulty = Math.min(game.difficulty, cfg.BALANCE.MAX_DIFFICULTY || 100);
-
-    // Boss难度递增：第一个Boss简单，后续逐渐变强
-    if (bossKillsThisRun === 0) {
-      game.bossHpMultiplier = cfg.BALANCE.BOSS_FIRST_HP_SCALE; // 第一个Boss HP×0.7
+    // Update difficulty — 单一事实源见 src/data/difficulty.ts。
+    // 历史: 这段逻辑曾是 3 段 if/else + 无尽缩放 + Boss 递增散在本函数里，
+    // 与 config 的 12 个旋钮相乘，无法回答"第 20 分钟该多难"，也测不出来。
+    // 现在只在这里调用一次纯函数，调平衡改 difficulty.ts 即可。
+    if (typeof window.computeDifficulty === 'function') {
+      var diffOut = window.computeDifficulty({
+        gameTimeMs: game.gameTime,
+        score: game.score,
+        waveNumber: (waveSpawner && waveSpawner.waveNumber) || 0,
+        bossKills: bossKillsThisRun,
+      });
+      game.difficulty = diffOut.difficulty;
+      game.hpMultiplier = diffOut.hpMultiplier;
+      game.xpMultiplier = diffOut.xpMultiplier;
+      game.dropMultiplier = diffOut.dropMultiplier;
+      game.bossHpMultiplier = diffOut.bossHpMultiplier;
+      game.difficultyPhase = diffOut.phase;
     } else {
-      game.bossHpMultiplier = 1 + bossKillsThisRun * cfg.BALANCE.BOSS_SCALING_PER_KILL;
+      // 回退: 纯函数未注入时保持旧行为，避免整局卡在难度 0
+      var baseDifficulty = Math.floor(game.score / 5000) +
+        Math.floor(game.gameTime / cfg.BALANCE.DIFFICULTY_INTERVAL);
+      if (game.gameTime < cfg.BALANCE.EARLY_PHASE_END) {
+        game.difficulty = Math.max(0, baseDifficulty - 1);
+        game.hpMultiplier = cfg.BALANCE.EARLY_HP_MULTIPLIER;
+        game.xpMultiplier = cfg.BALANCE.EARLY_XP_MULTIPLIER;
+        game.dropMultiplier = cfg.BALANCE.EARLY_DROP_MULTIPLIER;
+      } else if (game.gameTime < cfg.BALANCE.MID_PHASE_END) {
+        game.difficulty = baseDifficulty;
+        game.hpMultiplier = 1;
+        game.xpMultiplier = 1;
+        game.dropMultiplier = 1;
+      } else {
+        var lateMinutes = (game.gameTime - cfg.BALANCE.MID_PHASE_END) / 60000;
+        var lateBonus = Math.floor(lateMinutes * cfg.BALANCE.LATE_DIFFICULTY_SCALE * 10) / 10;
+        game.difficulty = baseDifficulty + lateBonus;
+        game.hpMultiplier = 1 + lateBonus * 0.05;
+        game.xpMultiplier = 1;
+        game.dropMultiplier = 1;
+      }
+      game.difficulty = Math.min(game.difficulty, cfg.BALANCE.MAX_DIFFICULTY || 100);
+      game.bossHpMultiplier = Math.min(
+        bossKillsThisRun === 0
+          ? cfg.BALANCE.BOSS_FIRST_HP_SCALE
+          : 1 + bossKillsThisRun * cfg.BALANCE.BOSS_SCALING_PER_KILL,
+        cfg.BALANCE.MAX_BOSS_HP_MULTIPLIER || 5.0
+      );
+      if (isEndlessMode() && waveSpawner && waveSpawner.waveNumber > 30) {
+        var wavesBeyond30 = waveSpawner.waveNumber - 30;
+        var endlessScale = Math.min(1 + Math.sqrt(wavesBeyond30) * 0.035, 1.75);
+        game.hpMultiplier = Math.min((game.hpMultiplier || 1) * endlessScale, 6);
+        game.difficulty = Math.min(Math.floor(game.difficulty + Math.sqrt(wavesBeyond30) * 1.5),
+          cfg.BALANCE.MAX_DIFFICULTY || 120);
+      }
     }
-    game.bossHpMultiplier = Math.min(
-      game.bossHpMultiplier,
-      cfg.BALANCE.MAX_BOSS_HP_MULTIPLIER || 5.0
-    );
 
     // 更新波次生成器
     if (waveSpawner) waveSpawner.update(dt);
-
-    // G4: 无尽模式 30 波后难度缩放
-    if (isEndlessMode() && waveSpawner && waveSpawner.waveNumber > 30) {
-      var wavesBeyond30 = waveSpawner.waveNumber - 30;
-      // Endless challenge grows on a bounded curve. Exponential HP/difficulty
-      // made late waves numerically impossible and amplified every entity cost.
-      var endlessScale = Math.min(1 + Math.sqrt(wavesBeyond30) * 0.035, 1.75);
-      game.hpMultiplier = Math.min((game.hpMultiplier || 1) * endlessScale, 6);
-      game.difficulty = Math.min(Math.floor(game.difficulty + Math.sqrt(wavesBeyond30) * 1.5), cfg.BALANCE.MAX_DIFFICULTY || 120);
-      if (waveSpawner.waveNumber > 50) {
-        var wavesBeyond50 = waveSpawner.waveNumber - 50;
-        var lateHpStep = cfg.ENDLESS_MODE.postWave50HpScale || 0.008;
-        game.hpMultiplier = Math.min(game.hpMultiplier * (1 + Math.sqrt(wavesBeyond50) * lateHpStep), 6);
-      }
-    }
 
     // G4: 无尽模式 — 处理敌人修正(再生/易爆) (T15: 节流,每 1.0s 扫描一次;regen 本就按 1.0s tick,累积 1.0 保持等效)
     if (isEndlessMode() && waveSpawner && waveSpawner.waveNumber > 30) {
@@ -3989,6 +3999,56 @@ let waveShopLastWave = 0;
     game.combo++;
     game.comboTimer = cfg.BALANCE.COMBO_TIMEOUT;
     if (game.combo > game.maxCombo) game.maxCombo = game.combo;
+
+    // 杀潮蓄能 + 升档反馈（割草节奏层）
+    // 只读 game.frenzy 的返回值，不反向改杀潮内部状态 —— 层次单向。
+    if (window.frenzy) {
+      try {
+        var _fk = enemy.isBoss ? 'boss' : (enemy.isElite || enemy.isMidBoss ? 'elite' : 'normal');
+        var _fr = window.frenzy.onKill(_fk);
+        if (_fr && _fr.tierUp) {
+          var _tierFx = {
+            warm:    { c: 'rgba(120,220,255,0.22)', label: '⚡ 手感来了' },
+            hot:     { c: 'rgba(255,200,60,0.26)',  label: '🔥 杀潮' },
+            blazing: { c: 'rgba(255,90,40,0.30)',   label: '💥 收割' },
+          }[_fr.tier];
+          if (_tierFx) {
+            window.ParticleSystem.screenFlash(_tierFx.c, 220);
+            window.ParticleSystem.damageNumber(
+              playerEntity.x, playerEntity.y - 56, _tierFx.label, '#ffdd66');
+            if (window.audio && window.audio.playLevelUp) window.audio.playLevelUp();
+          }
+        }
+
+        // 击杀爆裂：进入 hot/blazing 后，击杀会把伤害溅到周围。
+        // 这是割草快感的主要来源 —— 清场越快，爆裂越连。
+        // 用一次性局部递归守卫，避免爆裂杀死的敌人再触发爆裂形成无限链。
+        if (!enemy._frenzyBlastDone) {
+          var _blast = window.frenzy.blast();
+          if (_blast && _blast.radius > 0) {
+            enemy._frenzyBlastDone = true;
+            var _bsBuf = _frenzyBlastBuf;
+            game._getNearbyInRadius(enemy.x, enemy.y, _blast.radius, 'enemy', _bsBuf);
+            var _blastDmg = Math.max(1, Math.floor((enemy.maxHp || 1) * _blast.damageRatio));
+            for (var _bi = 0; _bi < _bsBuf.length; _bi++) {
+              var _bt = _bsBuf[_bi];
+              if (!_bt || !_bt.active || _bt === enemy) continue;
+              if (_bt._frenzyBlastDone) continue;   // 已被爆裂处理过，不再二次引爆
+              try {
+                var _bAlive = _bt.takeDamage(_blastDmg);
+                if (_bAlive === false) handleEnemyKilled(_bt, false, _blastDmg);
+              } catch (e) { /* 单个目标异常不影响结算 */ }
+            }
+            if (window.ParticleSystem) {
+              window.ParticleSystem.spawn(enemy.x, enemy.y, {
+                count: 5, speed: 150, life: 260,
+                colors: ['#ffdd66', '#ff8844', '#ffffff'], size: 2.6,
+              });
+            }
+          }
+        }
+      } catch (e) { /* 手感层异常不得影响结算 */ }
+    }
 
     // 连击里程碑闪光 (C5)
     var _milestones = [25, 50, 100, 200];

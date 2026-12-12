@@ -56,8 +56,20 @@ const mainJs = fs.readFileSync(path.join(root, 'src/legacy/main.js'), 'utf8');
 for (const needle of ['toggleBackpack', '_openInRunShop', 'executeWeaponFusion']) {
   if (!mainJs.includes(needle)) fail(`main.js missing ${needle}`);
 }
-if (!mainJs.includes('postWave50HpScale')) fail('main.js missing postWave50 endless scaling');
-if (!errors) ok('backpack/shop/fusion hooks + endless scaling present');
+// 无尽 30/50 波缩放已从 main.js 收进 src/data/difficulty.ts 的纯函数。
+// 断言改为"该逻辑仍然存在，且在唯一事实源里"，而不是要求它留在内联位置。
+const difficultyTs = fs.readFileSync(path.join(root, 'src/data/difficulty.ts'), 'utf8');
+if (!difficultyTs.includes('wavesBeyond50')) {
+  fail('difficulty.ts missing postWave50 endless scaling');
+}
+if (!difficultyTs.includes('wavesBeyond30')) {
+  fail('difficulty.ts missing postWave30 endless scaling');
+}
+// main.js 必须仍然调用该纯函数（否则曲线没接线）
+if (!mainJs.includes('computeDifficulty')) {
+  fail('main.js 未调用 computeDifficulty（难度曲线未接线）');
+}
+if (!errors) ok('backpack/shop/fusion hooks + endless scaling present（曲线在 difficulty.ts）');
 
 const indexHtml = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
 if (!indexHtml.includes('in-run-shop')) fail('index.html missing in-run-shop');

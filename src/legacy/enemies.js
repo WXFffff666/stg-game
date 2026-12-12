@@ -3734,6 +3734,30 @@ class Enemy {
       case 'voidEnemy':     this._drawVoidUnit(ctx, color); break;
       case 'chaos':         this._drawChaosUnit(ctx, color); break;
       case 'timeBomb':      this._drawTimeBomb(ctx, color); break;
+      // 扩展敌机专属轮廓（ext_nen_*）—— 此前 22 个全落 default: _drawFighter，
+      // 同屏只能靠颜色区分，玩家无法用轮廓识别威胁。
+      case 'ext_nen_voidHunter':      this._drawVoidHunterExt(ctx, color); break;
+      case 'ext_nen_shadowWeaver':    this._drawShadowWeaverExt(ctx, color); break;
+      case 'ext_nen_annihilator':     this._drawAnnihilatorExt(ctx, color); break;
+      case 'ext_nen_phaseRaider':     this._drawPhaseRaiderExt(ctx, color); break;
+      case 'ext_nen_magCharger':      this._drawMagChargerExt(ctx, color); break;
+      case 'ext_nen_hiveMother':      this._drawHiveMotherExt(ctx, color); break;
+      case 'ext_nen_steelBulwark':    this._drawSteelBulwarkExt(ctx, color); break;
+      case 'ext_nen_crystalGuard':    this._drawCrystalGuardExt(ctx, color); break;
+      case 'ext_nen_fissionSpore':    this._drawFissionSporeExt(ctx, color); break;
+      case 'ext_nen_lightHealer':     this._drawLightHealerExt(ctx, color); break;
+      case 'ext_nen_shadowMoth':      this._drawShadowMothExt(ctx, color); break;
+      case 'ext_nen_crystalSpiker':   this._drawCrystalSpikerExt(ctx, color); break;
+      case 'ext_nen_wraithLantern':   this._drawWraithLanternExt(ctx, color); break;
+      case 'ext_nen_splitSpider':     this._drawSplitSpiderExt(ctx, color); break;
+      case 'ext_nen_soulVampire':     this._drawSoulVampireExt(ctx, color); break;
+      case 'ext_nen_steelTurtle':     this._drawSteelTurtleExt(ctx, color); break;
+      case 'ext_nen_masterSummoner':  this._drawMasterSummonerExt(ctx, color); break;
+      case 'ext_nen_berserkWolf':     this._drawBerserkWolfExt(ctx, color); break;
+      case 'ext_nen_ghostAssassin':   this._drawGhostAssassinExt(ctx, color); break;
+      case 'ext_nen_teleportDemon':   this._drawTeleportDemonExt(ctx, color); break;
+      case 'ext_nen_healButterfly':   this._drawHealButterflyExt(ctx, color); break;
+      case 'ext_nen_auraBearer':      this._drawAuraBearerExt(ctx, color); break;
       default:            this._drawFighter(ctx, color, false); break;
     }
 
@@ -6419,6 +6443,823 @@ class Enemy {
       ctx.arc((Math.random() - 0.5) * r, (Math.random() - 0.5) * r, r * 0.1, 0, Math.PI * 2);
       ctx.fill();
     }
+  }
+
+  // ==================================================================
+  //  扩展敌机专属轮廓（ext_nen_*）
+  //
+  //  这 22 个扩展敌机此前全部落到 `default: _drawFighter(...)`，玩家在同屏
+  //  8~12 种敌人里看到的是同一架飞机，只靠颜色区分 —— 既不能靠轮廓识别
+  //  威胁，也让"更多敌人"在观感上不成立。
+  //
+  //  约束（与 verify-enemy-art 一致）：
+  //   1. 纯矢量路径，绘制期不创建 CanvasGradient（无逐帧分配）
+  //   2. 不创建粒子（绘制函数只画自己）
+  //   3. 轮廓彼此不同 —— 门禁用图元指纹比对，重复会被抓
+  //   4. 全部用 this.size 归一化，随模板 size 缩放
+  // ==================================================================
+
+  /** 虚空猎手 — 长吻狙击舰：细长机鼻 + 双翼展 + 瞄准环 */
+  _drawVoidHunterExt(ctx, color) {
+    const r = this.size;
+    // 机体：细长楔形
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.6);
+    ctx.lineTo(r * 0.28, -r * 0.2);
+    ctx.lineTo(r * 0.34, r * 0.5);
+    ctx.lineTo(0, r * 0.85);
+    ctx.lineTo(-r * 0.34, r * 0.5);
+    ctx.lineTo(-r * 0.28, -r * 0.2);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(200,170,255,0.85)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // 后掠双翼
+    ctx.beginPath();
+    ctx.moveTo(r * 0.26, -r * 0.1);
+    ctx.lineTo(r * 1.05, r * 0.55);
+    ctx.lineTo(r * 0.5, r * 0.62);
+    ctx.closePath();
+    ctx.moveTo(-r * 0.26, -r * 0.1);
+    ctx.lineTo(-r * 1.05, r * 0.55);
+    ctx.lineTo(-r * 0.5, r * 0.62);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(120,80,200,0.55)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(200,170,255,0.5)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // 瞄准环（读 sniper 语义）
+    ctx.beginPath();
+    ctx.arc(0, -r * 1.15, r * 0.34, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.55)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.6);
+    ctx.lineTo(0, -r * 0.7);
+    ctx.strokeStyle = 'rgba(255,220,120,0.8)';
+    ctx.stroke();
+  }
+
+  /** 幽影织网者 — 六足蛛形：躯干 + 三对足 + 丝线 */
+  _drawShadowWeaverExt(ctx, color) {
+    const r = this.size;
+    // 三对足
+    ctx.strokeStyle = 'rgba(150,110,220,0.8)';
+    ctx.lineWidth = Math.max(1, r * 0.1);
+    for (let i = -1; i <= 1; i++) {
+      const y = i * r * 0.42;
+      ctx.beginPath();
+      ctx.moveTo(0, y * 0.6);
+      ctx.lineTo(r * 0.95, y - r * 0.3);
+      ctx.lineTo(r * 1.25, y + r * 0.35);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, y * 0.6);
+      ctx.lineTo(-r * 0.95, y - r * 0.3);
+      ctx.lineTo(-r * 1.25, y + r * 0.35);
+      ctx.stroke();
+    }
+    // 躯干（两段）
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.25, r * 0.5, r * 0.66, 0, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(210,190,255,0.7)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.ellipse(0, r * 0.68, r * 0.34, r * 0.4, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(90,60,150,0.85)';
+    ctx.fill();
+    ctx.stroke();
+    // 复眼
+    ctx.fillStyle = 'rgba(255,90,200,0.9)';
+    ctx.beginPath();
+    ctx.arc(-r * 0.18, -r * 0.55, r * 0.1, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(r * 0.18, -r * 0.55, r * 0.1, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** 湮灭使徒 — 自爆核心：球形反应炉 + 引信臂 + 警告三角 */
+  _drawAnnihilatorExt(ctx, color) {
+    const r = this.size;
+    const pulse = 0.5 + Math.sin(this.moveTimer * 0.018) * 0.5;
+    // 引信臂（四向）
+    ctx.strokeStyle = 'rgba(255,120,40,0.85)';
+    ctx.lineWidth = Math.max(1, r * 0.12);
+    for (let i = 0; i < 4; i++) {
+      const a = Math.PI / 4 + i * Math.PI / 2;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 0.55, Math.sin(a) * r * 0.55);
+      ctx.lineTo(Math.cos(a) * r * 1.15, Math.sin(a) * r * 1.15);
+      ctx.stroke();
+    }
+    // 核心（脉动半径）
+    ctx.beginPath();
+    ctx.arc(0, 0, r * (0.6 + pulse * 0.12), 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,180,' + (0.5 + pulse * 0.4) + ')';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // 警告三角
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.34);
+    ctx.lineTo(r * 0.34, r * 0.24);
+    ctx.lineTo(-r * 0.34, r * 0.24);
+    ctx.closePath();
+    ctx.strokeStyle = 'rgba(0,0,0,0.7)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+
+  /** 相位突袭者 — 破碎棱形：分裂三角相位块 */
+  _drawPhaseRaiderExt(ctx, color) {
+    const r = this.size;
+    const phase = Math.sin(this.moveTimer * 0.012) * r * 0.16;
+    for (let i = 0; i < 3; i++) {
+      ctx.save();
+      ctx.translate(0, (i - 1) * r * 0.62 + (i === 1 ? phase : -phase * 0.5));
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.6);
+      ctx.lineTo(r * 0.62, 0);
+      ctx.lineTo(0, r * 0.6);
+      ctx.lineTo(-r * 0.62, 0);
+      ctx.closePath();
+      ctx.fillStyle = i === 1 ? color : 'rgba(120,200,255,0.45)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(200,240,255,0.8)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      ctx.restore();
+    }
+  }
+
+  /** 磁暴冲锋者 — 前倾撞角：磁场环 + 尖锐撞针 */
+  _drawMagChargerExt(ctx, color) {
+    const r = this.size;
+    // 磁场弧（两段）
+    ctx.strokeStyle = 'rgba(120,220,255,0.7)';
+    ctx.lineWidth = Math.max(1, r * 0.14);
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.15, -0.9, 0.9);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.15, Math.PI - 0.9, Math.PI + 0.9);
+    ctx.stroke();
+    // 撞针主体
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.45);
+    ctx.lineTo(r * 0.42, r * 0.2);
+    ctx.lineTo(0, r * 0.75);
+    ctx.lineTo(-r * 0.42, r * 0.2);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(230,250,255,0.9)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // 撞针尖
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.45);
+    ctx.lineTo(r * 0.14, -r * 0.6);
+    ctx.lineTo(-r * 0.14, -r * 0.6);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fill();
+  }
+
+  /** 孵化母巢 — 孔洞巢体：外环 + 六个孵化孔 + 蠕动感 */
+  _drawHiveMotherExt(ctx, color) {
+    const r = this.size;
+    const wobble = Math.sin(this.moveTimer * 0.006) * r * 0.06;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.05 + wobble, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,235,170,0.75)';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    // 六个孵化孔
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 + this.moveTimer * 0.0004;
+      const cx = Math.cos(a) * r * 0.58;
+      const cy = Math.sin(a) * r * 0.58;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.2, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(40,25,10,0.85)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(255,200,120,0.6)';
+      ctx.lineWidth = 0.8;
+      ctx.stroke();
+    }
+    // 中心核
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,180,80,0.9)';
+    ctx.fill();
+  }
+
+  /** 铁壁重装 — 方正装甲板：矩形躯干 + 双层甲片 + 侧向推进器 */
+  _drawSteelBulwarkExt(ctx, color) {
+    const r = this.size;
+    // 侧向推进器（先画，压在甲板下面）
+    const thrust = 0.6 + Math.sin(this.moveTimer * 0.02) * 0.4;
+    ctx.fillStyle = 'rgba(120,190,255,' + (0.35 + thrust * 0.35) + ')';
+    ctx.fillRect(-r * 1.12, -r * 0.18, r * 0.28, r * 0.4);
+    ctx.fillRect(r * 0.84, -r * 0.18, r * 0.28, r * 0.4);
+    // 主装甲
+    ctx.fillStyle = color;
+    ctx.fillRect(-r * 0.78, -r * 0.62, r * 1.56, r * 1.24);
+    ctx.strokeStyle = 'rgba(210,225,240,0.85)';
+    ctx.lineWidth = 1.6;
+    ctx.strokeRect(-r * 0.78, -r * 0.62, r * 1.56, r * 1.24);
+    // 内层甲片（错位，读作双层装甲）
+    ctx.strokeStyle = 'rgba(150,170,190,0.7)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-r * 0.52, -r * 0.36, r * 1.04, r * 0.72);
+    // 铆钉四角
+    ctx.fillStyle = 'rgba(230,240,250,0.85)';
+    for (let sx = -1; sx <= 1; sx += 2) {
+      for (let sy = -1; sy <= 1; sy += 2) {
+        ctx.beginPath();
+        ctx.arc(sx * r * 0.64, sy * r * 0.48, r * 0.07, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    // 炮口
+    ctx.fillStyle = 'rgba(255,90,60,0.9)';
+    ctx.fillRect(-r * 0.12, r * 0.62, r * 0.24, r * 0.34);
+    // 观察缝
+    ctx.fillStyle = 'rgba(0,0,0,0.7)';
+    ctx.fillRect(-r * 0.5, -r * 0.14, r * 1.0, r * 0.2);
+  }
+
+  /** 晶盾卫士 — 棱面护罩：六边形 + 内部水晶核 */
+  _drawCrystalGuardExt(ctx, color) {
+    const r = this.size;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = -Math.PI / 2 + (i / 6) * Math.PI * 2;
+      const px = Math.cos(a) * r * 1.05;
+      const py = Math.sin(a) * r * 1.05;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(140,220,255,0.3)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(190,240,255,0.9)';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    // 内部水晶
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.54);
+    ctx.lineTo(r * 0.4, 0);
+    ctx.lineTo(0, r * 0.54);
+    ctx.lineTo(-r * 0.4, 0);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.85)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  /** 裂变孢子 — 三瓣孢子：三扇形 + 裂纹 */
+  _drawFissionSporeExt(ctx, color) {
+    const r = this.size;
+    for (let i = 0; i < 3; i++) {
+      const a0 = (i / 3) * Math.PI * 2 - Math.PI / 2;
+      const a1 = ((i + 1) / 3) * Math.PI * 2 - Math.PI / 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.arc(0, 0, r * 1.05, a0 + 0.08, a1 - 0.08);
+      ctx.closePath();
+      ctx.fillStyle = i % 2 === 0 ? color : 'rgba(120,220,140,0.75)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(210,255,220,0.8)';
+      ctx.lineWidth = 1.1;
+      ctx.stroke();
+    }
+    // 裂纹
+    ctx.strokeStyle = 'rgba(30,60,30,0.8)';
+    ctx.lineWidth = 1.4;
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + 0.4;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * r * 0.9, Math.sin(a) * r * 0.9);
+      ctx.stroke();
+    }
+  }
+
+  /** 圣光疗愈者 — 发光十字：双层光环 + 十字光心 + 四向光刺 */
+  _drawLightHealerExt(ctx, color) {
+    const r = this.size;
+    const glow = 0.5 + Math.sin(this.moveTimer * 0.014) * 0.5;
+    // 双层光环
+    ctx.beginPath();
+    ctx.arc(0, 0, r * (1.0 + glow * 0.08), 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,245,180,' + (0.45 + glow * 0.4) + ')';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, 0, r * (0.82 + glow * 0.05), 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,220,' + (0.25 + glow * 0.3) + ')';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    // 四向光刺
+    ctx.strokeStyle = 'rgba(255,250,200,0.75)';
+    ctx.lineWidth = Math.max(1, r * 0.08);
+    for (let i = 0; i < 4; i++) {
+      const a = (i / 4) * Math.PI * 2 + this.moveTimer * 0.001;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * r * 1.05, Math.sin(a) * r * 1.05);
+      ctx.lineTo(Math.cos(a) * r * (1.32 + glow * 0.1), Math.sin(a) * r * (1.32 + glow * 0.1));
+      ctx.stroke();
+    }
+    // 十字
+    const armL = r * 0.95, armW = r * 0.3;
+    ctx.fillStyle = color;
+    ctx.fillRect(-armW / 2, -armL, armW, armL * 2);
+    ctx.fillRect(-armL, -armW / 2, armL * 2, armW);
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(-armW / 2, -armL, armW, armL * 2);
+    ctx.strokeRect(-armL, -armW / 2, armL * 2, armW);
+    // 中心光核
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.2, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.fill();
+  }
+
+  /** 影蝶 — 双翼蝶形：蝶翼曲线 + 细长躯干 */
+  _drawShadowMothExt(ctx, color) {
+    const r = this.size;
+    const flap = 0.55 + Math.sin(this.moveTimer * 0.03) * 0.45;
+    // 双翼（撕裂式蝶翼）
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(r * 0.4, -r * 0.9 * flap, r * 1.25, -r * 0.7 * flap, r * 1.05, 0);
+    ctx.bezierCurveTo(r * 1.2, r * 0.55 * flap, r * 0.5, r * 0.75 * flap, 0, r * 0.1);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(120,90,180,0.7)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(200,180,255,0.75)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.bezierCurveTo(-r * 0.4, -r * 0.9 * flap, -r * 1.25, -r * 0.7 * flap, -r * 1.05, 0);
+    ctx.bezierCurveTo(-r * 1.2, r * 0.55 * flap, -r * 0.5, r * 0.75 * flap, 0, r * 0.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // 躯干
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.16, r * 0.72, 0, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    // 触角
+    ctx.strokeStyle = 'rgba(220,200,255,0.8)';
+    ctx.lineWidth = 0.9;
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.66);
+    ctx.lineTo(r * 0.24, -r * 1.05);
+    ctx.moveTo(0, -r * 0.66);
+    ctx.lineTo(-r * 0.24, -r * 1.05);
+    ctx.stroke();
+  }
+
+  /** 晶刺虫 — 放射尖刺：核心 + 八向棱刺 */
+  _drawCrystalSpikerExt(ctx, color) {
+    const r = this.size;
+    ctx.strokeStyle = 'rgba(180,240,255,0.9)';
+    ctx.lineWidth = Math.max(1, r * 0.1);
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const inner = r * 0.42, outer = r * (i % 2 === 0 ? 1.25 : 0.9);
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * inner, Math.sin(a) * inner);
+      ctx.lineTo(Math.cos(a) * outer, Math.sin(a) * outer);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.48, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 1.4;
+    ctx.stroke();
+  }
+
+  /** 怨灵灯 — 提灯幽魂：灯体 + 提梁 + 三缕尾焰 */
+  _drawWraithLanternExt(ctx, color) {
+    const r = this.size;
+    const sway = Math.sin(this.moveTimer * 0.01) * r * 0.12;
+    // 提梁
+    ctx.strokeStyle = 'rgba(200,180,120,0.85)';
+    ctx.lineWidth = Math.max(1, r * 0.1);
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.95, r * 0.34, Math.PI, Math.PI * 2);
+    ctx.stroke();
+    // 灯体
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.52, -r * 0.6);
+    ctx.lineTo(r * 0.52, -r * 0.6);
+    ctx.lineTo(r * 0.38, r * 0.42);
+    ctx.lineTo(-r * 0.38, r * 0.42);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,240,190,0.9)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    // 内部鬼火
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.1, r * 0.24, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(160,255,200,0.85)';
+    ctx.fill();
+    // 三缕尾焰
+    ctx.strokeStyle = 'rgba(140,220,180,0.7)';
+    ctx.lineWidth = Math.max(1, r * 0.09);
+    for (let i = -1; i <= 1; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * r * 0.24 + sway * 0.4, r * 0.42);
+      ctx.quadraticCurveTo(i * r * 0.4 + sway, r * 0.85, i * r * 0.18 + sway * 1.6, r * 1.25);
+      ctx.stroke();
+    }
+  }
+
+  /** 分裂蛛 — 八足圆身：头胸 + 腹部 + 八足 */
+  _drawSplitSpiderExt(ctx, color) {
+    const r = this.size;
+    ctx.strokeStyle = 'rgba(170,140,120,0.85)';
+    ctx.lineWidth = Math.max(1, r * 0.09);
+    for (let i = 0; i < 4; i++) {
+      const y = (i - 1.5) * r * 0.3;
+      const spread = r * (1.15 - Math.abs(i - 1.5) * 0.12);
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(spread * 0.6, y - r * 0.22);
+      ctx.lineTo(spread, y + r * 0.16);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(-spread * 0.6, y - r * 0.22);
+      ctx.lineTo(-spread, y + r * 0.16);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, r * 0.26, r * 0.56, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,220,190,0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.46, r * 0.34, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(90,60,50,0.9)';
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  /** 噬魂蝠 — 蝙蝠轮廓：锯齿翼 + 尖耳 */
+  _drawSoulVampireExt(ctx, color) {
+    const r = this.size;
+    const flap = 0.5 + Math.sin(this.moveTimer * 0.026) * 0.5;
+    // 锯齿翼
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(r * 0.45, -r * 0.5 * flap - r * 0.1);
+    ctx.lineTo(r * 0.72, -r * 0.05);
+    ctx.lineTo(r * 1.15, -r * 0.42 * flap);
+    ctx.lineTo(r * 0.98, r * 0.35);
+    ctx.lineTo(r * 0.45, r * 0.18);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(140,40,70,0.85)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,150,180,0.7)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, 0);
+    ctx.lineTo(-r * 0.45, -r * 0.5 * flap - r * 0.1);
+    ctx.lineTo(-r * 0.72, -r * 0.05);
+    ctx.lineTo(-r * 1.15, -r * 0.42 * flap);
+    ctx.lineTo(-r * 0.98, r * 0.35);
+    ctx.lineTo(-r * 0.45, r * 0.18);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // 躯干 + 尖耳
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.28, r * 0.52, 0, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.26, -r * 0.4);
+    ctx.lineTo(-r * 0.12, -r * 0.86);
+    ctx.lineTo(-r * 0.02, -r * 0.42);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(r * 0.26, -r * 0.4);
+    ctx.lineTo(r * 0.12, -r * 0.86);
+    ctx.lineTo(r * 0.02, -r * 0.42);
+    ctx.closePath();
+    ctx.fill();
+    // 獠牙
+    ctx.fillStyle = 'rgba(255,255,255,0.9)';
+    ctx.fillRect(-r * 0.1, r * 0.36, r * 0.06, r * 0.16);
+    ctx.fillRect(r * 0.04, r * 0.36, r * 0.06, r * 0.16);
+  }
+
+  /** 钢甲龟 — 龟甲同心弧：外壳 + 六块甲板 + 短腿 */
+  _drawSteelTurtleExt(ctx, color) {
+    const r = this.size;
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 1.1, r * 0.92, 0, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(200,215,230,0.85)';
+    ctx.lineWidth = 1.8;
+    ctx.stroke();
+    // 甲板分块
+    ctx.strokeStyle = 'rgba(120,140,160,0.85)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.ellipse(0, 0, r * (0.28 + i * 0.26), r * (0.24 + i * 0.22), 0, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2;
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(Math.cos(a) * r * 1.05, Math.sin(a) * r * 0.88);
+      ctx.stroke();
+    }
+    // 头
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 1.02, r * 0.3, r * 0.24, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(90,110,130,0.95)';
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  /** 唤灵师 — 法杖环绕：核心菱形 + 三颗召唤球 */
+  _drawMasterSummonerExt(ctx, color) {
+    const r = this.size;
+    const spin = this.moveTimer * 0.002;
+    // 环绕召唤球
+    for (let i = 0; i < 3; i++) {
+      const a = spin + (i / 3) * Math.PI * 2;
+      const cx = Math.cos(a) * r * 1.15;
+      const cy = Math.sin(a) * r * 0.8;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r * 0.24, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(190,120,255,0.8)';
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(240,210,255,0.8)';
+      ctx.lineWidth = 1;
+      ctx.stroke();
+      // 连接线
+      ctx.beginPath();
+      ctx.moveTo(cx * 0.45, cy * 0.45);
+      ctx.lineTo(cx, cy);
+      ctx.strokeStyle = 'rgba(190,120,255,0.35)';
+      ctx.stroke();
+    }
+    // 核心菱形
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.8);
+    ctx.lineTo(r * 0.56, 0);
+    ctx.lineTo(0, r * 0.8);
+    ctx.lineTo(-r * 0.56, 0);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(245,225,255,0.9)';
+    ctx.lineWidth = 1.5;
+    ctx.stroke();
+    // 核心纹
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+  }
+
+  /** 狂暴狼 — 狼首侧影：长吻 + 双耳 + 脊背鬃毛 */
+  _drawBerserkWolfExt(ctx, color) {
+    const r = this.size;
+    const rage = this.hp / Math.max(this.maxHp, 1) < 0.3;
+    // 鬃毛（狂怒时更长）
+    const maneLen = rage ? r * 0.75 : r * 0.45;
+    ctx.strokeStyle = rage ? 'rgba(255,80,50,0.9)' : 'rgba(200,120,90,0.75)';
+    ctx.lineWidth = Math.max(1, r * 0.1);
+    for (let i = -2; i <= 2; i++) {
+      ctx.beginPath();
+      ctx.moveTo(i * r * 0.22, r * 0.3);
+      ctx.lineTo(i * r * 0.3, r * 0.3 + maneLen);
+      ctx.stroke();
+    }
+    // 头部楔形
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.0);
+    ctx.lineTo(r * 0.5, -r * 0.2);
+    ctx.lineTo(r * 0.34, r * 0.42);
+    ctx.lineTo(-r * 0.34, r * 0.42);
+    ctx.lineTo(-r * 0.5, -r * 0.2);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,220,200,0.8)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // 双耳
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.44, -r * 0.34);
+    ctx.lineTo(-r * 0.62, -r * 0.92);
+    ctx.lineTo(-r * 0.16, -r * 0.56);
+    ctx.closePath();
+    ctx.fill();
+    ctx.beginPath();
+    ctx.moveTo(r * 0.44, -r * 0.34);
+    ctx.lineTo(r * 0.62, -r * 0.92);
+    ctx.lineTo(r * 0.16, -r * 0.56);
+    ctx.closePath();
+    ctx.fill();
+    // 双眼（狂怒时红）
+    ctx.fillStyle = rage ? 'rgba(255,40,20,0.95)' : 'rgba(255,230,120,0.9)';
+    ctx.beginPath();
+    ctx.arc(-r * 0.2, -r * 0.34, r * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(r * 0.2, -r * 0.34, r * 0.1, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** 幽灵刺客 — 半透明斗篷：兜帽 + 残影拖尾 */
+  _drawGhostAssassinExt(ctx, color) {
+    const r = this.size;
+    const fade = 0.45 + Math.sin(this.moveTimer * 0.008) * 0.25;
+    // 残影
+    ctx.globalAlpha = fade * 0.35;
+    ctx.beginPath();
+    ctx.arc(0, r * 0.5, r * 0.7, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    // 斗篷
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 1.05);
+    ctx.quadraticCurveTo(r * 0.92, -r * 0.2, r * 0.62, r * 0.9);
+    ctx.quadraticCurveTo(0, r * 1.15, -r * 0.62, r * 0.9);
+    ctx.quadraticCurveTo(-r * 0.92, -r * 0.2, 0, -r * 1.05);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.globalAlpha = fade + 0.3;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = 'rgba(210,230,255,0.8)';
+    ctx.lineWidth = 1.3;
+    ctx.stroke();
+    // 兜帽暗部
+    ctx.beginPath();
+    ctx.arc(0, -r * 0.28, r * 0.34, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(10,15,30,0.85)';
+    ctx.fill();
+    // 双瞳
+    ctx.fillStyle = 'rgba(120,240,255,0.95)';
+    ctx.beginPath();
+    ctx.arc(-r * 0.12, -r * 0.3, r * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(r * 0.12, -r * 0.3, r * 0.07, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  /** 传送魔 — 传送门断面：外环 + 内旋涡 + 四向箭头 */
+  _drawTeleportDemonExt(ctx, color) {
+    const r = this.size;
+    const spin = this.moveTimer * 0.004;
+    // 外环
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 1.05, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(190,120,255,0.9)';
+    ctx.lineWidth = Math.max(1.5, r * 0.12);
+    ctx.stroke();
+    // 内旋涡（阿基米德螺旋的离散近似）
+    ctx.beginPath();
+    for (let i = 0; i <= 24; i++) {
+      const t = i / 24;
+      const a = spin + t * Math.PI * 4;
+      const rad = t * r * 0.9;
+      const px = Math.cos(a) * rad;
+      const py = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+    }
+    ctx.strokeStyle = 'rgba(240,200,255,0.75)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    // 四向箭头
+    ctx.fillStyle = color;
+    for (let i = 0; i < 4; i++) {
+      const a = spin * 0.5 + (i / 4) * Math.PI * 2;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.42);
+      ctx.lineTo(r * 0.17, -r * 1.12);
+      ctx.lineTo(-r * 0.17, -r * 1.12);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+    // 核心
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,255,255,0.95)';
+    ctx.fill();
+  }
+
+  /** 治愈蝶 — 四瓣翼：上下两对圆翼 */
+  _drawHealButterflyExt(ctx, color) {
+    const r = this.size;
+    const flap = 0.6 + Math.sin(this.moveTimer * 0.028) * 0.4;
+    const wingR = r * (0.62 * flap + 0.42);
+    ctx.save();
+    ctx.translate(-r * 0.52, -r * 0.34);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, wingR * 0.72, wingR, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(190,255,220,0.7)';
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,0.8)';
+    ctx.lineWidth = 1;
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(r * 0.52, -r * 0.34);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, wingR * 0.72, wingR, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    // 下翼（较小）
+    ctx.save();
+    ctx.translate(-r * 0.4, r * 0.44);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, wingR * 0.5, wingR * 0.62, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    ctx.save();
+    ctx.translate(r * 0.4, r * 0.44);
+    ctx.beginPath();
+    ctx.ellipse(0, 0, wingR * 0.5, wingR * 0.62, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    // 躯干
+    ctx.beginPath();
+    ctx.ellipse(0, 0, r * 0.13, r * 0.62, 0, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+  }
+
+  /** 光环使者 — 同心光环：三层光环 + 中心柱 */
+  _drawAuraBearerExt(ctx, color) {
+    const r = this.size;
+    for (let i = 0; i < 3; i++) {
+      const rad = r * (0.55 + i * 0.34);
+      const alpha = 0.65 - i * 0.16;
+      ctx.beginPath();
+      ctx.arc(0, 0, rad, 0, Math.PI * 2);
+      ctx.strokeStyle = 'rgba(255,215,120,' + alpha + ')';
+      ctx.lineWidth = Math.max(1, r * (0.14 - i * 0.03));
+      ctx.stroke();
+    }
+    // 中心柱
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.5);
+    ctx.lineTo(r * 0.26, 0);
+    ctx.lineTo(0, r * 0.5);
+    ctx.lineTo(-r * 0.26, 0);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,250,220,0.9)';
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
   }
 
   _drawHpBar(ctx) {
