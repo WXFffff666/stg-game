@@ -324,6 +324,50 @@ const MODULES = [
     assert: (r) => r && r.count > 50 && r.hasFields,
   },
   {
+    name: 'weapon-loadout',
+    global: 'WeaponLoadoutManager',
+    shape: { load: 'function', save: 'function', clear: 'function', getMaxSlots: 'function' },
+    work: `(function(){
+      var w = window.WeaponLoadoutManager;
+      try {
+        w.clear();
+        var empty = w.load();
+        w.save(['standard', 'laser']);
+        var got = w.load();
+        var raw = window.localStorage.getItem('stg_weapon_loadout');
+        var parsed = null;
+        try { parsed = JSON.parse(raw); } catch (e) { parsed = null; }
+        w.clear();
+        return {
+          emptyOk: Array.isArray(empty) && empty.length === 0,
+          roundtrip: Array.isArray(got) && got.length === 2 && got[0] === 'standard',
+          // 关键：必须是裸数组，不能是 {v,d,c} 包装（否则老存档读不出）
+          bareArray: Array.isArray(parsed),
+          slots: w.getMaxSlots() === 6,
+        };
+      } catch (e) { return { threw: String(e && e.message || e) }; }
+    })()`,
+    assert: (r) => r && !r.threw && r.emptyOk && r.roundtrip && r.bareArray && r.slots,
+  },
+  {
+    name: 'storage-manager',
+    global: 'StorageManager',
+    shape: { clearSave: 'function', hasSave: 'function' },
+    work: `(function(){
+      var sm = window.StorageManager;
+      try {
+        sm.clearSave();
+        var before = sm.hasSave();
+        window.localStorage.setItem('stg_save', '{"v":2}');
+        var after = sm.hasSave();
+        sm.clearSave();
+        var cleared = sm.hasSave();
+        return { before: before, after: after, cleared: cleared };
+      } catch (e) { return { threw: String(e && e.message || e) }; }
+    })()`,
+    assert: (r) => r && !r.threw && r.before === false && r.after === true && r.cleared === false,
+  },
+  {
     name: 'sim-registry',
     global: 'simRegistry',
     shape: { spawn: 'function', despawn: 'function', lookup: 'function', verifyInvariants: 'function' },

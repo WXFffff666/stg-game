@@ -29,6 +29,7 @@ import { shadowMirror } from '../sim/shadow-mirror';
 import { layerBinding, LayerBinding } from '../sim/layer-binding';
 import { VersionedStore, checksumEntries, checksumUpgrades, encodeJson, decodeJson } from '../data/versioned-store';
 import { Particle, ParticleSystem } from '../engine/particles';
+import { WeaponLoadoutStore, SaveSlotStore } from '../data/weapon-loadout';
 import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/storage-core';
 
 // 存储底座必须在 legacy/storage.js 之前就位：它的 8 个管理器在模块求值时
@@ -49,6 +50,11 @@ import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/
   checksumUpgrades,
   encodeJson,
   decodeJson,
+};
+// 武器配置与存档槽（裸 JSON 格式，刻意不走 VersionedStore 包装）
+(window as unknown as { __weaponLoadout: unknown }).__weaponLoadout = {
+  WeaponLoadoutStore,
+  SaveSlotStore,
 };
 
 // 导出面必须与 legacy 版本完全一致：调用方按 window.* 访问。

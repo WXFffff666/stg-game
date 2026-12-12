@@ -49,6 +49,19 @@ function _getStore() {
   return _storeCache;
 }
 
+/**
+ * 延迟解析 weapon-loadout 模块（WeaponLoadoutStore / SaveSlotStore）。
+ *
+ * 同样必须延迟（ES import 提升，注入晚于 legacy 求值）。
+ * 取不到时各管理器回落到内联历史实现，行为不变。
+ */
+var _loadoutCache = null;
+function _getLoadout() {
+  if (_loadoutCache) return _loadoutCache;
+  if (typeof window !== 'undefined' && window.__weaponLoadout) _loadoutCache = window.__weaponLoadout;
+  return _loadoutCache;
+}
+
 var _safeStorage = {
   getItem: function (k) {
     var c = _getCore();
@@ -114,9 +127,29 @@ var StorageManager = {
   _VERSION: 2,
 
   /**
+   * 取（并懒建）SaveSlotStore。
+   *
+   * v3.1.18：实现迁到 src/data/weapon-loadout.ts 的 SaveSlotStore。
+   * 保留 window.StorageManager 这个门面是因为有 6 处调用方按全局访问。
+   * 无注入时走内联回落（行为不变）。
+   */
+  _store: function () {
+    if (this.__store) return this.__store;
+    var wl = _getLoadout();
+    if (!wl) return null;
+    this.__store = new wl.SaveSlotStore({
+      storage: _safeStorage,
+      key: this._KEY,
+    });
+    return this.__store;
+  },
+
+  /**
    * 删除已保存的游戏。
    */
   clearSave: function () {
+    var store = this._store();
+    if (store) { store.clearSave(); return; }
     try {
       _safeStorage.removeItem(this._KEY);
     } catch (e) {
@@ -129,6 +162,8 @@ var StorageManager = {
    * @returns {boolean}
    */
   hasSave: function () {
+    var store = this._store();
+    if (store) return store.hasSave();
     return _safeStorage.getItem(this._KEY) !== null;
   }
 };
@@ -1237,10 +1272,32 @@ var WeaponLoadoutManager = {
   _MAX_SLOTS: 6,
 
   /**
+   * 取（并懒建）WeaponLoadoutStore。
+   *
+   * v3.1.18：实现迁到 src/data/weapon-loadout.ts。
+   * ⚠️ 存储格式**刻意保持裸 JSON 数组**（不是 {v,d,c} 包装）——
+   * 改成包装会让玩家已保存的配置读不出来。详见新模块头注释。
+   */
+  _store: function () {
+    if (this.__store) return this.__store;
+    var wl = _getLoadout();
+    if (!wl) return null;
+    this.__store = new wl.WeaponLoadoutStore({
+      storage: _safeStorage,
+      key: this._KEY,
+      maxSlots: this._MAX_SLOTS,
+    });
+    return this.__store;
+  },
+
+  /**
    * 加载已保存的武器配置。
    * @returns {Array<string>} 武器 ID 数组(最多 6 个)
    */
   load: function () {
+    var store = this._store();
+    if (store) return store.load();
+    // 回落：历史实现
     try {
       var raw = _safeStorage.getItem(this._KEY);
       if (!raw) return [];
@@ -1257,6 +1314,9 @@ var WeaponLoadoutManager = {
    * @param {Array<string>} weaponIds — 带入本局游戏的武器 ID 数组
    */
   save: function (weaponIds) {
+    var store = this._store();
+    if (store) { store.save(weaponIds); return; }
+    // 回落：历史实现
     try {
       var sanitized = [];
       if (Array.isArray(weaponIds)) {
@@ -1282,6 +1342,8 @@ var WeaponLoadoutManager = {
    * 清除已保存的配置。
    */
   clear: function () {
+    var store = this._store();
+    if (store) { store.clear(); return; }
     _safeStorage.removeItem(this._KEY);
   }
 };
