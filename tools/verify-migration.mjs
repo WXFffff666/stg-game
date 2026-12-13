@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 
 const LEGACY_FILES = [
-  'faction-effects.js', 'core.js', 'storage.js',
+  'core.js',
   'enemies.js',
   'skills.js', 'ui.js', 'main.js',
 ];
@@ -33,6 +33,7 @@ const MIGRATED_MODULES = [
   { from: 'player.js', to: 'src/engine/player.ts', globalName: 'Player' },
   { from: 'pool-adapters.js', to: 'src/engine/pool-adapters.ts', globalName: 'registerLegacyPoolAdapters' },
   { from: 'secondary-factions.js', to: 'src/engine/secondary-factions.ts', globalName: 'SecondaryFactionSystem' },
+  { from: 'faction-effects.js', to: 'src/engine/faction-effects.ts', globalName: 'FactionEffects' },
 ];
 
 const REQUIRED_DOM_IDS = [

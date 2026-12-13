@@ -113,7 +113,8 @@ function ok(msg) { console.log('OK:', msg); }
 {
   const main = read('src/legacy/main.js');
   const enemies = read('src/legacy/enemies.js');
-  const fx = read('src/legacy/faction-effects.js');
+  // faction-effects.js 已迁到 src/engine/faction-effects.ts（v3.1.28）
+  const fx = read('src/engine/faction-effects.ts');
 
   const checks = [
     {

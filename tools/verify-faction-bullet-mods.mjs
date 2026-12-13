@@ -22,11 +22,20 @@ const root = path.join(__dirname, '..');
 const legacy = path.join(root, 'src/legacy');
 
 // 运行时消费文件:在这些文件里出现 = 真实读取点
+//
+// ⚠️ 这些模块已陆续迁到 TS（v3.1.20~v3.1.28）：
+//   weapons.js        → src/engine/weapons.ts
+//   bullets.js        → src/engine/bullets.ts
+//   player.js         → src/engine/player.ts
+//   faction-effects.js→ src/engine/faction-effects.ts
+//   main.js           → 仍在 legacy
+// 只留 legacy 路径会让所有"只在已迁文件里被读"的字段被判成死字段
+// （本轮 chargeRate / dropRateBonus / lowHpBonus / slowAura 就是这么误报的）。
 const runtimeFiles = new Set([
-  path.join(legacy, 'weapons.js'),
-  path.join(legacy, 'bullets.js'),
-  path.join(legacy, 'player.js'),
-  path.join(legacy, 'faction-effects.js'),
+  path.join(root, 'src', 'engine', 'weapons.ts'),
+  path.join(root, 'src', 'engine', 'bullets.ts'),
+  path.join(root, 'src', 'engine', 'player.ts'),
+  path.join(root, 'src', 'engine', 'faction-effects.ts'),
   path.join(legacy, 'main.js'),
 ]);
 

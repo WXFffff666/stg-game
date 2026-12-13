@@ -72,7 +72,6 @@ void codex;
 //   这样模块内所有裸标识符引用都指向同一个对象，与注入时机无关。
 //   垫片由 tools/add-config-shim.mjs 批量添加，并由
 //   verify-config-global.mjs 断言"每个用到 GAME_CONFIG 的 legacy 模块都有垫片"。
-import '../legacy/faction-effects.js';
 import '../legacy/core.js';
 import '../legacy/storage.js';
 import '../legacy/enemies.js';

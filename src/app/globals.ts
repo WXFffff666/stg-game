@@ -54,6 +54,7 @@ import { BuffManager, Item, ItemSpawner, ActiveItemManager, createItem } from '.
 import { Player, ShipDesigns } from '../engine/player';
 import { registerLegacyPoolAdapters } from '../engine/pool-adapters';
 import { SecondaryFactionSystemInstance } from '../engine/secondary-factions';
+import { FactionEffects, initFactionEffects } from '../engine/faction-effects';
 import {
   LeaderboardManager,
   UpgradeManager,
@@ -174,6 +175,24 @@ w.PoolRegistry = PoolRegistry;
  * 期望的全局名，调用方无感。
  */
 w.SecondaryFactionSystem = SecondaryFactionSystemInstance;
+
+/*
+ * 流派效果处理器。
+ *
+ * 原文件末尾有"自动接线"（if (window.eventBus) wireEvents()），依赖 eventBus
+ * 已就绪 —— 是求值期副作用，时序不可控。迁移后改成显式调用。
+ *
+ * 接线失败不阻止游戏启动（效果层没接上时各流派的命中/击杀特效不触发，
+ * 但战斗本身照常跑），只在控制台留痕。
+ */
+w.FactionEffects = FactionEffects;
+try {
+  if (!initFactionEffects()) {
+    console.warn('[globals] FactionEffects 事件接线未完成（eventBus 未就绪？）');
+  }
+} catch (e) {
+  console.warn('[globals] FactionEffects 初始化抛错:', e);
+}
 
 /*
  * weapons 的两步初始化 —— **必须在 GAME_CONFIG 注入之后显式调用**。
