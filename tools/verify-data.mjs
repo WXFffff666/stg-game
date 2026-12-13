@@ -32,8 +32,14 @@ const DATA_INDEX = path.join(ROOT, 'src', 'data', 'index.ts');
 
 // ---------- 1. 加载迁移前的原始实现（来自 git 历史） ----------
 function readOriginalConfig() {
+  /*
+   * 从 git 历史找最后一次存在 config.js 的提交。
+   *
+   * 迁移后该文件已删除，而且之后又有多轮迁移提交，所以不能只往前探几层。
+   * 先试 HEAD~1..HEAD~30；都不中就用 `git log --all -- path` 兜底。
+   */
   const refs = ['HEAD:src/legacy/config.js'];
-  for (let d = 1; d <= 6; d++) refs.push(`HEAD~${d}:src/legacy/config.js`);
+  for (let d = 1; d <= 30; d++) refs.push(`HEAD~${d}:src/legacy/config.js`);
   for (const ref of refs) {
     try {
       const out = execFileSync('git', ['show', ref], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -43,6 +49,22 @@ function readOriginalConfig() {
       }
     } catch { /* 该 ref 无此文件 */ }
   }
+
+  try {
+    const log = execFileSync('git', ['log', '--all', '--format=%H', '--', 'src/legacy/config.js'],
+      { cwd: ROOT, encoding: 'utf8' });
+    for (const sha of log.split('\n').map((s) => s.trim()).filter(Boolean)) {
+      try {
+        const out = execFileSync('git', ['show', `${sha}:src/legacy/config.js`],
+          { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+        if (out && out.includes('const GAME_CONFIG')) {
+          console.log(`原始实现取自提交 ${sha.slice(0, 8)}`);
+          return out;
+        }
+      } catch { /* 该提交无此文件 */ }
+    }
+  } catch { /* git log 失败 */ }
+
   return null;
 }
 

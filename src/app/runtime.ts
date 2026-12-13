@@ -78,7 +78,6 @@ import '../legacy/pool-adapters.js'; // T40: legacy 池 -> 新架构 poolRegistr
 import '../legacy/storage.js';
 import '../legacy/player.js';
 import '../legacy/enemies.js';
-import '../legacy/items.js';
 import '../legacy/skills.js';
 import '../legacy/ui.js';
 import '../legacy/main.js';

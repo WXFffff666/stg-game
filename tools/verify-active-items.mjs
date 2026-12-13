@@ -61,13 +61,13 @@ if (!GAME_CONFIG) {
   process.exit(1);
 }
 
-const itemsSrc = readSrc('src/legacy/items.js') || '';
+const itemsSrc = readSrc('src/engine/items.ts') || '';
 const mainSrc = readSrc('src/legacy/main.js') || '';
 const htmlSrc = readSrc('index.html') || '';
 
 // ---- 找到定义 ActiveItemManager 的实现文件(若存在) ----
 let aiSrc = '';
-for (const rel of ['src/legacy/active-items.js', 'src/legacy/items.js']) {
+for (const rel of ['src/legacy/active-items.js', 'src/engine/items.ts']) {
   const s = readSrc(rel);
   if (s !== null && /ActiveItemManager/.test(s)) {
     aiSrc = s;
@@ -104,7 +104,12 @@ for (const it of list) {
 check('item id 无重复', dupId === '', dupId || 'ok');
 
 console.log('== 2. 运行时 API (ActiveItemManager) ==');
-check('window.ActiveItemManager 存在', /window\.ActiveItemManager\s*=|ActiveItemManager\s*=\s*(function|class|\{)/.test(aiSrc || cfgSrc + itemsSrc + mainSrc));
+check('ActiveItemManager 存在',
+  // 迁移后的写法：export const ActiveItemManager: any = function (...)
+  // 原写法：window.ActiveItemManager = ... 或 ActiveItemManager = function/class
+  /window\.ActiveItemManager\s*=/.test(aiSrc || cfgSrc + itemsSrc + mainSrc)
+  || /ActiveItemManager\s*=\s*(function|class|\{)/.test(aiSrc || cfgSrc + itemsSrc + mainSrc)
+  || /export\s+const\s+ActiveItemManager\b/.test(aiSrc));
 const aiDefined = aiSrc !== '' && /ActiveItemManager/.test(aiSrc);
 check('ActiveItemManager 有 equip 方法', aiDefined && /\bequip\s*\(/.test(aiSrc));
 check('ActiveItemManager 有 use 方法', aiDefined && /\buse\s*\(/.test(aiSrc));

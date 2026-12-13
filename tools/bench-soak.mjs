@@ -197,7 +197,7 @@ const vmCtx = vm.createContext(sb);
 const LOAD_FILES = [
   'src/data/game-config.ts',
   'src/legacy/core.js',
-  'src/legacy/player.js', 'src/legacy/bullets.js', 'src/legacy/enemies.js', 'src/legacy/items.js',
+  'src/legacy/player.js', 'src/legacy/bullets.js', 'src/legacy/enemies.js',
 ];
 const loaded = [], skipped = [];
 for (const f of LOAD_FILES) {

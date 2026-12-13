@@ -40,10 +40,18 @@ function info(m) { console.log('    ' + m); }
 //  从 git 历史里找"最后一次存在该文件的提交"。
 // ------------------------------------------------------------------
 function readLegacyFromGit() {
-  // 迁移提交本身会删除该文件，所以取 HEAD 之前的版本
+  /*
+   * 从 git 历史里找"最后一次存在该文件的提交"。
+   *
+   * 迁移是单向的（提交后文件被删除），所以要从 HEAD 往前找。搜索深度
+   * 必须足够：config 迁移本身占了 1 个提交，但之后又有多轮迁移提交，
+   * 每轮都可能在 HEAD 与前几层之间插入新提交。
+   *
+   * 先试 HEAD~1..HEAD~30 的直接 ref；都不中就改用 `git log --all -- path`
+   * 找出所有含该文件的提交，取最新一个。后者更稳，不受深度限制。
+   */
   const candidates = ['HEAD:src/legacy/config.js'];
-  // 若 HEAD 已无该文件，往上找
-  for (let depth = 1; depth <= 5; depth++) {
+  for (let depth = 1; depth <= 30; depth++) {
     candidates.push(`HEAD~${depth}:src/legacy/config.js`);
   }
   for (const ref of candidates) {
@@ -55,6 +63,24 @@ function readLegacyFromGit() {
       }
     } catch { /* 该 ref 无此文件，继续 */ }
   }
+
+  // 兜底：从 git log 找出所有改过该文件的提交，逐个试
+  try {
+    const log = execFileSync('git',
+      ['log', '--all', '--format=%H', '--', 'src/legacy/config.js'],
+      { cwd: root, encoding: 'utf8' });
+    for (const sha of log.split('\n').map((s) => s.trim()).filter(Boolean)) {
+      try {
+        const out = execFileSync('git', ['show', `${sha}:src/legacy/config.js`],
+          { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+        if (out && out.includes('const GAME_CONFIG')) {
+          info(`原始实现取自提交 ${sha.slice(0, 8)}`);
+          return out;
+        }
+      } catch { /* 该提交无此文件 */ }
+    }
+  } catch { /* git log 失败 */ }
+
   return null;
 }
 

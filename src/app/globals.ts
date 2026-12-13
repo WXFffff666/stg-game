@@ -50,6 +50,7 @@ import { Bullet, BulletPatterns } from '../engine/bullets';
 // repairWeaponConfigDrift）。所以这里可以安全地静态 import —— 它们不再在
 // 模块求值期读 GAME_CONFIG，而是等下面的注入完成后由本文件显式调用。
 import { WeaponManager, registerFusedWeapons, repairWeaponConfigDrift } from '../engine/weapons';
+import { BuffManager, Item, ItemSpawner, ActiveItemManager, createItem } from '../engine/items';
 import { Registry } from '../sim/registry';
 import { shadowMirror } from '../sim/shadow-mirror';
 import { layerBinding, LayerBinding } from '../sim/layer-binding';
@@ -104,6 +105,12 @@ w.audio = audio;
 w.Bullet = Bullet;
 w.BulletPatterns = BulletPatterns;
 w.WeaponManager = WeaponManager;
+// 掉落物 / 增益 / 主动道具（legacy 按 window.X 构造与调用）
+w.BuffManager = BuffManager;
+w.Item = Item;
+w.ItemSpawner = ItemSpawner;
+w.ActiveItemManager = ActiveItemManager;
+w.createItem = createItem;
 
 /*
  * weapons 的两步初始化 —— **必须在 GAME_CONFIG 注入之后显式调用**。

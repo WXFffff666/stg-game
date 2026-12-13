@@ -1,25 +1,49 @@
 /**
- * STG 游戏道具系统
- * 物品掉落、拾取碰撞、增益/减益效果系统。
+ * 掉落物、增益、主动道具与僚机。
  *
- * 全局对象: window.Item, window.BuffManager, window.ItemSpawner
- * 依赖: game = window.game, config = window.GAME_CONFIG
+ * TS 化说明（v3.1.22）：原先在 src/legacy/items.js（1110 行）。
  *
- * 加载顺序: config.js → core.js → ... → player.js → ... → items.js
- * 运行时,game.player 已存在并具备: heal(), x, y, active, hitRadius
+ * 迁移方式：**程序化转换，不手写**（见 tools/migrate-items.mjs）。
+ * 含 6 个函数构造器（BuffManager / Item / ItemSpawner / ActiveItemManager /
+ * _WingmanDrone）+ 4 个图形绘制函数 + 对象池。手写重排会改动手感与观感，
+ * 脚本只做类型声明与导出，**方法体未改**。
+ *
+ * ⚠️ 这些是**函数构造器**（`var X = function() { this.y = ... }`），
+ * 用 `X.prototype = { ... }` 挂方法，不是 class。TS 对它们要求可构造签名，
+ * 所以统一标 `const X: any = function (this: any, ...)`。
+ * 不改写成 class 是刻意的 —— 那会改变原型链结构，而外部按属性访问它们。
+ *
+ * 运行时依赖收敛到 __deps()（game / ParticleSystem / skillManager /
+ * __layerBinding / GAME_CONFIG / createItem），便于换心阶段统一替换。
  */
 
-// ==================== 形状绘制辅助 ====================
+/**
+ * 运行时依赖的单一取用点。
+ *
+ * 收敛而非内联的理由：这些是 legacy 注入的全局（window.*），TS 的 Window
+ * 类型里没有它们。包一层既满足类型检查，也把"全局耦合"集中到一个可搜索、
+ * 可替换的点。
+ */
+function __deps(): {
+  game: any;
+  particles: any;
+  skillManager: any;
+  layerBinding: any;
+  createItem: any;
+  config: any;
+} {
+  const w = window as unknown as Record<string, any>;
+  return {
+    game: w.game,
+    particles: w.ParticleSystem,
+    skillManager: w.skillManager,
+    layerBinding: w.__layerBinding,
+    createItem: w.createItem,
+    config: w.GAME_CONFIG,
+  };
+}
 
-
-// @config-shim —— 见 tools/add-config-shim.mjs
-// GAME_CONFIG 已迁到 src/data/game-config.ts（ES 模块导出）。本模块在**求值期**
-// 就要读它（顶层 IIFE），而 runtime.ts 的 window.GAME_CONFIG 注入因 ES 静态
-// import 提升永远晚于本模块。这里从 window 取成模块级变量，让所有裸引用
-// 指向同一个对象，与注入时机无关。
-var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
-
-function _drawCross(ctx, x, y, size, color, isDebuff) {
+function _drawCross(ctx: any, x: any, y: any, size: any, color: any, isDebuff: any) {
   var hw = size * 0.3;
   var hh = size * 0.5;
   ctx.fillStyle = color;
@@ -35,7 +59,7 @@ function _drawCross(ctx, x, y, size, color, isDebuff) {
   }
 }
 
-function _drawStar(ctx, x, y, size, color, isDebuff) {
+function _drawStar(ctx: any, x: any, y: any, size: any, color: any, isDebuff: any) {
   var outerR = size * 0.5;
   var innerR = size * 0.2;
   var points = 5;
@@ -73,7 +97,7 @@ function _drawStar(ctx, x, y, size, color, isDebuff) {
   }
 }
 
-function _drawDiamond(ctx, x, y, size, color, isDebuff) {
+function _drawDiamond(ctx: any, x: any, y: any, size: any, color: any, isDebuff: any) {
   var half = size * 0.5;
   ctx.beginPath();
   ctx.moveTo(x, y - half);
@@ -102,7 +126,7 @@ function _drawDiamond(ctx, x, y, size, color, isDebuff) {
   }
 }
 
-function _drawCircle(ctx, x, y, size, color, isDebuff) {
+function _drawCircle(ctx: any, x: any, y: any, size: any, color: any, isDebuff: any) {
   ctx.beginPath();
   ctx.arc(x, y, size * 0.5, 0, Math.PI * 2);
   ctx.fillStyle = color;
@@ -121,7 +145,7 @@ function _drawCircle(ctx, x, y, size, color, isDebuff) {
   }
 }
 
-var _SHAPE_DRAWERS = {
+const _SHAPE_DRAWERS: Record<string, any> = {
   cross: _drawCross,
   star: _drawStar,
   diamond: _drawDiamond,
@@ -134,7 +158,7 @@ var _SHAPE_DRAWERS = {
  * 管理玩家身上的活跃增益/减益效果。
  * 挂载为 player.buffManager。
  */
-var BuffManager = function (player) {
+export const BuffManager: any = function (this: any, player: any) {
   this.player = player;
 
   /** Map<effectType, {remaining: float(秒), duration: float(秒), config: object}> */
@@ -154,7 +178,7 @@ BuffManager.prototype = {
    * @param {object} config - 增益配置(multiplier, range, damage 等)
    *                          必须包含以毫秒计的 `duration`。
    */
-  applyBuff: function (type, config) {
+  applyBuff: function (type: any, config: any) {
     var durSec = (config.duration || 0) / 1000;
 
     // 重复施加时,将持续时间刷新为剩余时间与新时长中的较大者
@@ -187,7 +211,7 @@ BuffManager.prototype = {
    * 立即强制移除一个增益(触发移除回调)。
    * @param {string} type
    */
-  removeBuff: function (type) {
+  removeBuff: function (type: any) {
     if (!this.activeBuffs.has(type)) return;
     this.activeBuffs.delete(type);
     this._onBuffRemoved(type);
@@ -196,7 +220,7 @@ BuffManager.prototype = {
   /** 移除所有活跃增益(如死亡/场景切换时)。 */
   clearAll: function () {
     var self = this;
-    this.activeBuffs.forEach(function (_, type) {
+    this.activeBuffs.forEach(function (_: any, type: any) {
       self._onBuffRemoved(type);
     });
     this.activeBuffs.clear();
@@ -209,13 +233,13 @@ BuffManager.prototype = {
    * 由玩家或游戏循环每帧调用。
    * @param {number} dt - 以秒为单位的增量时间
    */
-  update: function (dt) {
+  update: function (dt: any) {
     if (this.activeBuffs.size === 0) return;
 
-    var expired = [];
+    var expired: any[] = [];
     var self = this;
 
-    this.activeBuffs.forEach(function (buff, type) {
+    this.activeBuffs.forEach(function (buff: any, type: any) {
       buff.remaining -= dt;
 
       // 中毒持续伤害
@@ -247,7 +271,7 @@ BuffManager.prototype = {
   // ---------- 查询 ----------
 
   /** @returns {boolean} */
-  hasBuff: function (type) {
+  hasBuff: function (type: any) {
     return this.activeBuffs.has(type);
   },
 
@@ -256,7 +280,7 @@ BuffManager.prototype = {
    * @param {string} type
    * @returns {number}
    */
-  getRemaining: function (type) {
+  getRemaining: function (type: any) {
     var buff = this.activeBuffs.get(type);
     return buff ? buff.remaining : 0;
   },
@@ -266,7 +290,7 @@ BuffManager.prototype = {
    * @param {string} type
    * @returns {object|null}
    */
-  getBuffConfig: function (type) {
+  getBuffConfig: function (type: any) {
     var buff = this.activeBuffs.get(type);
     return buff ? buff.config : null;
   },
@@ -298,7 +322,7 @@ BuffManager.prototype = {
    *        'invincible', 'slowField', 'reverseControl', 'blind'
    * @returns {number}
    */
-  getModifier: function (stat) {
+  getModifier: function (stat: any) {
     switch (stat) {
       case 'damage':
         return this._multiplyBuffs(['damageUp', 'damageDown']);
@@ -339,7 +363,7 @@ BuffManager.prototype = {
    * @param {number} amount - 受到的伤害
    * @returns {number} 剩余伤害(0 = 全部被吸收)
    */
-  absorbDamage: function (amount) {
+  absorbDamage: function (amount: any) {
     var shieldBuff = this.activeBuffs.get('shield');
     if (!shieldBuff) return amount;
 
@@ -365,7 +389,7 @@ BuffManager.prototype = {
 
   // ---------- 内部方法 ----------
 
-  _multiplyBuffs: function (types) {
+  _multiplyBuffs: function (types: any) {
     var result = 1;
     for (var i = 0; i < types.length; i++) {
       var buff = this.activeBuffs.get(types[i]);
@@ -376,7 +400,7 @@ BuffManager.prototype = {
     return result;
   },
 
-  _sumBuffs: function (types) {
+  _sumBuffs: function (types: any) {
     var result = 0;
     for (var i = 0; i < types.length; i++) {
       var buff = this.activeBuffs.get(types[i]);
@@ -392,7 +416,7 @@ BuffManager.prototype = {
    * @param {string} type
    * @param {object} config
    */
-  _onBuffApplied: function (type, config) {
+  _onBuffApplied: function (type: any, config: any) {
     var p = this.player;
     if (!p) return;
 
@@ -423,7 +447,7 @@ BuffManager.prototype = {
    * 当增益到期或被移除时调用。
    * @param {string} type
    */
-  _onBuffRemoved: function (type) {
+  _onBuffRemoved: function (type: any) {
     var p = this.player;
     if (!p) return;
 
@@ -457,7 +481,7 @@ BuffManager.prototype = {
  *
  * 属性:
  *   x, y          — 世界坐标
- *   config        — 指向 GAME_CONFIG.ITEMS 条目的引用
+ *   config        — 指向 (__deps().config).ITEMS 条目的引用
  *   lifetime      — 剩余存活时间(毫秒)
  *   active        — 死亡后为 false
  *   category      — 'item'(物品分类)
@@ -468,7 +492,7 @@ BuffManager.prototype = {
  *   size          — config.size(大小)
  *   collected     — 玩家拾取后为 true
  */
-var Item = function (x, y, config) {
+export const Item: any = function (this: any, x: any, y: any, config: any) {
   this.x = x;
   this.y = y;
   this.config = config;
@@ -478,7 +502,7 @@ var Item = function (x, y, config) {
 
   this.category = 'item';
   this.hitRadius = (config && config.size) ? config.size : 12;
-  this.drawLayer = window.__layerBinding      ? window.__layerBinding.layerFor(this, 'Item')      : 1;
+  this.drawLayer = (__deps().layerBinding)      ? (__deps().layerBinding).layerFor(this, 'Item')      : 1;
 
   this.color = config ? config.color : '#ffffff';
   this.shape = config ? config.shape : 'circle';
@@ -498,10 +522,10 @@ Item.prototype = {
    * 由游戏循环每帧调用。
    * @param {number} dt - 以秒为单位的增量时间
    */
-  update: function (dt) {
+  update: function (dt: any) {
     if (!this.active) return;
 
-    var game = window.game;
+    var game = (__deps().game);
     if (!game) return;
 
     // 向下坠落
@@ -537,7 +561,7 @@ Item.prototype = {
       var pdx = player.x - this.x;
       var pdy = player.y - this.y;
       var pDist = Math.sqrt(pdx * pdx + pdy * pdy);
-      var pHitRadius = player.hitRadius || GAME_CONFIG.BALANCE.PLAYER_HITBOX_RADIUS;
+      var pHitRadius = player.hitRadius || (__deps().config).BALANCE.PLAYER_HITBOX_RADIUS;
       var collisionDist = this.hitRadius + pHitRadius;
 
       if (pDist < collisionDist) {
@@ -549,7 +573,7 @@ Item.prototype = {
     }
 
     // 屏幕外过期(远离画布底部)
-    var h = GAME_CONFIG.BALANCE.CANVAS_HEIGHT;
+    var h = (__deps().config).BALANCE.CANVAS_HEIGHT;
     if (this.y > h + 60 || this.lifetime <= 0) {
       this._deactivate();
     }
@@ -559,7 +583,7 @@ Item.prototype = {
    * 在画布上绘制物品。
    * @param {CanvasRenderingContext2D} ctx
    */
-  draw: function (ctx) {
+  draw: function (ctx: any) {
     if (!this.active) return;
 
     // 临近过期时的闪烁效果
@@ -600,7 +624,7 @@ Item.prototype = {
    * 拾取物品时对玩家施加其效果。
    * @param {object} player
    */
-  _applyEffect: function (player) {
+  _applyEffect: function (player: any) {
     var cfg = this.config;
     if (!cfg) return;
 
@@ -688,8 +712,8 @@ Item.prototype = {
       case 'catalystFire':
       case 'catalystVoid':
         // 融合剂: 直接加入融合材料背包 (SkillManager)
-        if (window.skillManager && typeof window.skillManager.addCatalyst === 'function') {
-          window.skillManager.addCatalyst(effect, 1);
+        if ((__deps().skillManager) && typeof (__deps().skillManager).addCatalyst === 'function') {
+          (__deps().skillManager).addCatalyst(effect, 1);
         }
         break;
 
@@ -698,7 +722,7 @@ Item.prototype = {
     }
 
     // 若粒子系统存在则生成拾取粒子
-    if (window.game && typeof window.game.addEntity === 'function') {
+    if ((__deps().game) && typeof (__deps().game).addEntity === 'function') {
       this._spawnCollectParticles();
     }
   },
@@ -714,7 +738,7 @@ Item.prototype = {
   _deactivate: function () {
     if (!this.active) return; // 防护:绝不重复归还同一对象
     this.active = false;
-    var g = window.game;
+    var g = (__deps().game);
     if (g && typeof g.removeEntity === 'function') {
       g.removeEntity(this);
     }
@@ -728,10 +752,10 @@ Item.prototype = {
 // ==================== ItemSpawner(物品生成器) ====================
 
 /**
- * 根据 GAME_CONFIG.ITEMS 的权重表处理随机物品生成。
+ * 根据 (__deps().config).ITEMS 的权重表处理随机物品生成。
  * 敌人死亡时由敌人系统使用。
  */
-var ItemSpawner = function () {
+export const ItemSpawner: any = function (this: any) {
   /** 预计算的累计权重数组及对应的物品配置 */
   this._buildWeightTable();
 };
@@ -747,19 +771,19 @@ ItemSpawner.prototype = {
    * @param {number} y
    * @returns {Item|null} 生成的物品,若跳过生成则为 null
    */
-  spawnAt: function (x, y) {
+  spawnAt: function (x: any, y: any) {
     var itemCfg = this._randomItem();
     if (!itemCfg) return null;
 
     // 限制在画布边界内
     var margin = 30;
-    var cx = Math.max(margin, Math.min(GAME_CONFIG.BALANCE.CANVAS_WIDTH - margin, x));
-    var cy = Math.max(margin, Math.min(GAME_CONFIG.BALANCE.CANVAS_HEIGHT - margin, y));
+    var cx = Math.max(margin, Math.min((__deps().config).BALANCE.CANVAS_WIDTH - margin, x));
+    var cy = Math.max(margin, Math.min((__deps().config).BALANCE.CANVAS_HEIGHT - margin, y));
 
-    var item = window.createItem(cx, cy, itemCfg);
+    var item = (__deps().createItem)(cx, cy, itemCfg);
 
-    if (window.game && typeof window.game.addEntity === 'function') {
-      window.game.addEntity(item);
+    if ((__deps().game) && typeof (__deps().game).addEntity === 'function') {
+      (__deps().game).addEntity(item);
     }
 
     return item;
@@ -770,8 +794,8 @@ ItemSpawner.prototype = {
    * @param {string} id
    * @returns {object|null}
    */
-  getConfigById: function (id) {
-    var items = GAME_CONFIG.ITEMS;
+  getConfigById: function (id: any) {
+    var items = (__deps().config).ITEMS;
     for (var i = 0; i < items.length; i++) {
       if (items[i].id === id) return items[i];
     }
@@ -785,12 +809,12 @@ ItemSpawner.prototype = {
    * @param {number} y
    * @returns {Item|null}
    */
-  spawnById: function (id, x, y) {
+  spawnById: function (id: any, x: any, y: any) {
     var cfg = this.getConfigById(id);
     if (!cfg) return null;
-    var item = window.createItem(x, y, cfg);
-    if (window.game && typeof window.game.addEntity === 'function') {
-      window.game.addEntity(item);
+    var item = (__deps().createItem)(x, y, cfg);
+    if ((__deps().game) && typeof (__deps().game).addEntity === 'function') {
+      (__deps().game).addEntity(item);
     }
     return item;
   },
@@ -798,12 +822,12 @@ ItemSpawner.prototype = {
   // ---------- 内部方法 ----------
 
   /**
-   * 依据 GAME_CONFIG.ITEMS 构建加权随机挑选表。
+   * 依据 (__deps().config).ITEMS 构建加权随机挑选表。
    */
   _buildWeightTable: function () {
     this._cumWeights = [];
     this._itemCfgs = [];
-    var items = GAME_CONFIG.ITEMS;
+    var items = (__deps().config).ITEMS;
     var total = 0;
 
     for (var i = 0; i < items.length; i++) {
@@ -841,10 +865,10 @@ ItemSpawner.prototype = {
  * 每槽独立冷却;使用后按 effect 分发到 BuffManager.applyBuff 或
  * 专用即时/持续效果分支。一次性道具:使用后槽位清空。
  *
- * 挂载为 window.ActiveItemManager,数据来源 GAME_CONFIG.ACTIVE_ITEMS(config.js)。
+ * 挂载为 ActiveItemManager,数据来源 (__deps().config).ACTIVE_ITEMS(config.js)。
  * T1.3 的 HUD/快捷键读取本实例。
  */
-var ActiveItemManager = function () {
+export const ActiveItemManager: any = function (this: any) {
   /** 3 槽库存;每槽为配置对象引用或 null */
   this.slots = [null, null, null];
   /** 每槽冷却截止时间(performance.now() 毫秒),0 = 无冷却 */
@@ -855,10 +879,10 @@ ActiveItemManager.prototype = {
 
   /**
    * 将道具放入第一个空槽(拾取/购买)。
-   * @param {string} itemId - GAME_CONFIG.ACTIVE_ITEMS 中的 id
+   * @param {string} itemId - (__deps().config).ACTIVE_ITEMS 中的 id
    * @returns {boolean} 成功放入返回 true
    */
-  equip(itemId) {
+  equip(itemId: any) {
     var cfg = this._getConfig(itemId);
     if (!cfg) return false;
     var idx = this._findEmptySlot();
@@ -874,12 +898,12 @@ ActiveItemManager.prototype = {
    * @param {number} slotIndex - 0/1/2
    * @returns {boolean}
    */
-  use(slotIndex) {
+  use(slotIndex: any) {
     var cfg = this.slots[slotIndex];
     if (!cfg) return false;
     if (this.isOnCooldown(slotIndex)) return false;
 
-    var game = window.game;
+    var game = (__deps().game);
     var player = game && game.player;
     if (!player || !player.active) return false;
 
@@ -890,15 +914,15 @@ ActiveItemManager.prototype = {
   },
 
   /** 查询某槽位是否在冷却中。 */
-  isOnCooldown(slotIndex) {
+  isOnCooldown(slotIndex: any) {
     if (slotIndex < 0 || slotIndex >= this.slots.length) return false;
     return performance.now() < this._cooldownUntil[slotIndex];
   },
 
   // ---------- 内部 ----------
 
-  _getConfig(itemId) {
-    var list = (window.GAME_CONFIG && GAME_CONFIG.ACTIVE_ITEMS) || [];
+  _getConfig(itemId: any) {
+    var list = ((__deps().config) && (__deps().config).ACTIVE_ITEMS) || [];
     for (var i = 0; i < list.length; i++) {
       if (list[i] && list[i].id === itemId) return list[i];
     }
@@ -913,10 +937,10 @@ ActiveItemManager.prototype = {
   },
 
   /**
-   * effect 分发核心。GAME_CONFIG.ACTIVE_ITEMS 的每个合法 effect
+   * effect 分发核心。(__deps().config).ACTIVE_ITEMS 的每个合法 effect
    * 均有对应 case;同 effect 的不同道具经 id 区分(如 ai_blink/ai_xp_burst)。
    */
-  _dispatch(cfg, player) {
+  _dispatch(cfg: any, player: any) {
     var bm = player.buffManager;
     var val = (typeof cfg.value === 'number') ? cfg.value : 1;
     var dur = (typeof cfg.duration === 'number') ? cfg.duration : 5000;
@@ -1025,7 +1049,7 @@ ActiveItemManager.prototype = {
   },
 
   /** 净化: 逐个移除已知减益 buff,保留正向增益。 */
-  _applyCleanse(bm) {
+  _applyCleanse(bm: any) {
     if (!bm || typeof bm.removeBuff !== 'function') return;
     var debuffs = [
       'poison', 'speedDown', 'damageDown', 'blind', 'curse',
@@ -1038,8 +1062,8 @@ ActiveItemManager.prototype = {
   },
 
   /** 紧急闪现: 朝远离敌群的方向位移,并给予短暂无敌。 */
-  _applyBlink(player, dur) {
-    var game = window.game;
+  _applyBlink(player: any, dur: any) {
+    var game = (__deps().game);
     var dx = 0, dy = -200, n = 0, sx = 0, sy = 0;
     if (game && game.enemies && game.enemies.length > 0) {
       for (var i = 0; i < game.enemies.length; i++) {
@@ -1059,34 +1083,34 @@ ActiveItemManager.prototype = {
     if (typeof player.invincibleTimer === 'number') {
       player.invincibleTimer = Math.max(player.invincibleTimer, dur || 1000);
     }
-    if (window.ParticleSystem) {
-      window.ParticleSystem.screenFlash('rgba(150,220,255,0.25)', 150);
+    if ((__deps().particles)) {
+      (__deps().particles).screenFlash('rgba(150,220,255,0.25)', 150);
     }
   },
 
   /** 多重射击: 记录弹数加成 buff,并以射速提升作为输出代理。 */
-  _applyMultiShot(bm, dur) {
+  _applyMultiShot(bm: any, dur: any) {
     if (!bm) return;
     bm.applyBuff('multiShot', { value: 2, duration: dur });
     bm.applyBuff('fireRateUp', { multiplier: 1.4, duration: dur });
   },
 
   /** 穿透增强: 记录穿透加成 buff,并以伤害提升作为威力代理。 */
-  _applyPierceBoost(bm, pierce, dur) {
+  _applyPierceBoost(bm: any, pierce: any, dur: any) {
     if (!bm) return;
     bm.applyBuff('pierceBoost', { value: pierce, duration: dur });
     bm.applyBuff('damageUp', { multiplier: 1.3, duration: dur });
   },
 
   /** 经验爆发: 立即获得大量经验。 */
-  _applyXpBurst(amount) {
-    if (window.skillManager && typeof window.skillManager.addXp === 'function') {
-      window.skillManager.addXp(Math.round(amount));
+  _applyXpBurst(amount: any) {
+    if ((__deps().skillManager) && typeof (__deps().skillManager).addXp === 'function') {
+      (__deps().skillManager).addXp(Math.round(amount));
     }
   },
 
   /** 融合核心: 全面强化(暴击/火力/射速/短暂无敌)。 */
-  _applyFusionCore(player, bm, dur) {
+  _applyFusionCore(player: any, bm: any, dur: any) {
     if (bm) {
       bm.applyBuff('critBoost', { value: 0.5, duration: dur });
       bm.applyBuff('damageUp', { multiplier: 2.0, duration: dur });
@@ -1099,7 +1123,7 @@ ActiveItemManager.prototype = {
 
   /** 全屏炸弹: 清屏敌弹 + 对全部敌人造成百分比伤害。 */
   _applySmartBomb() {
-    var game = window.game;
+    var game = (__deps().game);
     if (!game) return;
 
     // 清屏敌弹
@@ -1125,32 +1149,32 @@ ActiveItemManager.prototype = {
       }
     }
 
-    if (window.ParticleSystem) {
-      window.ParticleSystem.screenFlash('rgba(255,120,60,0.35)', 250);
+    if ((__deps().particles)) {
+      (__deps().particles).screenFlash('rgba(255,120,60,0.35)', 250);
     }
   },
 
   /** 时间减速: 临时降低全局 timeScale,到期恢复原值。 */
-  _applyTimeSlow(dur) {
-    var game = window.game;
+  _applyTimeSlow(dur: any) {
+    var game = (__deps().game);
     if (!game) return;
     var factor = 0.4;
     var prev = game.timeScale;
     game.timeScale = factor;
     setTimeout(function () {
       // 仅在仍为我们设定的减速值时恢复,避免覆盖更新的效果
-      if (window.game && window.game.timeScale === factor) {
-        window.game.timeScale = prev;
+      if ((__deps().game) && (__deps().game).timeScale === factor) {
+        (__deps().game).timeScale = prev;
       }
     }, dur || 5000);
-    if (window.ParticleSystem) {
-      window.ParticleSystem.screenFlash('rgba(180,200,255,0.2)', 200);
+    if ((__deps().particles)) {
+      (__deps().particles).screenFlash('rgba(180,200,255,0.2)', 200);
     }
   },
 
   /** 召唤援护: 生成一驾跟随玩家的无人机僚机,持续 dur 毫秒。 */
-  _applySummon(player, dur) {
-    var game = window.game;
+  _applySummon(player: any, dur: any) {
+    var game = (__deps().game);
     if (!game || typeof game.addEntity !== 'function') return;
     game.addEntity(new _WingmanDrone(player, dur || 8000));
   },
@@ -1161,7 +1185,7 @@ ActiveItemManager.prototype = {
  * 临时僚机: 环绕玩家飞行,自动向最近敌人开火,
  * 达到寿命后自毁。由 ActiveItemManager._applySummon 生成。
  */
-var _WingmanDrone = function (player, durationMs) {
+export const _WingmanDrone: any = function (this: any, player: any, durationMs: any) {
   this.player = player;
   this.age = 0;
   this.lifetime = durationMs / 1000;
@@ -1171,17 +1195,17 @@ var _WingmanDrone = function (player, durationMs) {
   this.y = player.y;
   this.active = true;
   this.category = 'playerBullet';
-  this.drawLayer = window.__layerBinding      ? window.__layerBinding.layerFor(this, '_WingmanDrone')      : 4;
+  this.drawLayer = (__deps().layerBinding)      ? (__deps().layerBinding).layerFor(this, '_WingmanDrone')      : 4;
   this.hitRadius = 0;
 };
 
 _WingmanDrone.prototype = {
 
-  update(dt) {
+  update(dt: any) {
     this.age += dt;
     if (!this.player || !this.player.active || this.age >= this.lifetime) {
       this.active = false;
-      var g = window.game;
+      var g = (__deps().game);
       if (g && typeof g.removeEntity === 'function') g.removeEntity(this);
       return;
     }
@@ -1191,7 +1215,7 @@ _WingmanDrone.prototype = {
 
     // 自动向最近敌人开火
     this.fireTimer -= dt;
-    if (this.fireTimer <= 0 && window.Bullet && window.game) {
+    if (this.fireTimer <= 0 && ((window as any).Bullet) && (__deps().game)) {
       this.fireTimer = 0.18;
       var target = this._findTarget();
       var spd = 520;
@@ -1202,17 +1226,17 @@ _WingmanDrone.prototype = {
         vx = (dx / len) * spd;
         vy = (dy / len) * spd;
       }
-      var b = new window.Bullet({
+      var b = new ((window as any).Bullet)({
         x: this.x, y: this.y, vx: vx, vy: vy,
         damage: 6, speed: spd, size: 3, color: '#88ccff',
         trailColor: '#aaddff', category: 'playerBullet', lifetime: 1.2,
       });
-      window.game.addEntity(b);
+      (__deps().game).addEntity(b);
     }
   },
 
   _findTarget() {
-    var g = window.game;
+    var g = (__deps().game);
     var best = null, bestD = Infinity;
     for (var i = 0; i < g.enemies.length; i++) {
       var e = g.enemies[i];
@@ -1224,7 +1248,7 @@ _WingmanDrone.prototype = {
     return best;
   },
 
-  draw(ctx) {
+  draw(ctx: any) {
     var s = 7;
     ctx.save();
     ctx.translate(this.x, this.y);
@@ -1254,10 +1278,10 @@ _WingmanDrone.prototype = {
 // 复用 game.itemPool 中的对象。回收对象通过 `.call()` 重新执行
 // 构造函数来完全重新初始化(Item 为普通函数构造函数,每个字段
 // 都会重置)。
-function _getItemFromPool(reinit, fresh) {
-  var g = window.game;
+function _getItemFromPool(reinit: any, fresh: any) {
+  var g = (__deps().game);
   if (g && typeof g.getFromPool === 'function' && g.itemPool) {
-    return g.getFromPool(g.itemPool, function(obj) {
+    return g.getFromPool(g.itemPool, function(obj: any) {
       if (obj) { reinit(obj); return obj; }
       return fresh();
     });
@@ -1265,16 +1289,14 @@ function _getItemFromPool(reinit, fresh) {
   return fresh();
 }
 
-window.createItem = function(x, y, cfg) {
+export function createItem(x: any, y: any, cfg: any) {
   return _getItemFromPool(
-    function(obj) {
+    function(obj: any) {
       Item.call(obj, x, y, cfg);
     },
     function() { return new Item(x, y, cfg); }
   );
 };
 
-window.BuffManager = BuffManager;
-window.ActiveItemManager = ActiveItemManager;
-window.Item = Item;
-window.ItemSpawner = ItemSpawner;
+/** 池化工厂：供外部按需直接调用（legacy 走 window.createItem）。 */
+export { _getItemFromPool };

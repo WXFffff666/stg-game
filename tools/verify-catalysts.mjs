@@ -82,11 +82,15 @@ check('main.js 处理 catalystFire 购买', /case 'catalystFire':/.test(mainSrc)
 check('main.js 处理 catalystVoid 购买', /case 'catalystVoid':/.test(mainSrc));
 check('main.js 调用 addCatalyst', /addCatalyst\(item\.id,\s*1\)/.test(mainSrc));
 
-console.log('== 5. 掉落拾取 (items.js) ==');
-const itemsSrc = readFileSync(path.join(SRC, 'items.js'), 'utf8');
-check('items.js 处理 catalystFire 拾取', /case 'catalystFire':/.test(itemsSrc));
-check('items.js 处理 catalystVoid 拾取', /case 'catalystVoid':/.test(itemsSrc));
-check('items.js 调用 addCatalyst', /skillManager\.addCatalyst\(effect,\s*1\)/.test(itemsSrc));
+console.log('== 5. 掉落拾取 (items) ==');
+// items.js 已迁到 src/engine/items.ts（v3.1.22）。skillManager 的引用也收敛到
+// __deps() —— 断言要允许两种写法（判据锁行为，不锁写法）。
+const itemsSrc = readFileSync(path.join(ROOT, 'src', 'engine', 'items.ts'), 'utf8');
+check('items 处理 catalystFire 拾取', /case 'catalystFire':/.test(itemsSrc));
+check('items 处理 catalystVoid 拾取', /case 'catalystVoid':/.test(itemsSrc));
+check('items 调用 addCatalyst',
+  /skillManager\.addCatalyst\(effect,\s*1\)/.test(itemsSrc)
+  || /\.skillManager\)?\.addCatalyst\(effect,\s*1\)/.test(itemsSrc));
 
 console.log('== 6. 背包/融合面板 UI (ui.js) ==');
 const uiSrc = readFileSync(path.join(SRC, 'ui.js'), 'utf8');

@@ -41,7 +41,7 @@ function ok(msg) { console.log('OK:', msg); }
 
 // --- 2. items.js 无每帧渐变 ---
 {
-  const src = read('src/legacy/items.js');
+  const src = read('src/engine/items.ts');
   const n = (src.match(/createRadialGradient\s*\(/g) || []).length;
   if (n === 0) ok('items.js 无 createRadialGradient(无每帧渐变创建)');
   else fail(`items.js 存在 ${n} 处 createRadialGradient(应已迁移至缓存/移除)`);

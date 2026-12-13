@@ -48,7 +48,7 @@ function ok(msg) { console.log('OK:', msg); }
 
 // --- 2. items.js 每帧渐变 / shadowBlur ---
 {
-  const src = read('src/legacy/items.js');
+  const src = read('src/engine/items.ts');
   // 2a. createRadialGradient 必须被 _gradientCache 缓存守卫包裹
   const grads = [...src.matchAll(/createRadialGradient\s*\(/g)];
   let unguarded = 0;
