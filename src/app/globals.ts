@@ -54,6 +54,14 @@ import { BuffManager, Item, ItemSpawner, ActiveItemManager, createItem } from '.
 import { Player, ShipDesigns } from '../engine/player';
 import { registerLegacyPoolAdapters } from '../engine/pool-adapters';
 import { SecondaryFactionSystemInstance } from '../engine/secondary-factions';
+import {
+  LeaderboardManager,
+  UpgradeManager,
+  AchievementManager,
+  StatsManager,
+  UnlockManager,
+  SettingsManager,
+} from '../data/storage-managers';
 import { poolRegistry, PoolRegistry } from '../pools/PoolRegistry';
 import { Registry } from '../sim/registry';
 import { shadowMirror } from '../sim/shadow-mirror';
@@ -91,6 +99,26 @@ w.__versionedStore = {
   checksumUpgrades,
   encodeJson,
   decodeJson,
+};
+
+/*
+ * 6 个存储管理器（v3.1.27）。
+ *
+ * storage.js 现在是纯门面：它从这里取实现，再挂回 window.X 全局名。
+ * 为什么走 __storageManagers 而不是直接在 storage.js 里 import：
+ * storage.js 仍是 legacy 脚本（无 import 能力），而它的求值期就要把
+ * window.X 挂好 —— 所以由本模块先注入，storage.js 求值时直接取。
+ *
+ * 必须在 legacy/storage.js 求值之前完成 —— 本模块是 runtime 的第一个
+ * import，早于所有 legacy，所以时机正确。
+ */
+w.__storageManagers = {
+  LeaderboardManager,
+  UpgradeManager,
+  AchievementManager,
+  StatsManager,
+  UnlockManager,
+  SettingsManager,
 };
 
 // 武器配置与存档槽（裸 JSON 格式，刻意不走 VersionedStore 包装）

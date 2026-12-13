@@ -88,9 +88,20 @@ export class AudioManager {
    */
   _applyPersistedSettings() {
     try {
-      if (typeof window === 'undefined' || !window.SettingsManager ||
-          typeof window.SettingsManager.load !== 'function') return;
-      const s = window.SettingsManager.load() as { masterVolume?: number; musicVolume?: number; sfxVolume?: number } | null;
+      /*
+       * 用 (window as any) 取 SettingsManager。
+       *
+       * 之前能编译是因为 storage.js 里的 `var SettingsManager` 在全局作用域
+       * 声明了这个名字（TS 会把 legacy 脚本的顶层 var 视作 global）。
+       * v3.1.27 把实现迁到 src/data/storage-managers.ts 后，storage.js 只剩
+       * 门面（`window.SettingsManager = _managers.SettingsManager || {}`），
+       * 全局声明消失，于是这里报 Property does not exist。
+       *
+       * 语义没变（仍是"有就用、没有就保持默认"），只是类型来源变了。
+       */
+      const w = window as unknown as Record<string, any>;
+      if (!w.SettingsManager || typeof w.SettingsManager.load !== 'function') return;
+      const s = w.SettingsManager.load() as { masterVolume?: number; musicVolume?: number; sfxVolume?: number } | null;
       if (!s) return;
       if (typeof s.masterVolume === 'number') this._volume = Math.max(0, Math.min(1, s.masterVolume));
       if (typeof s.musicVolume === 'number') this._bgmVolume = Math.max(0, Math.min(1, s.musicVolume));

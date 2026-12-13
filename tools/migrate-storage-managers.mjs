@@ -1,24 +1,28 @@
 /**
- * migrate-storage-managers.mjs — 把剩余 5 个存储管理器接到 VersionedStore
+ * migrate-storage-managers.mjs — 把 storage.js 剩余的 6 个管理器转成 TS
  *
- * 上一轮已迁 Leaderboard / Upgrade（手工改，因为它们的业务方法多）。
- * 本脚本处理结构完全相同的 5 个：
- *   AchievementManager  (stg_achievements, v1, checksumAchievements, 默认 [])
- *   StatsManager        (stg_stats,        v1, checksumStats,       默认 _DEFAULTS)
- *   UnlockManager       (stg_unlocks,      v1, checksumUnlocks,     默认 {factions:{},characters:{}})
- *   SettingsManager     (stg_settings,     v1, checksumSettings,    默认 _DEFAULTS)
- *   StorageManager      (stg_save,         v2, 无 checksum)         只有 clearSave/hasSave
+ * storage.js（1229 行）里有 8 个存储管理器，其中 2 个已经在 v3.1.18 迁成
+ * 门面（StorageManager → SaveSlotStore、WeaponLoadoutManager → WeaponLoadoutStore，
+ * 实现在 src/data/weapon-loadout.ts）。剩下 6 个仍是完整实现：
  *
- * WeaponLoadoutManager **不处理**：它不用 {v,d,c} 包装，直接存 JSON 数组，
- * 属于另一种格式，需要单独迁移（见文件末尾说明）。
+ *   LeaderboardManager    199 行 / 7 方法   排行榜
+ *   UpgradeManager        179 行 / 10 方法  永久升级
+ *   AchievementManager    255 行 / 10 方法  成就
+ *   StatsManager          138 行 / 7 方法   统计
+ *   UnlockManager         163 行 / 10 方法  解锁
+ *   SettingsManager       131 行 / 7 方法   设置
  *
- * 每个管理器的改法：
- *   1. `_checksum` 方法体替换为「有注入则委托，否则保留原算术体」
- *   2. `load` / `_save` 方法体替换为「有注入则委托，否则保留原实现」
- *   3. 新增 `_store` 方法
+ * 共同特征：纯 localStorage 读写 + 校验和，**没有每帧调用、不碰 canvas、
+ * 不产生实体** —— 是整批迁移里最安全的一类。
  *
- * 为什么保留原实现而不是删掉：注入层缺失时（独立加载 / 单测 / 早期启动）
- * 必须仍能工作。删掉回落等于把"能否注入"变成隐式前置条件。
+ * 迁移方式：程序化转换。这些是 `var X = { ... }` 对象字面量（不是 class），
+ * 只做"加类型 + 导出 + 依赖收敛"，逻辑一行不动。
+ *
+ * ⚠️ 关键约束：**存储格式不能变**。
+ * 这些管理器里有的存 `{v,d,c}` 包装（版本+base64+校验和），有的存裸 JSON。
+ * 本轮只换语言，不动格式 —— 否则所有玩家存档会静默失效
+ * （load 里解析失败 → 返回默认值，表现为"我的数据没了"，且不报错）。
+ * 格式差异由门禁逐个断言。
  *
  * 用法: node tools/migrate-storage-managers.mjs [--dry]
  */
@@ -27,175 +31,170 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FILE = path.join(root, 'src/legacy/storage.js');
+const SRC = path.join(root, 'src/legacy/storage.js');
+const OUT = path.join(root, 'src/data/storage-managers.ts');
 const DRY = process.argv.includes('--dry');
 
-let src = fs.readFileSync(FILE, 'utf8');
+const src = fs.readFileSync(SRC, 'utf8');
 
-/** 取某个 host 字符串里从 at 开始的平衡大括号区间 [start, end)（含花括号）。 */
-function balanced(text, from) {
-  let i = text.indexOf('{', from);
-  if (i < 0) return null;
-  const start = i;
+const MANAGERS = [
+  'LeaderboardManager',
+  'UpgradeManager',
+  'AchievementManager',
+  'StatsManager',
+  'UnlockManager',
+  'SettingsManager',
+];
+
+/** 取 `var X = { ... }` 的平衡大括号体。 */
+function objBody(name) {
+  const at = src.indexOf(`var ${name} = {`);
+  if (at < 0) return null;
+  let i = src.indexOf('{', at);
   let depth = 0;
-  for (; i < text.length; i++) {
-    if (text[i] === '{') depth++;
-    else if (text[i] === '}') { depth--; if (depth === 0) return { start, end: i + 1 }; }
+  for (; i < src.length; i++) {
+    if (src[i] === '{') depth++;
+    else if (src[i] === '}') { depth--; if (depth === 0) return src.slice(src.indexOf('{', at) + 1, i); }
   }
   return null;
 }
 
-/** 找到 manager 变量的作用域 [start, end)。 */
-function managerScope(text, name) {
-  const at = text.indexOf(`var ${name} = {`);
-  if (at < 0) throw new Error(`未找到 ${name}`);
-  const next = text.indexOf('\nvar ', at + 10);
-  return { start: at, end: next > 0 ? next : text.length };
+// ------------------------------------------------------------------
+//  类型收窄
+// ------------------------------------------------------------------
+function narrow(text) {
+  let out = text;
+
+  /*
+   * 全局依赖收敛。顺序：具体模式在通用 window.\w+ 之前
+   * （items 那轮把顺序写反过，产出 window.(__deps().config) 这种非法语法）。
+   */
+  out = out.replace(/window\.GAME_CONFIG/g, '(__deps().config)');
+  out = out.replace(/window\.__storageCore/g, '(__deps().storageCore)');
+  out = out.replace(/window\.__versionedStore/g, '(__deps().versionedStore)');
+  out = out.replace(/window\.__weaponLoadout/g, '(__deps().weaponLoadout)');
+  out = out.replace(/window\.ui\b/g, '(__deps().ui)');
+  out = out.replace(/\bGAME_CONFIG\b/g, '(__deps().config)');
+  // 其余 window.X 按 any 取（含 window.UpgradeManager 这类管理器互调）
+  out = out.replace(/\bwindow\.([A-Za-z_$][\w$]*)/g, (m, name) => {
+    if (name === 'localStorage' || name === 'performance' || name === 'setTimeout'
+        || name === 'clearTimeout' || name === 'console') return m;
+    return `((window as any).${name})`;
+  });
+
+  // function 形参补 any（含匿名）
+  out = out.replace(/(\bfunction\s*[\w$]*\s*)\(([^)]*)\)/g, (m, head, args) => {
+    if (args.includes(':')) return m;
+    const typed = args.split(',').map((a) => a.trim()).filter(Boolean).map((a) => `${a}: any`).join(', ');
+    return `${head}(${typed})`;
+  });
+
+  // 对象方法补 any（2 空格缩进）
+  out = out.replace(/^(\s{2})([A-Za-z_$][\w$]*)\(([^)]*)\)\s*\{/gm, (m, indent, name, args) => {
+    if (args.includes(':')) return m;
+    const typed = args.split(',').map((a) => a.trim()).filter(Boolean).map((a) => `${a}: any`).join(', ');
+    return `${indent}${name}(${typed}) {`;
+  });
+
+  // 箭头函数
+  out = out.replace(/\((\w+),\s*(\w+)\)\s*=>/g, (m, a, b) => (m.includes(':') ? m : `(${a}: any, ${b}: any) =>`));
+  out = out.replace(/\(([A-Za-z_$][\w$]*)\)\s*=>/g, (m, a) => (m.includes(':') ? m : `(${a}: any) =>`));
+
+  // 空数组显式标注
+  out = out.replace(/^(\s*)(var|let|const) (\w+) = \[\];/gm, '$1$2 $3: any[] = [];');
+
+  return out;
 }
 
-/** 在 scope 内找到 `methodName: function` 的方法体区间。 */
-function methodBody(text, scope, methodName) {
-  const at = text.indexOf(`${methodName}: function`, scope.start);
-  if (at < 0 || at > scope.end) return null;
-  const b = balanced(text, at);
-  return b ? { ...b, at } : null;
+let sections = [];
+for (const name of MANAGERS) {
+  const body = objBody(name);
+  if (!body) { console.error(`无法定位 ${name}`); process.exit(1); }
+  // 去掉首尾空行，保留内部缩进
+  const trimmed = body.replace(/^\s*\n/, '').replace(/\s+$/, '');
+  const narrowed = narrow(trimmed);
+  sections.push(`/**
+ * ${name}
+ */
+export const ${name}: Record<string, any> = {
+${narrowed}
+};`);
 }
 
-// ------------------------------------------------------------------
-//  各管理器的迁移规格
-// ------------------------------------------------------------------
-const SPECS = [
-  {
-    name: 'AchievementManager',
-    checksumMethod: 'checksumAchievements',
-    checksumParam: 'achievements',
-    defaultValue: '[]',
-    runtimeKind: 'array',
-    storeFn: 'checksumAchievements',
-  },
-  {
-    name: 'StatsManager',
-    checksumMethod: 'checksumStats',
-    checksumParam: 'stats',
-    defaultValue: 'Object.assign({}, StatsManager._DEFAULTS)',
-    runtimeKind: 'object',
-    storeFn: 'checksumStats',
-  },
-  {
-    name: 'UnlockManager',
-    checksumMethod: 'checksumUnlocks',
-    checksumParam: 'data',
-    defaultValue: '{ factions: {}, characters: {} }',
-    runtimeKind: 'object',
-    storeFn: 'checksumUnlocks',
-  },
-  {
-    name: 'SettingsManager',
-    checksumMethod: 'checksumSettings',
-    checksumParam: 'settings',
-    defaultValue: 'Object.assign({}, SettingsManager._DEFAULTS)',
-    runtimeKind: 'object',
-    storeFn: 'checksumSettings',
-  },
-];
+const header = `/**
+ * 存储管理器集合（6 个）。
+ *
+ * TS 化说明（v3.1.27）：原先在 src/legacy/storage.js（1229 行）。
+ *
+ * storage.js 里共有 8 个管理器，其中 2 个已在 v3.1.18 迁成门面
+ * （StorageManager → SaveSlotStore、WeaponLoadoutManager → WeaponLoadoutStore，
+ * 实现在 src/data/weapon-loadout.ts）。本文件承接剩余 6 个：
+ *
+ *   LeaderboardManager    排行榜
+ *   UpgradeManager        永久升级
+ *   AchievementManager    成就
+ *   StatsManager          统计
+ *   UnlockManager         解锁
+ *   SettingsManager       设置
+ *
+ * 它们的共同特征：纯 localStorage 读写 + 校验和，**没有每帧调用、
+ * 不碰 canvas、不产生实体** —— 是整批迁移里最安全的一类。
+ *
+ * 迁移方式：**程序化转换，不手写**（见 tools/migrate-storage-managers.mjs）。
+ * 逻辑一行未改，只做类型声明与导出。
+ *
+ * ⚠️⚠️ 存储格式**刻意不动**：
+ *   这些管理器有的存 \`{v,d,c}\` 包装（版本 + base64 + 校验和），
+ *   有的存裸 JSON。本轮只换语言，不改格式 —— 改格式会让所有玩家存档
+ *   静默失效（load 里解析失败 → 返回默认值，表现为"我的数据没了"，
+ *   且不报错、不掉帧）。
+ *   格式差异由 tools/verify-storage-managers.mjs 逐个断言。
+ *
+ * 依赖（config / storageCore / versionedStore / weaponLoadout / ui）
+ * 全部收敛到 __deps()。
+ */
 
-let applied = 0;
-const report = [];
+/**
+ * 运行时依赖的单一取用点。
+ *
+ * 这些是 legacy 注入的全局（window.__storageCore 等），TS 的 Window 类型里
+ * 没有它们。包一层既满足类型检查，也把"全局耦合"集中到可搜索、可替换的点。
+ *
+ * 注意 __storageCore / __versionedStore / __weaponLoadout 三者都是
+ * **延迟注入**的（见 src/app/globals.ts），所以这里每次调用都重新读，
+ * 不在模块顶层缓存 —— 缓存会在注入完成前拿到 undefined。
+ */
+function __deps(): {
+  config: any;
+  storageCore: any;
+  versionedStore: any;
+  weaponLoadout: any;
+  ui: any;
+} {
+  const w = window as unknown as Record<string, any>;
+  return {
+    config: w.GAME_CONFIG,
+    storageCore: w.__storageCore,
+    versionedStore: w.__versionedStore,
+    weaponLoadout: w.__weaponLoadout,
+    ui: w.ui,
+  };
+}
 
-for (const spec of SPECS) {
-  const scope = managerScope(src, spec.name);
+`;
 
-  // ---- 1. _store 方法（插在 _checksum 之前）----
-  const csBody = methodBody(src, scope, '_checksum');
-  if (!csBody) { report.push(`MISS ${spec.name}._checksum`); continue; }
+const out = header + sections.join('\n\n') + '\n';
 
-  const storeMethod = [
-    '',
-    '  /** 取（并懒建）本管理器对应的 VersionedStore。 */',
-    '  _store: function () {',
-    '    if (this.__store) return this.__store;',
-    '    var vs = _getStore();',
-    '    if (!vs) return null;',
-    '    var self = this;',
-    '    this.__store = new vs.VersionedStore({',
-    '      key: this._KEY,',
-    '      version: this._VERSION,',
-    `      checksum: function (${spec.checksumParam}) { return self._checksum(${spec.checksumParam}); },`,
-    `      defaultValue: function () { return ${spec.defaultValue}; },`,
-    '      storage: _safeStorage,',
-    "      warn: function (m) { try { console.warn(m); } catch (e) { /* ignore */ } },",
-    '    });',
-    '    return this.__store;',
-    '  },',
-    '',
-  ].join('\n');
-
-  // 在 _checksum 定义前插入 _store
-  src = src.slice(0, csBody.at) + storeMethod + src.slice(csBody.at);
-
-  // ---- 2. _checksum 前置委托分支 ----
-  const cs2 = methodBody(src, managerScope(src, spec.name), '_checksum');
-  const originalCsInner = src.slice(cs2.start + 1, cs2.end - 1);
-  const delegateChecksum = [
-    '',
-    `    var vs = _getStore();`,
-    `    if (vs) return vs.${spec.storeFn}(${spec.checksumParam});`,
-    '    // 回落：历史实现（注入层缺失时保持一致行为）',
-    originalCsInner,
-  ].join('\n');
-  src = src.slice(0, cs2.start + 1) + delegateChecksum + src.slice(cs2.end - 1);
-
-  // ---- 3. load 前置委托 ----
-  const ld = methodBody(src, managerScope(src, spec.name), 'load');
-  if (ld) {
-    const originalLoadInner = src.slice(ld.start + 1, ld.end - 1);
-    const defaultLiteral = spec.runtimeKind === 'array' ? '[]'
-      : spec.defaultValue.startsWith('Object.assign') ? spec.defaultValue.replace(/^Object\.assign\(\{\}, /, '').replace(/\)$/, '')
-        : spec.defaultValue;
-    const delegateLoad = [
-      '',
-      '    var store = this._store();',
-      '    if (store) {',
-      '      var v = store.load();',
-      spec.runtimeKind === 'array'
-        ? '      return Array.isArray(v) ? v : [];'
-        : `      if (!v || typeof v !== 'object') return ${defaultLiteral};`,
-      spec.runtimeKind === 'array' ? null : '      return v;',
-      '    }',
-      '    // 回落：历史实现（注入层缺失时保持一致行为）',
-      originalLoadInner,
-    ].filter((x) => x !== null).join('\n');
-    src = src.slice(0, ld.start + 1) + delegateLoad + src.slice(ld.end - 1);
+if (DRY) {
+  console.log(`[dry] 将写出 ${OUT}`);
+  for (const name of MANAGERS) {
+    const b = objBody(name);
+    console.log(`  ${name.padEnd(22)} ${b.split('\n').length} 行`);
   }
-
-  // ---- 4. _save 前置委托 ----
-  const sv = methodBody(src, managerScope(src, spec.name), '_save');
-  if (sv) {
-    const originalSaveInner = src.slice(sv.start + 1, sv.end - 1);
-    const paramName = spec.checksumParam;   // 各管理器 _save 的参数名与 checksum 一致
-    const delegateSave = [
-      '',
-      '    var store = this._store();',
-      `    if (store) return store.save(${paramName});`,
-      '    // 回落：历史实现（注入层缺失时保持一致行为）',
-      originalSaveInner,
-    ].join('\n');
-    src = src.slice(0, sv.start + 1) + delegateSave + src.slice(sv.end - 1);
-  }
-
-  applied++;
-  report.push(`OK   ${spec.name} → VersionedStore(${spec.storeFn})`);
+  console.log(`  合计 ${out.split('\n').length} 行`);
+  process.exit(0);
 }
 
-if (!DRY) fs.writeFileSync(FILE, src);
-console.log(report.join('\n'));
-console.log(`\n${DRY ? '[dry] 将' : '已'}迁移 ${applied}/${SPECS.length} 个管理器`);
-
-// ------------------------------------------------------------------
-//  WeaponLoadoutManager 的说明
-// ------------------------------------------------------------------
-console.log(`
-注：WeaponLoadoutManager 未在本脚本内处理 —— 它不用 {v,d,c} 包装，
-    而是直接存 JSON 数组（storage.js:1108+）。格式不同，需要单独迁移。
-StorageManager 只有 clearSave/hasSave 两个方法、无 checksum，
-    它本来就只是 _safeStorage 的薄包装，不需要 VersionedStore。`);
+fs.writeFileSync(OUT, out);
+console.log(`written ${OUT}`);
+console.log(`  合计 ${out.split('\n').length} 行`);

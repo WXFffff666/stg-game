@@ -27,6 +27,7 @@ import vm from 'node:vm';
 import fs from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
+import { tsToScript } from './ts-strip.mjs';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
@@ -80,7 +81,7 @@ function loadStorageCore(localStorageImpl, extra = {}) {
   };
 
   const core = requireShim('storage-core');
-  return {
+  const coreExports = {
     safeStorage: core.createSafeStorage({
       storage: localStorageImpl,
       warn: () => {},
@@ -90,6 +91,34 @@ function loadStorageCore(localStorageImpl, extra = {}) {
     encodePayload: core.encodePayload,
     decodePayload: core.decodePayload,
   };
+
+  /*
+   * 同时把 __versionedStore 挂到 sandbox 上（v3.1.27）。
+   *
+   * 6 个存储管理器通过 _getStore() 读 window.__versionedStore 来构造
+   * VersionedStore 实例。真实运行时由 globals.ts 注入，这里必须补 ——
+   * 否则 _store() 返回 null，各管理器走内联回落，而回落的校验和函数
+   * 也在 versioned-store 里，会连锁失败。
+   */
+  const vsPath = path.join(root, 'src', 'data', 'versioned-store.ts');
+  const vsJs = ts.transpileModule(fs.readFileSync(vsPath, 'utf8'), {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+    fileName: 'versioned-store.ts',
+  }).outputText;
+  {
+    const mod = { exports: {} };
+    const fn = new Function('module', 'exports', 'require', 'window', 'console',
+      'btoa', 'atob', 'escape', 'unescape', 'encodeURIComponent', 'decodeURIComponent',
+      'Math', 'Number', 'Object', 'Array', 'JSON', 'isNaN', 'parseInt', 'parseFloat',
+      vsJs + '\n;return module.exports;');
+    const vsExports = fn(mod, mod.exports, () => ({}), win, console,
+      btoa, atob, escape, unescape, encodeURIComponent, decodeURIComponent,
+      Math, Number, Object, Array, JSON, isNaN, parseInt, parseFloat) || mod.exports;
+    win.__versionedStore = vsExports;
+    coreExports.__versionedStore = vsExports;
+  }
+
+  return coreExports;
 }
 
 function makeSandbox(localStorageImpl, extra = {}) {
@@ -104,9 +133,47 @@ function makeSandbox(localStorageImpl, extra = {}) {
   sandbox.window = sandbox; // storage.js exports to window.*
   // 注入存储底座（真实链路：runtime.ts 在 storage.js 之前完成注入）
   sandbox.__storageCore = loadStorageCore(localStorageImpl, extra);
+  /*
+   * 注入 6 个存储管理器的 TS 实现（v3.1.27）。
+   *
+   * storage.js 现在是纯门面：它从 window.__storageManagers 取实现再挂回
+   * window.X。真实运行时由 globals.ts 注入，这里必须手动补 ——
+   * 否则门面拿到空对象，LB.saveScore 就是 undefined（本轮踩到）。
+   *
+   * ⚠️ 必须在 vm.createContext 之后执行：loadStorageManagers 内部要用
+   * vm.runInContext，而它要求第一个参数是已 contextify 的对象
+   * （本轮踩过 ERR_INVALID_ARG_TYPE）。
+   */
   vm.createContext(sandbox);
+  sandbox.__storageManagers = loadStorageManagers(sandbox);
   vm.runInContext(storageSrc, sandbox);
   return sandbox;
+}
+
+/**
+ * 把 src/data/storage-managers.ts 剥成可执行脚本并装进给定沙箱。
+ *
+ * 用共享的 tsToScript（TypeScript transpiler）而不是手写正则 ——
+ * 多行返回类型注解、泛型、可选参数都会让正则失效（前几轮已踩过多次）。
+ */
+function loadStorageManagers(sandbox) {
+  const code = tsToScript(path.join(root, 'src/data/storage-managers.ts'), {
+    expose: [
+      'LeaderboardManager', 'UpgradeManager', 'AchievementManager',
+      'StatsManager', 'UnlockManager', 'SettingsManager',
+    ],
+  });
+  // 在**同一个**沙箱里执行：管理器的 __deps() 要读 sandbox 上的
+  // __storageCore / __versionedStore / GAME_CONFIG
+  vm.runInContext(code, sandbox, { filename: 'storage-managers.js' });
+  return {
+    LeaderboardManager: sandbox.LeaderboardManager,
+    UpgradeManager: sandbox.UpgradeManager,
+    AchievementManager: sandbox.AchievementManager,
+    StatsManager: sandbox.StatsManager,
+    UnlockManager: sandbox.UnlockManager,
+    SettingsManager: sandbox.SettingsManager,
+  };
 }
 
 function memoryLocalStorage() {

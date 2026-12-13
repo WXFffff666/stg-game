@@ -73,7 +73,26 @@ const {
 // ------------------------------------------------------------------
 function extractLegacyChecksum(sourceRel, marker) {
   const src = fs.readFileSync(path.join(root, sourceRel), 'utf8');
-  const start = src.indexOf(marker);
+
+  /*
+   * marker 形如 `_checksum: function (entries)`。迁到 TS 后参数带类型标注
+   * （`function (entries: any)`），精确匹配会失配。
+   *
+   * 做法：从 marker 里取出**方法名 + 参数名**，然后用宽松正则找
+   * `_checksum: function (entries<any>)`。比拼接正则可靠得多。
+   */
+  const m = marker.match(/^(\w+)\s*:\s*function\s*\(\s*(\w+)/);
+  let start = src.indexOf(marker);
+  if (start < 0 && m) {
+    const [, fnName, argName] = m;
+    const re = new RegExp(`${fnName}\\s*:\\s*function\\s*\\(\\s*${argName}[^)]*\\)`);
+    const hit = re.exec(src);
+    if (hit) start = hit.index;
+  }
+  if (start < 0 && m) {
+    // 最后兜底：只按方法名找（忽略参数名差异）
+    start = src.indexOf(`${m[1]}: function`);
+  }
   if (start < 0) throw new Error(`未找到 ${marker}`);
 
   // 定位到方法体
@@ -101,7 +120,9 @@ function extractLegacyChecksum(sourceRel, marker) {
 // ==================================================================
 {
   // 排行榜校验和
-  const legacyEntriesSrc = extractLegacyChecksum('src/legacy/storage.js', '_checksum: function (entries)');
+  // storage.js 的 6 个管理器已迁到 src/data/storage-managers.ts（v3.1.27），
+  // 校验和实现随之搬走 —— 对照基准改读新文件。
+  const legacyEntriesSrc = extractLegacyChecksum('src/data/storage-managers.ts', '_checksum: function (entries)');
   const legacyEntriesFn = new Function('entries', legacyEntriesSrc);
 
   const cases = [
@@ -132,7 +153,7 @@ function extractLegacyChecksum(sourceRel, marker) {
   if (!mismatch) ok(`checksumEntries 与 legacy 逐位一致（${cases.length} 组样本）`);
 
   // 升级校验和
-  const legacyUpSrc = extractLegacyChecksum('src/legacy/storage.js', '_checksum: function (data)');
+  const legacyUpSrc = extractLegacyChecksum('src/data/storage-managers.ts', '_checksum: function (data)');
   const legacyUpFn = new Function('data', legacyUpSrc);
 
   const upCases = [
@@ -175,15 +196,35 @@ function extractLegacyChecksum(sourceRel, marker) {
   // 统一用「先定位管理器作用域、再在范围内找 _checksum、只取回落分支的算术体」。
   // 不能直接用 `_checksum: function (achievements)` 全局搜 —— 多个管理器有同名
   // 签名，且 v3.1.11 起方法体前半段是委托（引用 _getStore，沙箱里未定义）。
-  const achFull = fs.readFileSync(path.join(root, 'src/legacy/storage.js'), 'utf8');
+  // storage.js 的 6 个管理器已迁到 src/data/storage-managers.ts（v3.1.27）。
+  // 读新文件，且要兼容两种管理器声明形态：
+  //   legacy: var X = {
+  //   TS:     export const X: Record<string, any> = {
+  const achFull = fs.readFileSync(path.join(root, 'src/data/storage-managers.ts'), 'utf8');
 
   function extractChecksumOfManager(managerVar, paramName) {
     const src2 = achFull;
-    const mgrAt = src2.indexOf(`var ${managerVar} = {`);
+    // 两种形态都试
+    let mgrAt = src2.indexOf(`var ${managerVar} = {`);
+    if (mgrAt < 0) {
+      const re = new RegExp(`(?:export\\s+)?const\\s+${managerVar}\\s*:[^=]*=\\s*\\{`);
+      const hit = re.exec(src2);
+      if (hit) mgrAt = hit.index;
+    }
     if (mgrAt < 0) throw new Error(`未找到 manager ${managerVar}`);
-    const nextMgr = src2.indexOf('\nvar ', mgrAt + 10);
+    // 下一个管理器起点（两种形态都要认）
+    const nextVar = src2.indexOf('\nvar ', mgrAt + 10);
+    const nextExport = src2.indexOf('\nexport const ', mgrAt + 10);
+    const candidates = [nextVar, nextExport].filter((v) => v > 0);
+    const nextMgr = candidates.length ? Math.min(...candidates) : -1;
     const scope = nextMgr > 0 ? src2.slice(mgrAt, nextMgr) : src2.slice(mgrAt);
-    const at = scope.indexOf(`_checksum: function (${paramName})`);
+    // 参数可能带类型标注
+    let at = scope.indexOf(`_checksum: function (${paramName})`);
+    if (at < 0) {
+      const re = new RegExp(`_checksum\\s*:\\s*function\\s*\\(\\s*${paramName}[^)]*\\)`);
+      const hit = re.exec(scope);
+      if (hit) at = hit.index;
+    }
     if (at < 0) throw new Error(`${managerVar} 里找不到 _checksum(${paramName})`);
     let i = scope.indexOf('{', at);
     let depth = 0;
