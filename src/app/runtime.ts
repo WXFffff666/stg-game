@@ -74,7 +74,6 @@ void codex;
 //   verify-config-global.mjs 断言"每个用到 GAME_CONFIG 的 legacy 模块都有垫片"。
 import '../legacy/faction-effects.js';
 import '../legacy/core.js';
-import '../legacy/pool-adapters.js'; // T40: legacy 池 -> 新架构 poolRegistry 的桥接(依赖 core.js 的 window.game)
 import '../legacy/storage.js';
 import '../legacy/enemies.js';
 import '../legacy/skills.js';
@@ -84,6 +83,7 @@ import '../legacy/secondary-factions.js'; // T36: 多流派附加系统(挂在 w
 
 import { bootstrapEngine } from '../engine/bootstrap';
 import { initSeasonPass } from '../features/season-pass';
+import { registerLegacyPoolAdapters } from '../engine/pool-adapters';
 
 /**
  * 在 legacy 全部就位之后应用引擎补丁并初始化赛季通行证。
@@ -94,4 +94,25 @@ import { initSeasonPass } from '../features/season-pass';
 export function startGameRuntime(): void {
   bootstrapEngine();
   initSeasonPass();
+
+  /*
+   * 注册 legacy 池桥接（v3.1.25 修的断链）。
+   *
+   * 必须在这里而不是 globals.ts：注册要读 window.game，而 window.game 由
+   * legacy core.js 在求值期创建 —— 那时 globals 早就执行完了。
+   * 本函数在所有 legacy import 之后调用，是唯一"game 一定已就绪"的时机。
+   *
+   * 为什么之前一直没注册：window.poolRegistry 从未赋值，桥接函数也从未被
+   * 调用，于是性能面板永远走回退分支，整个桥接层是死代码。三处都写好了、
+   * 就差这一行接线，且没有任何地方报错 —— 这类断链只能靠"追一遍调用链"发现。
+   */
+  try {
+    const ok = registerLegacyPoolAdapters();
+    if (!ok) {
+      console.warn('[runtime] legacy 池桥接未注册（window.game 或 poolRegistry 未就绪）');
+    }
+  } catch (e) {
+    // 桥接失败不阻止游戏启动：性能面板会走回退分支，游戏本身不受影响
+    console.warn('[runtime] legacy 池桥接抛错:', e);
+  }
 }

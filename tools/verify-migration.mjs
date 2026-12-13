@@ -31,6 +31,7 @@ const MIGRATED_MODULES = [
   { from: 'weapons.js', to: 'src/engine/weapons.ts', globalName: 'WeaponManager' },
   { from: 'items.js', to: 'src/engine/items.ts', globalName: 'ItemSpawner' },
   { from: 'player.js', to: 'src/engine/player.ts', globalName: 'Player' },
+  { from: 'pool-adapters.js', to: 'src/engine/pool-adapters.ts', globalName: 'registerLegacyPoolAdapters' },
 ];
 
 const REQUIRED_DOM_IDS = [

@@ -52,6 +52,8 @@ import { Bullet, BulletPatterns } from '../engine/bullets';
 import { WeaponManager, registerFusedWeapons, repairWeaponConfigDrift } from '../engine/weapons';
 import { BuffManager, Item, ItemSpawner, ActiveItemManager, createItem } from '../engine/items';
 import { Player, ShipDesigns } from '../engine/player';
+import { registerLegacyPoolAdapters } from '../engine/pool-adapters';
+import { poolRegistry, PoolRegistry } from '../pools/PoolRegistry';
 import { Registry } from '../sim/registry';
 import { shadowMirror } from '../sim/shadow-mirror';
 import { layerBinding, LayerBinding } from '../sim/layer-binding';
@@ -115,6 +117,25 @@ w.createItem = createItem;
 // 玩家实体与飞船美术表（legacy 按 window.Player 构造、按 window.ShipDesigns 取外观）
 w.Player = Player;
 w.ShipDesigns = ShipDesigns;
+
+/*
+ * 池注册表 —— 这是本轮发现的一处**断链**（v3.1.25）。
+ *
+ * src/pools/PoolRegistry.ts 早就实现了 PoolRegistry 与单例 poolRegistry，
+ * src/legacy/pool-adapters.js 也实现了把 legacy 池包装后注册进去的桥接，
+ * main.js 与 ui.js 的性能面板都会优先读 window.poolRegistry.listPools()。
+ *
+ * 但 **window.poolRegistry 从来没有被赋值**，而 registerLegacyPoolAdapters()
+ * 也**从来没有被调用** —— 于是整条链路是死的：性能面板永远走回退分支，
+ * 桥接层是纯粹的死代码。这类"三边都写好了、就差一行接线"的断链最难发现，
+ * 因为没有任何一处报错。
+ *
+ * ⚠️ 这里只挂 registry，**不调注册**：注册需要 window.game，而 window.game
+ * 由 legacy core.js 在求值期创建 —— core.js 晚于本模块执行。
+ * 实际注册在 runtime.ts 的 startGameRuntime 里（legacy 全部就位之后）。
+ */
+w.poolRegistry = poolRegistry;
+w.PoolRegistry = PoolRegistry;
 
 /*
  * weapons 的两步初始化 —— **必须在 GAME_CONFIG 注入之后显式调用**。
