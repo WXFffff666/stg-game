@@ -28,9 +28,11 @@ let errors = 0;
 function fail(msg) { console.error('FAIL:', msg); errors++; }
 function ok(msg) { console.log('OK:', msg); }
 
-const sec = read('src/legacy/secondary-factions.js');
+// secondary-factions 已迁到 src/engine/secondary-factions.ts（v3.1.26）。
+// 本门禁全是文本断言（常量值、方法名），迁移不改内容形态，只需换路径。
+const sec = read('src/engine/secondary-factions.ts');
 if (!sec) {
-  console.error('FAIL: src/legacy/secondary-factions.js 不存在');
+  console.error('FAIL: src/engine/secondary-factions.ts 不存在');
   process.exit(1);
 }
 

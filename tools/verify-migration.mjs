@@ -32,6 +32,7 @@ const MIGRATED_MODULES = [
   { from: 'items.js', to: 'src/engine/items.ts', globalName: 'ItemSpawner' },
   { from: 'player.js', to: 'src/engine/player.ts', globalName: 'Player' },
   { from: 'pool-adapters.js', to: 'src/engine/pool-adapters.ts', globalName: 'registerLegacyPoolAdapters' },
+  { from: 'secondary-factions.js', to: 'src/engine/secondary-factions.ts', globalName: 'SecondaryFactionSystem' },
 ];
 
 const REQUIRED_DOM_IDS = [

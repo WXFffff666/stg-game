@@ -1,52 +1,56 @@
 /**
- * ============================================================================
- * 多流派附加系统（T36）— src/legacy/secondary-factions.js
- * ============================================================================
- * 【需求】一架飞机不再只属于一个流派：本局内可付出「大额金币」或「击杀
- *   指定数量 Boss」的代价，把其他流派附加到当前飞机上，获得其部分被动效果。
+ * 附加流派系统（本局可叠加最多 3 个副流派）。
  *
- * 【系统结构】
- *   - SecondaryFactionSystem 单例挂载于 window.SecondaryFactionSystem
- *   - 解锁代价双路径（二选一达成即可解锁，见模块底部常量区）：
- *       路径 A：金币 2万 / 4万 / 8万（第 2 / 3 / 4 个附加流派递进）
- *       路径 B：Boss 击杀数 3 / 6 / 9（任一达成即免费解锁）
- *   - 附加流派的被动效果以 PASSIVE_SCALE（默认 0.5）衰减后叠加到玩家身上，
- *     仅叠加、绝不覆盖主流派效果（不触碰 player._baseStats / applyFaction）。
+ * TS 化说明（v3.1.26）：原先在 src/legacy/secondary-factions.js（341 行）。
  *
- * 【效果来源】
- *   - baseStats：window.GAME_CONFIG.FACTIONS[fid].baseStats（所有流派均有）
- *   - corePassive：优先读 window.FACTION_SYSTEM[fid].corePassive（若并行
- *     worker 在 skills.js 侧暴露该全局），回退读 FACTIONS[fid].corePassive；
- *     两者皆无则仅应用 baseStats 衰减（文档化决策：skills.js 内部
- *     FACTION_SYSTEM 为模块私有，未暴露时无法取到核心被动数值）。
- *   - 附加流派「专属主动战技」不注册：技能系统 learnedSkills 为整数栈数、
- *     无 0.5 倍率半强度注册机制（文档化决策：本系统仅应用被动数值，
- *     避免半强度主动技能造成数值/UI 不一致）。
+ * 迁移方式：**程序化转换，不手写**（见 tools/migrate-secondary-factions.mjs）。
+ * 含模块常量（数量上限 / 被动衰减 / 解锁代价与阈值）+ 9 个工具函数 +
+ * 1 个构造器 SecondaryFactionSystem，逻辑一行未改。
  *
- * 【金币通道】
- *   - 读取：window._getInRunGold()（main.js 已暴露）
- *   - 扣款：依次尝试 window.addInRunGold / window._addInRunGold /
- *     window._spendInRunGold（并行 worker 需在 main.js 暴露其一）；
- *     均不存在时金币路径解锁失败并 console.warn（Boss 路径不受影响）。
+ * 设计要点（原实现如此，迁移不改）：
+ *   · 副流派被动按 PASSIVE_SCALE(0.5) 衰减 —— 只获得一半数值
+ *   · 解锁有**双路径**：金币（20000/40000/80000）或 Boss 击杀数（3/6/9）
+ *   · 乘数型字段（attack/attackSpeed/critMult/bulletSize/spreadMult）
+ *     要转成 multiply 增量 ((v-1)*scale)，不能直接当 add
  *
- * 【Boss 击杀计数】
- *   - 钩子优先：notifyBossKilled() 由并行 worker 在 main.js 的
- *     bossKillsThisRun++ 处调用；
- *   - 兼容自读：window.game._bossKills || 0（若 worker 接线了该字段）。
- * ============================================================================
+ * 运行时依赖（config / game / factionSystem / 金币访问器 / 选中的主流派）
+ * 全部收敛到 __deps()。
  */
 
-// @config-shim —— 见 tools/add-config-shim.mjs
-// GAME_CONFIG 已迁到 src/data/game-config.ts（ES 模块导出）。本模块在**求值期**
-// 就要读它（顶层 IIFE），而 runtime.ts 的 window.GAME_CONFIG 注入因 ES 静态
-// import 提升永远晚于本模块。这里从 window 取成模块级变量，让所有裸引用
-// 指向同一个对象，与注入时机无关。
-var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
+/**
+ * 运行时依赖的单一取用点。
+ *
+ * 这些是 legacy 注入的全局（window.*），TS 的 Window 类型里没有它们。
+ * 包一层既满足类型检查，也把"全局耦合"集中到可搜索、可替换的点。
+ *
+ * 注意金币访问器有多个别名（addInRunGold / _addInRunGold），
+ * 它们在 main.js 里是闭包内函数，需要被显式暴露到 window —— 这里按
+ * 优先级取第一个可用的，取不到时下游会走"金币路径失败、Boss 路径不受影响"。
+ */
+function __deps(): {
+  config: any;
+  game: any;
+  factionSystem: any;
+  selectedFaction: any;
+  playerEntity: any;
+  getInRunGold: any;
+  addInRunGold: any;
+  spendInRunGold: any;
+} {
+  const w = window as unknown as Record<string, any>;
+  return {
+    config: w.GAME_CONFIG,
+    game: w.game,
+    factionSystem: w.FACTION_SYSTEM,
+    selectedFaction: w._selectedFaction,
+    playerEntity: w.playerEntity,
+    getInRunGold: w._getInRunGold,
+    addInRunGold: w.addInRunGold || w._addInRunGold,
+    spendInRunGold: w._spendInRunGold,
+  };
+}
 
-(function () {
-  'use strict';
-
-  // ==========================================================================
+// ==========================================================================
   // 模块常量（可调，中文注释）
   // ==========================================================================
   // 附加流派数量上限（本局最多可附加 MAX_SECONDARY_FACTIONS 个流派）
@@ -61,7 +65,7 @@ var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
   var PLAYER_BASE_SPEED = 280;
 
   // baseStats 中围绕 1.0 的「乘数型」字段 → 转 multiply 增量（(v-1)*scale）
-  var MULTIPLIER_STATS = {
+  var MULTIPLIER_STATS: Record<string, any> = {
     attack: true,
     attackSpeed: true,
     critMult: true,
@@ -74,79 +78,79 @@ var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
   // ==========================================================================
   // 工具函数
   // ==========================================================================
-  function _has(obj, key) {
+  function _has(obj: any, key: any) {
     return obj && Object.prototype.hasOwnProperty.call(obj, key);
   }
 
-  function _isNumber(v) {
+  function _isNumber(v: any) {
     return typeof v === 'number' && isFinite(v);
   }
 
-  /** 读取当前玩家引用（game.player 为主，window.playerEntity 兼容）。 */
+  /** 读取当前玩家引用（game.player 为主，(__deps().playerEntity) 兼容）。 */
   function _getPlayer() {
-    if (window.game && window.game.player) return window.game.player;
-    if (window.playerEntity) return window.playerEntity;
+    if ((__deps().game) && (__deps().game).player) return (__deps().game).player;
+    if ((__deps().playerEntity)) return (__deps().playerEntity);
     return null;
   }
 
-  /** 读取主流派 id：player.factionId → game._factionId → window._selectedFaction。 */
+  /** 读取主流派 id：player.factionId → game._factionId → (__deps().selectedFaction)。 */
   function _readMainFactionId() {
     var p = _getPlayer();
     if (p && p.factionId) return p.factionId;
-    if (window.game && window.game._factionId) return window.game._factionId;
-    if (window._selectedFaction) return window._selectedFaction;
+    if ((__deps().game) && (__deps().game)._factionId) return (__deps().game)._factionId;
+    if ((__deps().selectedFaction)) return (__deps().selectedFaction);
     return null;
   }
 
   /** 读取本局金币（main.js 暴露的只读访问器，不存在时返回 0）。 */
   function _getGold() {
-    return (typeof window._getInRunGold === 'function') ? window._getInRunGold() : 0;
+    return (typeof (__deps().getInRunGold) === 'function') ? (__deps().getInRunGold)() : 0;
   }
 
   /**
    * 扣款：依次尝试已知扣款通道。main.js 的 addInRunGold 为闭包内函数，
-   * 并行 worker 需将其暴露为 window.addInRunGold（或等价函数）。
+   * 并行 worker 需将其暴露为 (__deps().addInRunGold)（或等价函数）。
    * 均不存在时返回 false（金币路径解锁失败，Boss 路径不受影响）。
    */
-  function _spendGold(n) {
+  function _spendGold(n: any) {
     var amount = Math.floor(n);
-    if (typeof window.addInRunGold === 'function') {
-      window.addInRunGold(-amount);
+    if (typeof (__deps().addInRunGold) === 'function') {
+      (__deps().addInRunGold)(-amount);
       return true;
     }
-    if (typeof window._addInRunGold === 'function') {
-      window._addInRunGold(-amount);
+    if (typeof (__deps().addInRunGold) === 'function') {
+      (__deps().addInRunGold)(-amount);
       return true;
     }
-    if (typeof window._spendInRunGold === 'function') {
-      window._spendInRunGold(amount);
+    if (typeof (__deps().spendInRunGold) === 'function') {
+      (__deps().spendInRunGold)(amount);
       return true;
     }
-    console.warn('[SecondaryFactionSystem] 无可用金币扣款通道（window.addInRunGold 未接线），金币路径解锁失败');
+    console.warn('[SecondaryFactionSystem] 无可用金币扣款通道（(__deps().addInRunGold) 未接线），金币路径解锁失败');
     return false;
   }
 
-  /** 读取本局 Boss 击杀数：钩子计数优先，兼容自读 window.game._bossKills。 */
-  function _getBossKills(sys) {
-    var fromGame = (window.game && window.game._bossKills) || 0;
+  /** 读取本局 Boss 击杀数：钩子计数优先，兼容自读 (__deps().game)._bossKills。 */
+  function _getBossKills(sys: any) {
+    var fromGame = ((__deps().game) && (__deps().game)._bossKills) || 0;
     return Math.max(sys.bossKillsTracked, fromGame);
   }
 
   /**
    * 获取流派的核心被动 effects 数组。
-   * 优先级：window.FACTION_SYSTEM[fid].corePassive.effects（skills.js 数据，
-   * 并行 worker 暴露后可用）→ GAME_CONFIG.FACTIONS[fid].corePassive.effects。
+   * 优先级：(__deps().factionSystem)[fid].corePassive.effects（skills.js 数据，
+   * 并行 worker 暴露后可用）→ (__deps().config).FACTIONS[fid].corePassive.effects。
    * 均不可得返回 null（仅应用 baseStats 衰减）。
    */
-  function _getCorePassiveEffects(fid) {
+  function _getCorePassiveEffects(fid: any) {
     try {
-      if (window.FACTION_SYSTEM && window.FACTION_SYSTEM[fid] &&
-          window.FACTION_SYSTEM[fid].corePassive &&
-          Array.isArray(window.FACTION_SYSTEM[fid].corePassive.effects)) {
-        return window.FACTION_SYSTEM[fid].corePassive.effects;
+      if ((__deps().factionSystem) && (__deps().factionSystem)[fid] &&
+          (__deps().factionSystem)[fid].corePassive &&
+          Array.isArray((__deps().factionSystem)[fid].corePassive.effects)) {
+        return (__deps().factionSystem)[fid].corePassive.effects;
       }
-      var fCfg = window.GAME_CONFIG && window.GAME_CONFIG.FACTIONS &&
-        window.GAME_CONFIG.FACTIONS[fid];
+      var fCfg = (__deps().config) && (__deps().config).FACTIONS &&
+        (__deps().config).FACTIONS[fid];
       if (fCfg && fCfg.corePassive && Array.isArray(fCfg.corePassive.effects)) {
         return fCfg.corePassive.effects;
       }
@@ -164,10 +168,10 @@ var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
    * @param {string} fid 附加流派 id
    * @returns {Array} mods 数组 [{ stat, op, value }]，可直接交给 player.applyStatModifiers
    */
-  function _buildFactionMods(fid) {
-    var mods = [];
-    var fCfg = window.GAME_CONFIG && window.GAME_CONFIG.FACTIONS &&
-      window.GAME_CONFIG.FACTIONS[fid];
+  function _buildFactionMods(fid: any) {
+    var mods: any[] = [];
+    var fCfg = (__deps().config) && (__deps().config).FACTIONS &&
+      (__deps().config).FACTIONS[fid];
     if (!fCfg || !fCfg.baseStats) return mods;
 
     var base = fCfg.baseStats;
@@ -210,7 +214,7 @@ var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
   // ==========================================================================
   // SecondaryFactionSystem
   // ==========================================================================
-  function SecondaryFactionSystem() {
+  const SecondaryFactionSystem: any = function (this: any) {
     /** 本机主流派 id（对局开始后自动同步，未开始为 null）。 */
     this.mainFactionId = null;
     /** 已附加流派 id 数组（长度 ≤ MAX_SECONDARY_FACTIONS）。 */
@@ -236,10 +240,10 @@ var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
   };
 
   /** 流派是否可附加（合法且非主流派且未附加）。 */
-  SecondaryFactionSystem.prototype._canAddFaction = function (factionId) {
+  SecondaryFactionSystem.prototype._canAddFaction = function (factionId: any) {
     if (!factionId) return false;
-    if (!window.GAME_CONFIG || !window.GAME_CONFIG.FACTIONS ||
-        !window.GAME_CONFIG.FACTIONS[factionId]) return false;
+    if (!(__deps().config) || !(__deps().config).FACTIONS ||
+        !(__deps().config).FACTIONS[factionId]) return false;
     if (this.mainFactionId && factionId === this.mainFactionId) return false;
     return this.secondaryFactions.indexOf(factionId) === -1;
   };
@@ -253,7 +257,7 @@ var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
    *   - goldNeeded/bossNeeded：本槽位所需代价（已达上限时返回 0/0 表示不可解锁）
    *   - goldProgress/bossProgress：0~1 进度（用于 UI 进度条）
    */
-  SecondaryFactionSystem.prototype.canUnlock = function (factionId) {
+  SecondaryFactionSystem.prototype.canUnlock = function (factionId: any) {
     var slot = this._nextSlot();
     var invalid = slot < 0 || !this._canAddFaction(factionId);
     var goldNeeded = invalid ? 0 : UNLOCK_GOLD_COSTS[slot];
@@ -288,7 +292,7 @@ var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
    * @param {string} factionId
    * @returns {boolean} 解锁成功返回 true
    */
-  SecondaryFactionSystem.prototype.unlock = function (factionId) {
+  SecondaryFactionSystem.prototype.unlock = function (factionId: any) {
     this.refresh();
     var slot = this._nextSlot();
     if (slot < 0 || !this._canAddFaction(factionId)) return false;
@@ -322,7 +326,7 @@ var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
    * 幂等：同一 player 上每个流派只应用一次（_applied + _playerRef 追踪）。
    * @param {object} player - 玩家实体（需有 applyStatModifiers 方法）
    */
-  SecondaryFactionSystem.prototype.applyEffects = function (player) {
+  SecondaryFactionSystem.prototype.applyEffects = function (player: any) {
     if (!player || typeof player.applyStatModifiers !== 'function') return;
 
     // player 引用变化（新对局）→ 重置应用追踪
@@ -344,7 +348,7 @@ var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
 
   /**
    * Boss 击杀钩子：由并行 worker 在 main.js 的 bossKillsThisRun++ 处调用。
-   * 若 main.js 侧无法接线，也可将计数写入 window.game._bossKills（自读兼容）。
+   * 若 main.js 侧无法接线，也可将计数写入 (__deps().game)._bossKills（自读兼容）。
    */
   SecondaryFactionSystem.prototype.notifyBossKilled = function () {
     this.bossKillsTracked++;
@@ -371,8 +375,19 @@ var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
   };
 
   // ==========================================================================
-  // 挂载单例（并行 worker 通过 window.SecondaryFactionSystem 访问）
+  // 挂载单例（并行 worker 通过 ((window as any).SecondaryFactionSystem) 访问）
   // ==========================================================================
   _instance = new SecondaryFactionSystem();
-  window.SecondaryFactionSystem = _instance;
-})();
+
+/**
+ * 附加流派系统单例。
+ *
+ * 命名说明：内部构造器保留原名 SecondaryFactionSystem（它用 prototype 挂方法，
+ * 改名要连带改三处，容易互相踩），**导出的单例**用 SecondaryFactionSystemInstance
+ * 避开同名冲突。对外仍通过 window.SecondaryFactionSystem 访问（globals.ts 挂载），
+ * legacy 调用方无感。
+ *
+ * 原实现在 IIFE 末尾做 `window.SecondaryFactionSystem = _instance`，
+ * 迁移后改为模块级导出 —— 因为 `export` 只能出现在模块顶层。
+ */
+export const SecondaryFactionSystemInstance = _instance;

@@ -79,7 +79,6 @@ import '../legacy/enemies.js';
 import '../legacy/skills.js';
 import '../legacy/ui.js';
 import '../legacy/main.js';
-import '../legacy/secondary-factions.js'; // T36: 多流派附加系统(挂在 window.SecondaryFactionSystem)
 
 import { bootstrapEngine } from '../engine/bootstrap';
 import { initSeasonPass } from '../features/season-pass';

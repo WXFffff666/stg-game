@@ -53,6 +53,7 @@ import { WeaponManager, registerFusedWeapons, repairWeaponConfigDrift } from '..
 import { BuffManager, Item, ItemSpawner, ActiveItemManager, createItem } from '../engine/items';
 import { Player, ShipDesigns } from '../engine/player';
 import { registerLegacyPoolAdapters } from '../engine/pool-adapters';
+import { SecondaryFactionSystemInstance } from '../engine/secondary-factions';
 import { poolRegistry, PoolRegistry } from '../pools/PoolRegistry';
 import { Registry } from '../sim/registry';
 import { shadowMirror } from '../sim/shadow-mirror';
@@ -136,6 +137,15 @@ w.ShipDesigns = ShipDesigns;
  */
 w.poolRegistry = poolRegistry;
 w.PoolRegistry = PoolRegistry;
+
+/*
+ * 附加流派系统单例。
+ *
+ * legacy 侧按 window.SecondaryFactionSystem 访问。迁移后模块导出的名字是
+ * SecondaryFactionSystemInstance（避开与内部构造器同名），这里挂回 legacy
+ * 期望的全局名，调用方无感。
+ */
+w.SecondaryFactionSystem = SecondaryFactionSystemInstance;
 
 /*
  * weapons 的两步初始化 —— **必须在 GAME_CONFIG 注入之后显式调用**。
