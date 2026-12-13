@@ -122,7 +122,7 @@ if (badRarity.length) fail(`稀有度非法: ${badRarity.map((w) => `${w.id}->${
 else ok('稀有度合法');
 
 function weaponsJsOf(rootDir) {
-  return fs.readFileSync(path.join(rootDir, 'src/legacy/weapons.js'), 'utf8');
+  return fs.readFileSync(path.join(rootDir, 'src/engine/weapons.ts'), 'utf8');
 }
 
 // ---- 汇总 ----

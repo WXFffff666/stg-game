@@ -25,6 +25,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import ts from 'typescript';
 import { fileURLToPath } from 'node:url';
 
 /**
@@ -56,7 +57,8 @@ function exposeConfigGlobally(src) {
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const CONFIG_PATH = path.join(ROOT, 'src', 'data', 'game-config.ts');
-const WEAPONS_PATH = path.join(ROOT, 'src', 'legacy', 'weapons.js');
+// weapons 已迁到 src/engine/weapons.ts（v3.1.21）
+const WEAPONS_PATH = path.join(ROOT, 'src', 'engine', 'weapons.ts');
 const SKILLS_PATH = path.join(ROOT, 'src', 'legacy', 'skills.js');
 
 let failures = 0;
@@ -81,16 +83,47 @@ if (!C || typeof C !== 'object') {
   process.exit(1);
 }
 
-// ---------- 2. 加载 weapons.js(触发 registerFusedWeapons) ----------
-const baseWeaponIds = new Set(Object.keys(C.WEAPONS)); // 基础 config.js 快照
+// ---------- 2. 加载 weapons（触发 registerFusedWeapons） ----------
+//
+// weapons.js 已迁到 src/engine/weapons.ts（v3.1.21）。它是 ES 模块，
+// 不能直接塞进 vm。改用 transpile 后以 CommonJS 方式执行 ——
+// 这样 registerFusedWeapons 的求值期副作用（往 GAME_CONFIG.WEAPONS
+// 追加融合武器）依然会触发，而 C 是同一个对象引用，改动可见。
+const baseWeaponIds = new Set(Object.keys(C.WEAPONS)); // 基础 config 快照
 const weaponsSrc = fs.readFileSync(WEAPONS_PATH, 'utf8');
-const gameSandbox = { window: { GAME_CONFIG: C }, GAME_CONFIG: C, console };
-vm.createContext(gameSandbox);
-try {
-  vm.runInContext(weaponsSrc, gameSandbox, { filename: 'weapons.js' });
-} catch (err) {
-  console.error('FAIL: weapons.js 无法在沙箱中加载: ' + String(err).split('\n')[0]);
-  process.exit(1);
+{
+  const js = ts.transpileModule(weaponsSrc, {
+    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.CommonJS },
+    fileName: 'weapons.ts',
+  }).outputText;
+  const mod = { exports: {} };
+  // weapons.ts 的 __deps() 会读 window.*，所以沙箱要提供 window
+  const win = {
+    GAME_CONFIG: C,
+    BulletPatterns: {}, ParticleSystem: {}, FACTION_BULLET_MODS: {},
+    frenzy: null, _skillManagerRef: null, __layerBinding: null,
+    tryExpandWeaponSlots: () => false, getWeaponSlotCap: () => 6,
+    homingTargets: null, performance: { now: () => 0 },
+    setTimeout: () => 0, clearTimeout: () => {},
+  };
+  win.window = win;
+  try {
+    const fn = new Function('module', 'exports', 'require', 'window', 'console',
+      'Math', 'Object', 'Array', 'JSON', 'Number', 'String', 'Boolean', 'Date', 'Set', 'Map', 'Error',
+      js + '\n;return module.exports;');
+    const mod2 = fn(mod, mod.exports, () => ({}), win, console,
+      Math, Object, Array, JSON, Number, String, Boolean, Date, Set, Map, Error) || mod.exports;
+    /*
+     * weapons 的两个初始化步骤已改成**导出函数**（不再是求值期 IIFE）——
+     * 因为 ES 模块求值顺序会让它们在 GAME_CONFIG 注入前跑，导致白屏。
+     * 这里必须显式调用，且顺序不能反：先注册融合武器，再修配置漂移。
+     */
+    if (typeof mod2.registerFusedWeapons === 'function') mod2.registerFusedWeapons();
+    if (typeof mod2.repairWeaponConfigDrift === 'function') mod2.repairWeaponConfigDrift();
+  } catch (err) {
+    console.error('FAIL: weapons 无法加载: ' + String(err && err.message || err).split('\n')[0]);
+    process.exit(1);
+  }
 }
 
 const recipes = C.FUSION_RECIPES;

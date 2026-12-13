@@ -19,7 +19,7 @@ const read = (p) => {
 };
 
 const configSrc = read('src/data/game-config.ts');
-const weaponsSrc = read('src/legacy/weapons.js');
+const weaponsSrc = read('src/engine/weapons.ts');
 const enemiesSrc = read('src/legacy/enemies.js');
 const skillsSrc = read('src/legacy/skills.js');
 const massExt = read('src/engine/mass-content-ext.ts');
@@ -31,7 +31,7 @@ function ok(msg) { console.log('OK:', msg); }
 // --- 1. _fireWeapon 的 case 集合 ---
 function extractFireWeaponCases(src) {
   const cases = new Set();
-  const fnStart = src.indexOf('_fireWeapon(weaponId, cfg, stats) {');
+  const fnStart = src.search(/_fireWeapon\s*\([^)]*\)\s*\{/);
   if (fnStart === -1) return cases;
   const body = src.slice(fnStart);
   const sw = body.match(/switch \(cfg\.pattern\) \{([\s\S]*?)\n      \}/);

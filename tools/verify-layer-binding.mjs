@@ -180,14 +180,22 @@ const { LAYER_BY_KIND_SUBTYPE, LAYER_DEFAULT_BY_KIND } = LT;
     ['src/legacy/items.js', 'Item'],
     ['src/legacy/items.js', '_WingmanDrone'],
     ['src/legacy/player.js', 'Player'],
-    ['src/legacy/weapons.js', 'OrbitalDrone'],
-    ['src/legacy/weapons.js', 'ArcParticle'],
+    ['src/engine/weapons.ts', 'OrbitalDrone'],
+    ['src/engine/weapons.ts', 'ArcParticle'],
   ];
   let miss = 0;
   for (const [rel, subtype] of REWRITTEN) {
     const src = fs.readFileSync(path.join(root, rel), 'utf8');
-    const re = new RegExp(`__layerBinding[\\s\\S]{0,80}layerFor\\(this, '${subtype.replace(/[_$]/g, '\\$&')}'\\)`);
-    if (!re.test(src)) { fail(`${rel} 未对 ${subtype} 使用 __layerBinding.layerFor`); miss++; }
+    /*
+     * 允许两种取用方式（判据锁行为，不锁写法）：
+     *   原： __layerBinding      .layerFor(this, 'X')
+     *   迁移后（weapons.ts）：  （__deps().layerBinding）.layerFor(this, 'X')
+     * 两者语义相同 —— 都是"从层表取该构造类的层"。
+     */
+    const re = new RegExp(
+      `(?:__layerBinding|__deps\\(\\)\\.layerBinding)[^\\n]{0,80}?layerFor\\(this, '${subtype.replace(/[_$]/g, '\\$&')}'\\)`,
+    );
+    if (!re.test(src)) { fail(`${rel} 未对 ${subtype} 使用 layerFor`); miss++; }
   }
   if (!miss) ok(`已改写 ${REWRITTEN.length} 处均经 __layerBinding.layerFor 取值`);
 }

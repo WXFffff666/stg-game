@@ -39,9 +39,10 @@ if (!GAME_CONFIG) {
   process.exit(1);
 }
 
-// ---- Build the set of known weapon ids (config + weapons.js registered fused weapons) ----
+// ---- Build the set of known weapon ids (config + weapons 注册的融合武器) ----
 const allWeaponIds = new Set(Object.keys(GAME_CONFIG.WEAPONS || {}));
-const weaponsSrc = readFileSync(path.join(SRC, 'weapons.js'), 'utf8');
+// weapons.js 已迁到 src/engine/weapons.ts（v3.1.21）
+const weaponsSrc = readFileSync(path.join(ROOT, 'src', 'engine', 'weapons.ts'), 'utf8');
 for (const m of weaponsSrc.matchAll(/W\.(\w+)\s*=\s*\{/g)) allWeaponIds.add(m[1]);
 
 const allSkillIds = new Set((GAME_CONFIG.SKILLS || []).map((s) => s.id));

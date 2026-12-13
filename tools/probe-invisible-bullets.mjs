@@ -160,8 +160,7 @@ sb.document.getElementById = (id) => {
 const LOAD_FILES = [
   'src/data/game-config.ts',
   'src/legacy/homing.js', 'src/legacy/core.js', 'src/legacy/particles.js',
-  'src/legacy/player.js', 'src/legacy/bullets.js', 'src/legacy/weapons.js',
-  'src/legacy/enemies.js', 'src/legacy/obstacles.js', 'src/legacy/items.js',
+  'src/legacy/player.js', 'src/legacy/bullets.js', 'src/legacy/enemies.js', 'src/legacy/obstacles.js', 'src/legacy/items.js',
 ];
 const skipped = [];
 for (const f of LOAD_FILES) {

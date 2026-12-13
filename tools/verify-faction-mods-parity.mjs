@@ -95,9 +95,16 @@ if (newTable && BULLET_MOD_FIELDS) {
 
 // ---- 5. 接线未断 ----
 {
-  const weaponsSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/legacy/weapons.js'), 'utf8');
-  assert(/window\.FACTION_BULLET_MODS/.test(weaponsSrc),
-    'weapons.js 仍从 window.FACTION_BULLET_MODS 读取（接线契约未变）');
+  const weaponsSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/engine/weapons.ts'), 'utf8');
+  /*
+   * 接线契约：weapons 必须从全局表取流派修正。
+   *
+   * 迁移到 TS 后全局依赖收敛到了 __deps()，所以取法变成
+   * `__deps().factionMods`（内部仍读 window.FACTION_BULLET_MODS）。
+   * 两者语义相同，都要认 —— 判据应锁"从全局表读"，不锁具体写法。
+   */
+  assert(/window\.FACTION_BULLET_MODS/.test(weaponsSrc) || /factionMods:\s*w\.FACTION_BULLET_MODS/.test(weaponsSrc),
+    'weapons 从全局 FACTION_BULLET_MODS 读取（接线契约未变）')
 
   const runtimeSrc = fs.readFileSync(path.join(REPO_ROOT, 'src/app/runtime.ts'), 'utf8');
   assert(/FACTION_BULLET_MODS/.test(runtimeSrc),

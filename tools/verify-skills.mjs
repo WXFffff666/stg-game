@@ -20,7 +20,7 @@ const read = (p) => {
 const configSrc = read('src/data/game-config.ts');
 const skillsSrc = read('src/legacy/skills.js');
 const massExt = read('src/engine/mass-content-ext.ts');
-const weaponsSrc = read('src/legacy/weapons.js');
+const weaponsSrc = read('src/engine/weapons.ts');
 
 let errors = 0;
 function fail(msg) { console.error('FAIL:', msg); errors++; }

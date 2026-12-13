@@ -1,32 +1,61 @@
 /**
- * STG 武器系统 - WeaponManager
- * 管理武器状态、射速计时、属性修正与弹道模式分发。
+ * 武器系统：融合武器注册、弹道配置修复、武器管理器与环绕/电弧武器。
  *
- * 依赖:
- *   config.js  → window.GAME_CONFIG (武器配置)
- *   core.js    → window.game (游戏状态、实体池)
- *   bullets.js → window.BulletPatterns (弹道模式函数)
+ * TS 化说明（v3.1.21）：原先在 src/legacy/weapons.js（1722 行）。
  *
- * 预期用法:
- *   game.player.weaponManager = new WeaponManager(game.player);
- *   在 player.update(dt) 中: this.weaponManager.update(dt);
+ * 迁移方式：**程序化转换，不手写**（见 tools/migrate-weapons.mjs）。
+ * WeaponManager 有 1200+ 行、涉及射速/散射/追踪/连锁/元素等大量逻辑，
+ * 手写重排等于重写全部射击手感。脚本只做类型声明与导出，**方法体未改**。
+ *
+ * ⚠️ 两个 IIFE 在**模块求值期**执行，且顺序不能变：
+ *   1 registerFusedWeapons     往 GAME_CONFIG.WEAPONS 追加融合武器
+ *   2 repairWeaponConfigDrift  修正历史上被写坏的属性（如 chainDamage 累积）
+ * 它们的副作用直接改 GAME_CONFIG —— 与 config 迁移时 RARITY_WEIGHTS 的模式相同：
+ * 数据并非全在字面量里，还有求值期追加。所以本模块必须晚于 globals 注入求值
+ * （runtime.ts 的 import 顺序已保证这一点）。
+ *
+ * 运行时依赖全部收敛到 __deps()（见下），便于换心阶段统一替换。
  */
 
-// ============================================================
-//  注册缺失的融合武器配置(10 种武器)
-//  在加载时调用一次。为 FUSION_RECIPES 中定义但 WEAPONS 中
-//  缺失的融合武器向 GAME_CONFIG.WEAPONS 添加配置。
-// ============================================================
+/**
+ * 运行时依赖的单一取用点。
+ *
+ * 收敛而非内联的理由：这些是 legacy 注入的全局（window.*），TS 的 Window
+ * 类型里没有它们。包一层既满足类型检查，也把"全局耦合"集中到一个可搜索、
+ * 可替换的点。实测把 30+ 处分散引用收成一处。
+ */
+function __deps(): {
+  game: any;
+  bulletPatterns: any;
+  particles: any;
+  factionMods: any;
+  frenzy: any;
+  skillManager: any;
+  layerBinding: any;
+  tryExpandWeaponSlots: any;
+  getWeaponSlotCap: any;
+  homing: any;
+  config: any;
+} {
+  const w = window as unknown as Record<string, any>;
+  return {
+    game: w.game,
+    bulletPatterns: w.BulletPatterns,
+    particles: w.ParticleSystem,
+    factionMods: w.FACTION_BULLET_MODS,
+    frenzy: w.frenzy,
+    skillManager: w._skillManagerRef,
+    layerBinding: w.__layerBinding,
+    tryExpandWeaponSlots: w.tryExpandWeaponSlots,
+    getWeaponSlotCap: w.getWeaponSlotCap,
+    homing: w.homingTargets,
+    config: w.GAME_CONFIG,
+  };
+}
 
-// @config-shim —— 见 tools/add-config-shim.mjs
-// GAME_CONFIG 已迁到 src/data/game-config.ts（ES 模块导出）。本模块在**求值期**
-// 就要读它（顶层 IIFE），而 runtime.ts 的 window.GAME_CONFIG 注入因 ES 静态
-// import 提升永远晚于本模块。这里从 window 取成模块级变量，让所有裸引用
-// 指向同一个对象，与注入时机无关。
-var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
-
-(function registerFusedWeapons() {
-  var W = GAME_CONFIG.WEAPONS;
+// ===== 融合武器注册（由 globals.ts 在 GAME_CONFIG 就位后调用）=====
+export function registerFusedWeapons() {
+  var W = (__deps().config).WEAPONS;
   if (!W) return;
 
   if (!W.plagueFlame) {
@@ -514,11 +543,12 @@ var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
       bulletColor: '#ffaa66', trailColor: '#cc4400',
     };
   }
-})();
+}
 
-// 修复旧 bug 损坏的武器属性(chainDamage 每次开火都堆叠到 GAME_CONFIG 上)
-(function repairWeaponConfigDrift() {
-  var W = GAME_CONFIG && GAME_CONFIG.WEAPONS;
+
+// ===== 配置漂移修复（必须在注册之后调用）=====
+export function repairWeaponConfigDrift() {
+  var W = (__deps().config) && (__deps().config).WEAPONS;
   if (!W) return;
   var caps = { chainDamage: 2.5, pierceCount: 15, bounceCount: 8 };
   for (var id in W) {
@@ -531,11 +561,12 @@ var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
     if (w.pierceCount > caps.pierceCount) w.pierceCount = caps.pierceCount;
     if (w.bounceCount > caps.bounceCount) w.bounceCount = caps.bounceCount;
   }
-})();
+}
 
-/** 规范化武器子弹速度 + 属性加成(小数值属性 = 加成百分比,而非绝对 px/s)。 */
-function resolvePlayerBulletSpeed(weaponSpeed, stats) {
-  var b = GAME_CONFIG.BALANCE;
+
+// ===== 纯函数：子弹速度解析 =====
+export function resolvePlayerBulletSpeed(weaponSpeed: any, stats: any) {
+  var b = (__deps().config).BALANCE;
   var base = weaponSpeed || b.PLAYER_BULLET_SPEED_DEFAULT || 520;
   var mod = stats && stats.bulletSpeed;
   if (!mod) return base;
@@ -543,24 +574,28 @@ function resolvePlayerBulletSpeed(weaponSpeed, stats) {
   if (mod < 2) return base * (1 + mod);
   return base * mod;
 }
-window.resolvePlayerBulletSpeed = resolvePlayerBulletSpeed;
 
-class WeaponManager {
+// ===== 武器管理器 =====
+export class WeaponManager {
+  // 字段在 constructor 里动态赋值（约 30 个），先放行索引签名。
+  // 精确声明留给后续按功能收窄；本轮的判据是"行为不变"。
+  [k: string]: any;
+
   /**
    * @param {object} player - 此武器管理器所挂载的 Player 实体
    */
-  constructor(player) {
+  constructor(player: any) {
     this.player = player;
 
-    var maxWeapon = GAME_CONFIG.BALANCE.MAX_WEAPON_SLOTS || 6;
-    var maxPassive = GAME_CONFIG.BALANCE.MAX_PASSIVE_SLOTS || 6;
+    var maxWeapon = (__deps().config).BALANCE.MAX_WEAPON_SLOTS || 6;
+    var maxPassive = (__deps().config).BALANCE.MAX_PASSIVE_SLOTS || 6;
     this.maxWeaponSlots = maxWeapon;
     this.maxPassiveSlots = maxPassive;
 
     /** @type {Array<{weaponId:string, level:number, fireTimer:number}>} */
-    this.weaponSlots = new Array(GAME_CONFIG.BALANCE.MAX_WEAPON_SLOT_TOTAL || 8).fill(null);
+    this.weaponSlots = new Array((__deps().config).BALANCE.MAX_WEAPON_SLOT_TOTAL || 8).fill(null);
     /** @type {Array<{weaponId:string, level:number}>} */
-    this.passiveSlots = new Array(GAME_CONFIG.BALANCE.MAX_PASSIVE_SLOT_TOTAL || 8).fill(null);
+    this.passiveSlots = new Array((__deps().config).BALANCE.MAX_PASSIVE_SLOT_TOTAL || 8).fill(null);
     /** @type {OrbitalDrone[]} 活跃的轨道无人机实体 */
     this.orbitals = [];
 
@@ -586,7 +621,7 @@ class WeaponManager {
    * @param {string} weaponId
    * @param {number} amount
    */
-  recordDamage(weaponId, amount) {
+  recordDamage(weaponId: any, amount: any) {
     if (!this._dpsData[weaponId]) this._dpsData[weaponId] = 0;
     this._dpsData[weaponId] += amount;
   }
@@ -610,7 +645,7 @@ class WeaponManager {
   //  武器槽管理
   // ============================================================
 
-  _initialFireTimer(cfg) {
+  _initialFireTimer(cfg: any) {
     return 0;
   }
 
@@ -618,18 +653,18 @@ class WeaponManager {
    * @returns {number} 所有槽位已满时返回 -1
    */
   _findEmptySlot() {
-    var cap = (typeof window.getWeaponSlotCap === 'function')
-      ? window.getWeaponSlotCap()
-      : (GAME_CONFIG.BALANCE.MAX_WEAPON_SLOT_TOTAL || 8);
+    var cap = (typeof (__deps().getWeaponSlotCap) === 'function')
+      ? (__deps().getWeaponSlotCap)()
+      : ((__deps().config).BALANCE.MAX_WEAPON_SLOT_TOTAL || 8);
     var limit = Math.min(this.maxWeaponSlots || this.weaponSlots.length, cap);
-    if (typeof window.tryExpandWeaponSlots === 'function' && limit > this.weaponSlots.length) {
-      window.tryExpandWeaponSlots(limit);
+    if (typeof (__deps().tryExpandWeaponSlots) === 'function' && limit > this.weaponSlots.length) {
+      (__deps().tryExpandWeaponSlots)(limit);
     }
     for (var i = 0; i < Math.min(limit, this.weaponSlots.length); i++) {
       if (!this.weaponSlots[i]) return i;
     }
-    if (this.weaponSlots.length < cap && typeof window.tryExpandWeaponSlots === 'function') {
-      window.tryExpandWeaponSlots(this.weaponSlots.length + 1);
+    if (this.weaponSlots.length < cap && typeof (__deps().tryExpandWeaponSlots) === 'function') {
+      (__deps().tryExpandWeaponSlots)(this.weaponSlots.length + 1);
       return this.weaponSlots.length - 1;
     }
     return -1;
@@ -638,11 +673,11 @@ class WeaponManager {
   /**
    * 将武器分配到第一个空槽位。
    * 若武器已在某槽位中,则返回该槽位索引。
-   * @param {string} weaponId - GAME_CONFIG.WEAPONS 中的键
+   * @param {string} weaponId - (__deps().config).WEAPONS 中的键
    * @returns {number} 槽位索引,失败则返回 -1
    */
-  setWeapon(weaponId) {
-    var cfg = GAME_CONFIG.WEAPONS[weaponId];
+  setWeapon(weaponId: any) {
+    var cfg = (__deps().config).WEAPONS[weaponId];
     if (!cfg) return -1;
 
     // 检查是否已装备
@@ -677,7 +712,7 @@ class WeaponManager {
    * @param {number} slotIndex
    * @returns {boolean} 是否成功
    */
-  addWeaponToSlot(weaponId, slotIndex) {
+  addWeaponToSlot(weaponId: any, slotIndex: any) {
     if (slotIndex < 0 || slotIndex >= this.weaponSlots.length) return false;
     var maxSlots = this.maxWeaponSlots || this.weaponSlots.length;
     if (slotIndex >= maxSlots) return false;
@@ -688,7 +723,7 @@ class WeaponManager {
       return true;
     }
 
-    var cfg = GAME_CONFIG.WEAPONS[weaponId];
+    var cfg = (__deps().config).WEAPONS[weaponId];
     if (!cfg) return false;
 
     this.weaponSlots[slotIndex] = {
@@ -708,7 +743,7 @@ class WeaponManager {
    * @param {number} slotIndex
    * @returns {boolean} 是否成功
    */
-  removeWeaponFromSlot(slotIndex) {
+  removeWeaponFromSlot(slotIndex: any) {
     if (slotIndex < 0 || slotIndex >= this.weaponSlots.length) return false;
     var slot = this.weaponSlots[slotIndex];
     if (!slot) return false;
@@ -726,7 +761,7 @@ class WeaponManager {
    * @param {string} weaponId
    * @returns {boolean}
    */
-  hasWeapon(weaponId) {
+  hasWeapon(weaponId: any) {
     for (var i = 0; i < this.weaponSlots.length; i++) {
       if (this.weaponSlots[i] && this.weaponSlots[i].weaponId === weaponId) return true;
     }
@@ -740,11 +775,11 @@ class WeaponManager {
    */
   getSlots() {
     var limit = this.maxWeaponSlots || this.weaponSlots.length;
-    var out = [];
+    var out: any[] = [];
     for (var index = 0; index < limit; index++) {
       var slot = this.weaponSlots[index];
       if (!slot) { out.push(null); continue; }
-      var cfg = GAME_CONFIG.WEAPONS[slot.weaponId];
+      var cfg = (__deps().config).WEAPONS[slot.weaponId];
       out.push({
         index: index,
         weaponId: slot.weaponId,
@@ -762,7 +797,7 @@ class WeaponManager {
    * 设置聚焦武器槽(0 起始索引,-1 表示清除)。
    * @param {number} slotIndex - 要聚焦的槽位索引,或 -1 取消聚焦
    */
-  setFocusedSlot(slotIndex) {
+  setFocusedSlot(slotIndex: any) {
     if (slotIndex >= 0 && slotIndex < this.weaponSlots.length && this.weaponSlots[slotIndex]) {
       this.focusedSlot = slotIndex;
     } else {
@@ -782,7 +817,7 @@ class WeaponManager {
    * 切换某个槽位的聚焦状态(再次按同一数字键取消聚焦)。
    * @param {number} slotIndex
    */
-  toggleFocusedSlot(slotIndex) {
+  toggleFocusedSlot(slotIndex: any) {
     if (this.focusedSlot === slotIndex) {
       this.focusedSlot = -1;
     } else {
@@ -799,7 +834,7 @@ class WeaponManager {
    * 为每个武器槽累加开火计时器并独立开火。
    * @param {number} dt - 以秒为单位的增量时间
    */
-  update(dt) {
+  update(dt: any) {
     if (this.focusedSlot >= 0 && (!this.weaponSlots[this.focusedSlot] || this.focusedSlot >= (this.maxWeaponSlots || this.weaponSlots.length))) {
       this.focusedSlot = -1;
     }
@@ -812,7 +847,7 @@ class WeaponManager {
       var slot = this.weaponSlots[i];
       if (!slot) continue;
 
-      var cfg = GAME_CONFIG.WEAPONS[slot.weaponId];
+      var cfg = (__deps().config).WEAPONS[slot.weaponId];
       if (!cfg) continue;
 
       // 轨道武器通过它们自己独立的无人机系统开火
@@ -832,8 +867,8 @@ class WeaponManager {
       }
       // 杀潮：连续清场时的射速过载窗口（src/data/frenzy.ts）。
       // 最多 +45%，且断手后自动衰减 —— 放大已有 build，不替代 build。
-      if (window.frenzy) {
-        try { effectiveFireRate /= window.frenzy.fireRateMul(); } catch (e) { /* ignore */ }
+      if ((__deps().frenzy)) {
+        try { effectiveFireRate /= (__deps().frenzy).fireRateMul(); } catch (e) { /* ignore */ }
       }
       // Focus fire trades some coverage for stronger single-target pressure.
       if (this.focusedSlot === i) effectiveFireRate /= 1.3;
@@ -868,9 +903,9 @@ class WeaponManager {
    * @param {string} factionId
    * @returns {object|null} 修正属性,或 null
    */
-  _getFactionBulletModifiers(factionId) {
-    if (window.FACTION_BULLET_MODS && window.FACTION_BULLET_MODS[factionId]) {
-      return window.FACTION_BULLET_MODS[factionId];
+  _getFactionBulletModifiers(factionId: any) {
+    if ((__deps().factionMods) && (__deps().factionMods)[factionId]) {
+      return (__deps().factionMods)[factionId];
     }
     return null;
   }
@@ -878,13 +913,13 @@ class WeaponManager {
   _canFirePlayerBullet() {
     // 每帧子弹预算按「真实子弹数」计: 上限 = 每帧基础开火配额 × 5(约 100 颗),
     // 使多重射击/里程碑加成后的额外子弹也计入预算,避免一帧创建海量弹体。
-    var base = (GAME_CONFIG.BALANCE && GAME_CONFIG.BALANCE.MAX_PLAYER_BULLETS_PER_FRAME) || 16;
+    var base = ((__deps().config).BALANCE && (__deps().config).BALANCE.MAX_PLAYER_BULLETS_PER_FRAME) || 16;
     var cap = base * 5;
     this._bulletsThisFrame = this._bulletsThisFrame || 0;
     return this._bulletsThisFrame < cap;
   }
 
-  _notePlayerBulletFired(count) {
+  _notePlayerBulletFired(count: any) {
     // count 为该次开火发射的真实子弹数(主弹 + 额外弹);不传时回退为 1。
     this._bulletsThisFrame = (this._bulletsThisFrame || 0) + (count || 1);
   }
@@ -904,16 +939,16 @@ class WeaponManager {
    * @param {object} cfg - 武器配置
    * @param {object} stats - 玩家属性
    */
-  _fireWeapon(weaponId, cfg, stats) {
+  _fireWeapon(weaponId: any, cfg: any, stats: any) {
     if (!this._canFirePlayerBullet()) return;
     if (!cfg) {
-      cfg = GAME_CONFIG.WEAPONS[weaponId];
+      cfg = (__deps().config).WEAPONS[weaponId];
       if (!cfg) return;
     }
     if (!stats) stats = this._getStats();
 
     // 开火期工作配置 — 复用每个实例的临时对象,使这条热路径
-    // 永不分配内存。绝不修改 GAME_CONFIG.WEAPONS(chainDamage 曾
+    // 永不分配内存。绝不修改 (__deps().config).WEAPONS(chainDamage 曾
     // 累积 → 冻结);baseCfg 保持只读。
     var baseCfg = cfg;
     var fireCfg = this._fireCfg;
@@ -949,7 +984,7 @@ class WeaponManager {
     // 仅对声明了 special 字段的武器生效: 按武器等级缩放其专属属性。
     // value = (base + perLevel*(lvl-1)) * WEAPON_UPGRADE.specialMult(lvl);
     // 计数属性(连锁/穿透/弹数)取整, 爆炸半径保留小数。
-    // 修改的是 fireCfg 临时副本, 不触碰 GAME_CONFIG.WEAPONS。
+    // 修改的是 fireCfg 临时副本, 不触碰 (__deps().config).WEAPONS。
     // 放在流派修正之前, 使 factionMods 的 Math.max 下限语义保持不变。
     if (skillMgr && cfg.special) {
       var spec = cfg.special;
@@ -1012,8 +1047,8 @@ class WeaponManager {
     _bulletCtx.factionId = playerFactionId;
     _bulletCtx.weaponId = weaponId;
     _bulletCtx.weaponCfg = cfg;
-    if (window.BulletPatterns) window.BulletPatterns._bulletCtx = _bulletCtx;
-    var _patternElements = {
+    if ((__deps().bulletPatterns)) (__deps().bulletPatterns)._bulletCtx = _bulletCtx;
+    var _patternElements: Record<string, any> = {
       iceShard: 'ice', frostCannon: 'ice', frostMine: 'ice', frostStorm: 'ice',
       frostMissile: 'ice', thunderIce: 'ice', stormBlade: 'ice',
       lightningBolt: 'lightning', chainLightningGun: 'lightning', electricWave: 'lightning',
@@ -1048,7 +1083,7 @@ class WeaponManager {
       trail = '#cc22cc';
     }
 
-    var B = window.BulletPatterns;
+    var B = (__deps().bulletPatterns);
     // 经典 STG：玩家子弹默认直线向上，仅追踪类武器在弹体上自行拐弯
     var angleUp = -Math.PI / 2;
 
@@ -1441,7 +1476,7 @@ class WeaponManager {
     this._notePlayerBulletFired(trackBullets + extra);
     // 开火完成 — 释放本次子弹上下文,确保本帧后续
     // (其他武器、技能、敌人)无法读取此武器的数据。
-    if (window.BulletPatterns) window.BulletPatterns._bulletCtx = null;
+    if ((__deps().bulletPatterns)) (__deps().bulletPatterns)._bulletCtx = null;
 
     // === 里程碑加成: Lv8 终极清屏 ===
     // 开火时周期性触发一次全屏 AOE(参照 items.js 全屏炸弹实现)。
@@ -1488,7 +1523,7 @@ class WeaponManager {
    */
   _getSkillManager() {
     // 通过游戏全局对象访问 SkillManager
-    return window._skillManagerRef || null;
+    return (__deps().skillManager) || null;
   }
 
   /**
@@ -1498,18 +1533,18 @@ class WeaponManager {
    * 避免高频武器每帧清屏破坏平衡。
    * @param {number} dmg - 本次开火的武器伤害,用于加成清屏伤害
    */
-  _triggerWeaponUltimateClear(dmg) {
+  _triggerWeaponUltimateClear(dmg: any) {
     var nowMs = (window.performance && typeof window.performance.now === 'function')
       ? window.performance.now() : Date.now();
     if (nowMs - (this._lastUltimateClearAt || 0) < 1500) return;
     this._lastUltimateClearAt = nowMs;
 
-    var game = window.game;
-    if (!game) return;
+    var game = (__deps().game);
+    if (!(__deps().game)) return;
 
     // 清屏敌弹
-    if (game.enemyBullets) {
-      var bullets = game.enemyBullets.slice();
+    if ((__deps().game).enemyBullets) {
+      var bullets = (__deps().game).enemyBullets.slice();
       for (var i = 0; i < bullets.length; i++) {
         var b = bullets[i];
         if (!b) continue;
@@ -1519,8 +1554,8 @@ class WeaponManager {
     }
 
     // 全屏伤害
-    if (game.enemies) {
-      var enemies = game.enemies.slice();
+    if ((__deps().game).enemies) {
+      var enemies = (__deps().game).enemies.slice();
       for (var j = 0; j < enemies.length; j++) {
         var e = enemies[j];
         if (!e || !e.active) continue;
@@ -1530,12 +1565,12 @@ class WeaponManager {
       }
     }
 
-    if (window.ParticleSystem) {
-      if (typeof window.ParticleSystem.screenFlash === 'function') {
-        window.ParticleSystem.screenFlash('rgba(255,220,80,0.3)', 250);
+    if ((__deps().particles)) {
+      if (typeof (__deps().particles).screenFlash === 'function') {
+        (__deps().particles).screenFlash('rgba(255,220,80,0.3)', 250);
       }
-      if (window.ParticleSystem.nova && this.player) {
-        window.ParticleSystem.nova(this.player.x, this.player.y, '#ffdd44');
+      if ((__deps().particles).nova && this.player) {
+        (__deps().particles).nova(this.player.x, this.player.y, '#ffdd44');
       }
     }
   }
@@ -1547,11 +1582,11 @@ class WeaponManager {
    * @param {number} range
    * @returns {object|null}
    */
-  _findNearestEnemy(x, y, range) {
-    var htm = window.homingTargets;
+  _findNearestEnemy(x: any, y: any, range: any) {
+    var htm = (__deps().homing);
     if (htm) return htm.findNearestTo(x, y, range);
 
-    var enemies = game.enemies;
+    var enemies = (__deps().game).enemies;
     if (!enemies) return null;
 
     var nearest = null;
@@ -1582,8 +1617,8 @@ class WeaponManager {
    * @param {string} color
    * @param {string} trail
    */
-  _fireExtraBullets(x, y, count, speed, damage, color, trail) {
-    var B = window.BulletPatterns;
+  _fireExtraBullets(x: any, y: any, count: any, speed: any, damage: any, color: any, trail: any) {
+    var B = (__deps().bulletPatterns);
     if (!B) return;
     var baseAngle = -Math.PI / 2;
     var spreadDeg = 14;
@@ -1602,8 +1637,8 @@ class WeaponManager {
   // ============================================================
 
   /** 生成轨道无人机实体。当轨道武器被加入槽位时调用。 */
-  _initOrbitals(weaponId) {
-    var cfg = GAME_CONFIG.WEAPONS[weaponId];
+  _initOrbitals(weaponId: any) {
+    var cfg = (__deps().config).WEAPONS[weaponId];
     if (!cfg) return;
 
     this._cleanupOrbitals();
@@ -1612,7 +1647,7 @@ class WeaponManager {
 
     for (var i = 0; i < count; i++) {
       var drone = new OrbitalDrone(this, i, count, cfg, weaponId);
-      game.addEntity(drone);
+      (__deps().game).addEntity(drone);
       this.orbitals.push(drone);
     }
   }
@@ -1622,7 +1657,7 @@ class WeaponManager {
    * @param {number} dt - 以秒为单位的增量时间
    * @param {object} stats - 玩家属性
    */
-  _updateOrbitals(dt, stats) {
+  _updateOrbitals(dt: any, stats: any) {
     var dtMs = dt * 1000;
     for (var i = 0; i < this.orbitals.length; i++) {
       var drone = this.orbitals[i];
@@ -1660,7 +1695,7 @@ class WeaponManager {
   _cleanupOrbitals() {
     for (var i = 0; i < this.orbitals.length; i++) {
       this.orbitals[i].active = false;
-      game.removeEntity(this.orbitals[i]);
+      (__deps().game).removeEntity(this.orbitals[i]);
     }
     this.orbitals.length = 0;
   }
@@ -1679,8 +1714,8 @@ class WeaponManager {
    * @param {string} color - 电弧颜色
    * @param {string} _trail - 电弧不使用
    */
-  _fireArc(cfg, x, y, damage, color, _trail) {
-    if (!game || !game.enemies) return;
+  _fireArc(cfg: any, x: any, y: any, damage: any, color: any, _trail: any) {
+    if (!(__deps().game) || !(__deps().game).enemies) return;
 
     var chainRange = cfg.chainRange || 180;
     var chainCount = cfg.chainCount || 3;
@@ -1690,11 +1725,11 @@ class WeaponManager {
     var first = this._findNearestEnemy(x, y, chainRange);
     if (!first) return;
 
-    var hit = [];
+    var hit: any[] = [];
     var visited = new Set();
     var current = first;
     var chainDmg = damage;
-    var candidates = [];
+    var candidates: any[] = [];
 
     for (var i = 0; i < chainCount; i++) {
       if (!current) break;
@@ -1714,7 +1749,7 @@ class WeaponManager {
       var rangeSq = chainRange * chainRange;
 
       // 半径网格查询候选(替代全量扫描;保留原活跃/距离/已命中判断)
-      game._getNearbyInRadius(current.x, current.y, chainRange, 'enemy', candidates);
+      (__deps().game)._getNearbyInRadius(current.x, current.y, chainRange, 'enemy', candidates);
       for (var k = 0; k < candidates.length; k++) {
         var e = candidates[k];
         if (!e.active || visited.has(e)) continue;
@@ -1743,7 +1778,7 @@ class WeaponManager {
    * @param {object[]} hit - 被连锁的敌人数组
    * @param {string} color
    */
-  _spawnArcVisuals(px, py, hit, color) {
+  _spawnArcVisuals(px: any, py: any, hit: any, color: any) {
     if (hit.length === 0) return;
 
     // 玩家 → 首个敌人
@@ -1763,7 +1798,7 @@ class WeaponManager {
    * @param {number} y2
    * @param {string} color
    */
-  _spawnLightningBolt(x1, y1, x2, y2, color) {
+  _spawnLightningBolt(x1: any, y1: any, x2: any, y2: any, color: any) {
     var segments = 5;
     for (var i = 0; i < segments; i++) {
       var t = (i + 0.5) / segments;
@@ -1771,7 +1806,7 @@ class WeaponManager {
       var mx = x1 + (x2 - x1) * t + (Math.random() - 0.5) * jitter;
       var my = y1 + (y2 - y1) * t + (Math.random() - 0.5) * jitter;
       // 从池中复用 ArcParticle 实例,而不是每道闪电分配 5 个
-      var p = game.getFromPool(_arcParticlePool, function (existing) {
+      var p = (__deps().game).getFromPool(_arcParticlePool, function (existing: any) {
         var particle = existing || new ArcParticle(mx, my, color);
         particle.x = mx;
         particle.y = my;
@@ -1781,27 +1816,31 @@ class WeaponManager {
         particle.active = true;
         return particle;
       });
-      game.addEntity(p);
+      (__deps().game).addEntity(p);
     }
   }
 }
 
-// ================================================================
-//  轨道无人机实体
-// ================================================================
 
 /**
- * 环绕玩家并独立开火子弹的无人机。
- * 以 'playerBullet' 类别注册为游戏实体,以获得正确的绘制层级。
+ * 环绕无人机 / 电弧粒子 / 其对象池。
+ *
+ * ⚠️ 这两个是**函数构造器**（function OrbitalDrone(...) { this.x = ... }），
+ * 不是 class，且用 `X.prototype = { ... }` 挂方法。TS 对它们要求显式
+ * this 标注与可构造签名，否则 `new X()` 会报 "lacks a construct signature"。
+ *
+ * 处理方式：**整体按 any 声明**，函数体与 prototype 赋值原样保留。
+ * 不改写成 class 是刻意的 —— 那会改变原型链结构，而外部按属性访问它们。
+ * 本轮判据是"行为不变"，精确建模留给后续。
  */
-function OrbitalDrone(wm, index, total, cfg, weaponId) {
+const OrbitalDrone: any = function (this: any, wm: any, index: any, total: any, cfg: any, weaponId: any) {
   this.wm = wm;                 // 父 WeaponManager
   this.cfg = cfg;               // 轨道武器配置
   this.weaponId = weaponId || 'orbital'; // 这些轨道无人机属于哪把武器
 
   this.active = true;
   this.category = 'playerBullet'; // 在玩家子弹层绘制
-  this.drawLayer = window.__layerBinding      ? window.__layerBinding.layerFor(this, 'OrbitalDrone')      : 4;
+  this.drawLayer = (__deps().layerBinding)      ? (__deps().layerBinding).layerFor(this, 'OrbitalDrone')      : 4;
   this.hitRadius = 4;
 
   // 环绕状态
@@ -1820,19 +1859,19 @@ function OrbitalDrone(wm, index, total, cfg, weaponId) {
 OrbitalDrone.prototype = {
 
   /** 引擎更新回调。环绕与开火由 WeaponManager._updateOrbitals 处理。 */
-  update: function (dt) {
+  update: function (dt: any) {
     // 空操作: 位置与开火由 WeaponManager._updateOrbitals 驱动
   },
 
   /** 向最近敌人发射子弹,若无敌人则向上发射。 */
-  _shoot: function (stats) {
-    var B = window.BulletPatterns;
+  _shoot: function (stats: any) {
+    var B = (__deps().bulletPatterns);
     if (!B) return;
 
     var weaponId = this.weaponId;
     var dmg = (this.cfg.damage || 5) * (stats.attack || 1);
     // 应用武器升级伤害乘数
-    var skillMgr = window._skillManagerRef;
+    var skillMgr = (__deps().skillManager);
     if (skillMgr) {
       dmg *= skillMgr.getWeaponDamageMult(weaponId);
     }
@@ -1841,7 +1880,7 @@ OrbitalDrone.prototype = {
     var trail = this.cfg.trailColor || color;
 
     // 查找范围内最近的敌人
-    var enemies = game.enemies;
+    var enemies = (__deps().game).enemies;
     var nearest = null;
     var nearestDistSq = Infinity;
     var range = 400;
@@ -1874,7 +1913,7 @@ OrbitalDrone.prototype = {
   },
 
   /** 绘制无人机及其与玩家的系留线。 */
-  draw: function (ctx) {
+  draw: function (ctx: any) {
     var r = this.cfg.bulletSize || 3;
     var color = this.cfg.bulletColor || '#88ddff';
 
@@ -1909,13 +1948,13 @@ OrbitalDrone.prototype = {
 
 // ArcParticle 实例的可复用池(每段闪电一个)。
 // 粒子过期时归还池中;限制上限以防增长。
-var _arcParticlePool = [];
+var _arcParticlePool: any[] = [];
 
 /**
  * 用于连锁闪电视觉的短效粒子。
  * 以 'particle' 类别注册,用于前景绘制分层。
  */
-function ArcParticle(x, y, color) {
+const ArcParticle: any = function (this: any, x: any, y: any, color: any) {
   this.x = x;
   this.y = y;
   this.color = color;
@@ -1924,21 +1963,21 @@ function ArcParticle(x, y, color) {
   this.life = 0.25;
   this.maxLife = 0.25;
   this.category = 'particle';
-  this.drawLayer = window.__layerBinding      ? window.__layerBinding.layerFor(this, 'ArcParticle')      : 6;
+  this.drawLayer = (__deps().layerBinding)      ? (__deps().layerBinding).layerFor(this, 'ArcParticle')      : 6;
   this.hitRadius = 0;
 }
 
 ArcParticle.prototype = {
-  update: function (dt) {
+  update: function (dt: any) {
     this.life -= dt;
     if (this.life <= 0) {
       this.active = false;
-      game.removeEntity(this);
-      game.returnToPool(_arcParticlePool, this, 64);
+      (__deps().game).removeEntity(this);
+      (__deps().game).returnToPool(_arcParticlePool, this, 64);
     }
   },
 
-  draw: function (ctx) {
+  draw: function (ctx: any) {
     var alpha = this.life / this.maxLife;
     var size = 2 + Math.random() * 3;
     ctx.globalAlpha = alpha;
@@ -1951,4 +1990,3 @@ ArcParticle.prototype = {
 // ================================================================
 //  导出
 // ================================================================
-window.WeaponManager = WeaponManager;

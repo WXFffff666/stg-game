@@ -20,10 +20,24 @@
  *   ES 规范保证 import 按声明顺序求值，所以本模块的顶层代码一定先于
  *   后面所有 legacy import 执行。注入完成后再轮到 legacy 求值。
  *
+ * ⚠️⚠️ 2026-12-13 补充（v3.1.21 踩到）：
+ *   **本模块自己 import 的模块，其求值期副作用同样早于本模块的顶层代码。**
+ *
+ *   weapons.ts 顶部有 registerFusedWeapons IIFE，它在模块求值期读
+ *   GAME_CONFIG.WEAPONS。而本模块 `import { WeaponManager } from
+ *   '../engine/weapons'` 是在**文件头**，于是 weapons 先求值 → 那时
+ *   `w.GAME_CONFIG` 还没赋值 → `Cannot read properties of undefined (reading 'WEAPONS')`
+ *   → 整个 runtime 加载失败，游戏白屏。
+ *
+ *   所以：**任何带"求值期读全局"副作用的模块，不能在本文件顶部 import。**
+ *   必须改成本文件顶层的 `import()`（动态，运行时求值），放在注入之后。
+ *   下面第 3 节就是这么做的。
+ *
  * 约束（改动前务必读）：
- *   - 本模块**不得** import 任何 legacy 文件，否则前功尽弃
- *   - 本模块**不得** import 依赖 legacy 的模块（如 engine/bootstrap）
- *   - 只能 import 纯 TS 的数据层模块（config / storage-core 等）
+ *   - 本模块**不得**静态 import 任何 legacy 文件
+ *   - 本模块**不得**静态 import 带"求值期读全局"副作用的引擎模块
+ *     （weapons 就是例子：它顶部有两个 IIFE）
+ *   - 只能静态 import 纯数据层模块（config / storage-core / versioned-store 等）
  */
 
 import { GAME_CONFIG, mulberry32 } from '../data/game-config';
@@ -32,6 +46,10 @@ import { VersionedStore, checksumEntries, checksumUpgrades, encodeJson, decodeJs
 import { WeaponLoadoutStore, SaveSlotStore } from '../data/weapon-loadout';
 import { Particle, ParticleSystem } from '../engine/particles';
 import { Bullet, BulletPatterns } from '../engine/bullets';
+// weapons 的两个"求值期副作用"已改成显式导出函数（registerFusedWeapons /
+// repairWeaponConfigDrift）。所以这里可以安全地静态 import —— 它们不再在
+// 模块求值期读 GAME_CONFIG，而是等下面的注入完成后由本文件显式调用。
+import { WeaponManager, registerFusedWeapons, repairWeaponConfigDrift } from '../engine/weapons';
 import { Registry } from '../sim/registry';
 import { shadowMirror } from '../sim/shadow-mirror';
 import { layerBinding, LayerBinding } from '../sim/layer-binding';
@@ -81,12 +99,26 @@ w.__weaponLoadout = {
 // ====================================================================
 w.ParticleSystem = ParticleSystem;
 w.Particle = Particle;
-// 子弹：legacy 按 window.Bullet 构造（池工厂 `new Bullet()`），
-// 按 window.BulletPatterns 取弹道生成器。
-w.Bullet = Bullet;
-w.BulletPatterns = BulletPatterns;
 w.AudioManager = AudioManager;
 w.audio = audio;
+w.Bullet = Bullet;
+w.BulletPatterns = BulletPatterns;
+w.WeaponManager = WeaponManager;
+
+/*
+ * weapons 的两步初始化 —— **必须在 GAME_CONFIG 注入之后显式调用**。
+ *
+ * 这两步原本是 weapons.js 顶部的 IIFE，在模块求值期执行。迁移成 ES 模块后
+ * 那条路径走不通：weapons.ts 被 import 时，模块体会先于本文件的顶层代码
+ * 执行，此时 window.GAME_CONFIG 还没赋值 —— 实测直接白屏
+ * （Cannot read properties of undefined (reading 'WEAPONS')）。
+ *
+ * 改成显式函数调用后，时机完全由这里控制。顺序不能反：
+ *   1 先注册融合武器（往 GAME_CONFIG.WEAPONS 追加）
+ *   2 再修复漂移（要处理上一步可能引入的字段）
+ */
+registerFusedWeapons();
+repairWeaponConfigDrift();
 
 // ====================================================================
 //  4. 内容/数据层模块（legacy 全部按 window.* 访问）

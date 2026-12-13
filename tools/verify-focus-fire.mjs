@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import assert from 'node:assert/strict';
 
-const weapons = fs.readFileSync('src/legacy/weapons.js', 'utf8');
+const weapons = fs.readFileSync('src/engine/weapons.ts', 'utf8');
 const main = fs.readFileSync('src/legacy/main.js', 'utf8');
 const ui = fs.readFileSync('src/legacy/ui.js', 'utf8');
 const css = fs.readFileSync('src/styles/main.css', 'utf8');

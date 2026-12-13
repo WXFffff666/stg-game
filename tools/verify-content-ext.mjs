@@ -13,7 +13,7 @@ let errors = 0;
 function fail(msg) { console.error('FAIL:', msg); errors++; }
 function ok(msg) { console.log('OK:', msg); }
 
-const weaponsJs = fs.readFileSync(path.join(root, 'src/legacy/weapons.js'), 'utf8');
+const weaponsJs = fs.readFileSync(path.join(root, 'src/engine/weapons.ts'), 'utf8');
 const patternCases = [...weaponsJs.matchAll(/case '([^']+)':/g)].map((m) => m[1]);
 const patternSet = new Set(patternCases);
 

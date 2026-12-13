@@ -171,7 +171,7 @@ function ok(msg) { console.log('OK:', msg); }
   // bullets.js 已迁到 src/engine/bullets.ts（v3.1.20）
   const bullets = read('src/engine/bullets.ts');
   const skills = read('src/legacy/skills.js');
-  const weapons = read('src/legacy/weapons.js');
+  const weapons = read('src/engine/weapons.ts');
 
   // 括号匹配: 从起始 '{' 提取到配对的 '}'
   const braceBody = (src, start) => {

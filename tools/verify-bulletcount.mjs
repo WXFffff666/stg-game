@@ -28,7 +28,7 @@ let errors = 0;
 function fail(msg) { console.error('FAIL:', msg); errors++; }
 function ok(msg) { console.log('OK:', msg); }
 
-const weapons = read('src/legacy/weapons.js');
+const weapons = read('src/engine/weapons.ts');
 
 // 括号匹配: 从起始 '{' 提取到配对的 '}'
 const braceBody = (src, start) => {
@@ -40,11 +40,26 @@ const braceBody = (src, start) => {
   return '';
 };
 // 方法定义定位: 行首(或缩进)后的 name(...) {
+//
+// 用字符类 [ \t] 而不是 \s*：\s 会匹配换行，导致跨行误配；
+// 而 \t 在多层转义下容易被吞。字符类写法最稳。
+//
+// 另外不能假定换行是 \n —— 这些文件在 Windows 上是 CRLF，
+// 所以用 (?:^|\r?\n) 兼容两者。
 const defStart = (src, name) => {
-  const re = new RegExp('(?:^|\\n)\\s*(?:function\\s+)?' + name + '\\s*\\([^)]*\\)\\s*\\{');
+  const re = new RegExp('(?:^|\\r?\\n)[ \\t]*(?:function[ \\t]+)?' + name + '[ \\t]*\\([^)]*\\)[ \\t]*\\{');
   const m = re.exec(src);
   if (!m) return -1;
-  return m.index + m[0].indexOf('{');
+  /*
+   * 用 lastIndexOf 而不是 indexOf。
+   *
+   * 匹配串形如 `\n  _notePlayerBulletFired(count: any) {`，里面只有一个 `{`
+   * （在末尾），两者等价。但如果将来参数里出现对象字面量默认值
+   * （`fn(opts = {})`），indexOf 会指向参数里的那个 `{`，导致
+   * braceBody 从错误位置开始、提取到半个参数 —— 那时检测必然失效。
+   * lastIndexOf 直接锁定方法体的开括号。
+   */
+  return m.index + m[0].lastIndexOf('{');
 };
 const fnBody = (name) => {
   const start = defStart(weapons, name);
@@ -110,8 +125,16 @@ const fnBody = (name) => {
 
 // --- 4. _notePlayerBulletFired 按真实子弹数记账 ---
 {
-  if (!/_notePlayerBulletFired\s*\(\s*count\s*\)/.test(weapons)) fail('_notePlayerBulletFired 定义未接收 count 参数(仍只数开火次数)');
-  else ok('_notePlayerBulletFired(count) 定义接收真实子弹数参数');
+  /*
+   * 签名匹配要允许类型标注：迁移到 TS 后是 `_notePlayerBulletFired(count: any)`，
+   * 原来的 `\(\s*count\s*\)` 精确匹配会失配（判据锁语法糖而非行为）。
+   * 改成 `count\s*(?::[^)]*)?\)` —— 参数名后可选 `: 类型`。
+   */
+  if (!/_notePlayerBulletFired\s*\(\s*count\s*(?::[^)]*)?\)/.test(weapons)) {
+    fail('_notePlayerBulletFired 定义未接收 count 参数(仍只数开火次数)');
+  } else {
+    ok('_notePlayerBulletFired(count) 定义接收真实子弹数参数');
+  }
   if (!/_notePlayerBulletFired\(\s*trackBullets\s*\+\s*extra\s*\)/.test(weapons)) fail('_fireWeapon 调用 _notePlayerBulletFired 未传真实子弹数(trackBullets + extra)');
   else ok('_fireWeapon 按真实子弹数记账: _notePlayerBulletFired(trackBullets + extra)');
 }
@@ -130,8 +153,13 @@ const fnBody = (name) => {
   const noteBody = fnBody('_notePlayerBulletFired');
   if (!noteBody) {
     fail('未找到 _notePlayerBulletFired 定义');
+    console.log('    defStart =', defStart(weapons, '_notePlayerBulletFired'));
+    console.log('    weapons 含该名字:', weapons.includes('_notePlayerBulletFired'));
   } else if (!/count\s*\|\|\s*1/.test(noteBody)) {
     fail('_notePlayerBulletFired 未按 count(真实子弹数)累加 _bulletsThisFrame');
+    // 诊断：打印实际提取到的 body，避免"断言失败但看不出提取了什么"
+    console.log('    body 长度:', noteBody.length);
+    console.log('    body:', JSON.stringify(noteBody.slice(0, 200)));
   } else {
     ok('_notePlayerBulletFired 按真实子弹数 count 累加预算');
   }
@@ -146,6 +174,20 @@ const fnBody = (name) => {
   } else {
     const code = `
       var GAME_CONFIG = { BALANCE: { MAX_PLAYER_BULLETS_PER_FRAME: 20 } };
+      /*
+       * weapons 已迁到 src/engine/weapons.ts（v3.1.21），方法体里的全局依赖
+       * 收敛到了 __deps()。vm 沙箱里没有那个函数，补一个返回等价对象的桩，
+       * 让被抽出的方法体能独立执行。
+       */
+      function __deps() {
+        return {
+          game: { ENTITY_LIMITS: {} },
+          config: GAME_CONFIG,
+          frenzy: null,
+          layerBinding: null,
+          factionMods: null,
+        };
+      }
       var that = { _bulletsThisFrame: 0 };
       function cap() { ${capBody} }
       function note(count) { ${noteBody} }
