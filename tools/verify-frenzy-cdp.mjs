@@ -204,6 +204,40 @@ const fireCompare = await cdp.evaluate(`(function(){
   var wm = window.weaponManager;
   if (!wm || !wm.weaponSlots) return { error: 'no weaponSlots' };
 
+  /*
+   * 测量前必须先脱离暂停态。
+   *
+   * 前面的 killOne() 用 g._update(0.0167) 手动推进，可能触发升级弹窗
+   * （升级会 game.pause()），也可能撞上波次商店。此时 simulateShots 用
+   * 真实 RAF 跑 120 帧，但 _update 被 isPaused 挡住 → 一发子弹都不产生，
+   * 门禁就报 "0 vs 0"。
+   *
+   * 这不是武器层的问题，是测量环境不干净。做法：
+   *   1 若在升级/商店覆盖层，退出它
+   *   2 若仍暂停，强制 resume
+   *   3 确认 isPaused === false 再开始计数
+   */
+  function ensureRunning() {
+    // 退出场景栈里的覆盖层（levelUp / inGameShop / pause）
+    var ss = window.sceneStack;
+    if (ss && ss.active !== 'gameplay') {
+      try { ss.reset('gameplay'); } catch (e) {}
+    }
+    window._isLevelingUp = false;
+    window._isWaveShopOpen = false;
+    if (window.skillManager) {
+      window.skillManager._isChoosing = false;
+      window.skillManager._pendingLevelUps = 0;
+    }
+    // 关掉可能开着的商店 DOM
+    var shop = document.getElementById('in-run-shop');
+    if (shop) shop.style.display = 'none';
+    if (window._shopState) window._shopState.open = false;
+    // 最后兜底 resume
+    if (g.isPaused && typeof g.resume === 'function') g.resume();
+    return !g.isPaused;
+  }
+
   function countBullets() {
     var n = 0;
     for (var i = 0; i < (g.playerBullets || []).length; i++) if (g.playerBullets[i].active) n++;
@@ -216,27 +250,35 @@ const fireCompare = await cdp.evaluate(`(function(){
       if (b && typeof b._deactivate === 'function') { try { b._deactivate(); } catch (e) {} }
     }
   }
-  // 用真实 RAF 推进而非手动 _update：武器开火由 main.js 覆盖后的
-  // game._update 驱动，手动调用不会走同一路径（实测手动推进发射数为 0）。
+  /*
+   * 用真实 RAF 推进而非手动 _update：武器开火由 main.js 覆盖后的
+   * game._update 驱动，手动调用不会走同一路径。
+   *
+   * 计数用"累计新增"而不是"峰值差"：子弹会频繁失活（命中/超时），
+   * 峰值法会把"射出 44 发后掉到 7 发"算成只射了 44-7 发甚至 0 发。
+   * 改成逐帧统计 active 数量的正向增量。
+   */
   function simulateShots() {
     return new Promise(function (resolve) {
       var shots = 0;
-      var peak = 0;
+      var prev = 0;
       var frames = 0;
       function step() {
         var now = countBullets();
-        if (now > peak) { shots += now - peak; peak = now; }
-        if (now < peak) peak = now;
+        if (now > prev) shots += now - prev;
+        prev = now;
         frames++;
         if (frames < 120) requestAnimationFrame(step);
         else resolve(shots);
       }
+      prev = countBullets();
       requestAnimationFrame(step);
     });
   }
 
   // A. idle 档
   f.reset();
+  ensureRunning();
   drain();
   var idleState = f.getState();
   return simulateShots().then(function (idleShots) {
@@ -244,6 +286,7 @@ const fireCompare = await cdp.evaluate(`(function(){
     f.reset();
     for (var k = 0; k < 60; k++) f.onKill('boss');
     var hotState = f.getState();
+    ensureRunning();
     drain();
     return simulateShots().then(function (hotShots) {
       return {

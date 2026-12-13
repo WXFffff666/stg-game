@@ -2892,6 +2892,34 @@ let waveShopLastWave = 0;
 
     game.setScene(cfg.SCENES.GAMEPLAY);
 
+    /*
+     * 场景栈必须同步推进到 gameplay。
+     *
+     * 这是本轮修的一个真实缺陷（用户报"血条消失 + 永远不死"）：
+     *   SCENE_TRANSITIONS 表里 gameplay 只能从 characterSelect 进入，但代码
+     *   里**从来没有**调用过 enter('gameplay') —— 于是 sceneStack.active 整局
+     *   停在 'menu'。后果是一连串的：
+     *     · enter('levelUp') / enter('inGameShop') 从 menu 出发不在允许表里，
+     *       全部被拒绝 → 投影出的 _isLevelingUp / _isWaveShopOpen 恒为 false
+     *     · 于是 _showWaveShopPopup 的 `if (_isWaveShopOpen) return` 守卫失效，
+     *       商店可以反复弹
+     *     · 关闭商店时 `sceneStack.active === 'inGameShop'` 判断失败，只能走
+     *       兜底分支，暂停的恢复路径不可靠
+     *   game.pause() 是直接调用的（不经场景栈），所以暂停生效了、恢复却丢了，
+     *   表现为游戏卡在暂停态：HUD 不再更新（血条看起来"消失"）、玩家不死。
+     *
+     * 用 reset 而不是 enter：enter 会按转换表校验，而开局时 active 是 menu
+     * （menu → gameplay 不在表里，必须先经过 characterSelect）。开新局本质
+     * 就是"重置到 gameplay"，reset 的语义正好，且不校验转换表。
+     */
+    if (window.sceneStack) {
+      try {
+        window.sceneStack.reset('gameplay');
+      } catch (e) {
+        console.warn('[scene] reset(gameplay) 抛错:', e && e.message);
+      }
+    }
+
     // G4: 挂钩 addEntity,在敌人生成时应用无尽模式修正
     var _origAddEntity = game.addEntity.bind(game);
     game.addEntity = function(entity) {

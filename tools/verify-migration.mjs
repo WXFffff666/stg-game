@@ -11,7 +11,7 @@ const root = path.join(__dirname, '..');
 
 const LEGACY_FILES = [
   'faction-effects.js', 'core.js', 'storage.js',
-  'player.js', 'enemies.js',
+  'enemies.js',
   'skills.js', 'ui.js', 'main.js',
 ];
 
@@ -30,6 +30,7 @@ const MIGRATED_MODULES = [
   { from: 'bullets.js', to: 'src/engine/bullets.ts', globalName: 'BulletPatterns' },
   { from: 'weapons.js', to: 'src/engine/weapons.ts', globalName: 'WeaponManager' },
   { from: 'items.js', to: 'src/engine/items.ts', globalName: 'ItemSpawner' },
+  { from: 'player.js', to: 'src/engine/player.ts', globalName: 'Player' },
 ];
 
 const REQUIRED_DOM_IDS = [

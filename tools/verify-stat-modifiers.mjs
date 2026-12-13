@@ -9,6 +9,7 @@
 import vm from 'vm';
 import fs from 'fs';
 import path from 'path';
+import ts from 'typescript';
 import { fileURLToPath } from 'url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -64,7 +65,19 @@ vm.runInContext(
   sandbox,
   { filename: 'config.js' },
 );
-vm.runInContext(fs.readFileSync(path.join(legacy, 'player.js'), 'utf8'), sandbox, { filename: 'player.js' });
+/*
+ * player.js 已迁到 src/engine/player.ts（v3.1.23）。
+ *
+ * 用共享的 tsToScript 工具转成纯脚本再装进**同一个**沙箱：
+ *   · 它用 TypeScript transpiler 剥类型（手工正则处理不了多行返回类型
+ *     注解与泛型 —— 本轮已踩过）
+ *   · 剥掉 export 后手动把 Player 挂到 window（原 legacy 文件末尾有显式赋值）
+ */
+import { tsToScript } from './ts-strip.mjs';
+{
+  const code = tsToScript(path.join(root, 'src', 'engine', 'player.ts'), { expose: ['Player', 'ShipDesigns'] });
+  vm.runInContext(code, sandbox, { filename: 'player.js' });
+}
 
 const GAME_CONFIG = sandbox.GAME_CONFIG || sandbox.window.GAME_CONFIG;
 const Player = sandbox.window.Player;

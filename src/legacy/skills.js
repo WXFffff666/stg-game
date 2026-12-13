@@ -1445,7 +1445,26 @@ class SkillManager {
     }
     this._isChoosing = false;
     this._exitLevelUpScene();
-    if (window.game) window.game.resume();
+
+    /*
+     * 只在"暂停确实是本流程加的"时才 resume。
+     *
+     * 判据是 `=== false`（明确记录了"进来时未暂停"），不是 `!wasPaused`：
+     *   - undefined：本流程没走过 pause 分支（例如没有可选技能，直接结束），
+     *     此时不该 resume —— 否则会把玩家自己按的暂停吃掉。
+     *   - false：进来时在运行，我们 pause 过 → 该 resume。
+     *   - true：进来时就已暂停（玩家按的）→ 不动。
+     *
+     * 用 `!wasPaused` 会把 undefined 也当成"该 resume"，这是门禁
+     * verify-levelup-pause 的 C2 场景抓到的真实缺陷。
+     */
+    if (window.game) {
+      var wePaused = this._wasPausedBeforeLevelUp === false;
+      this._wasPausedBeforeLevelUp = undefined;
+      if (wePaused && typeof window.game.resume === 'function') {
+        window.game.resume();
+      }
+    }
   }
 
   _showLevelUpChoices() {
@@ -1463,6 +1482,25 @@ class SkillManager {
     } else {
       window._isLevelingUp = true;
     }
+
+    /*
+     * 必须真的暂停游戏循环。
+     *
+     * 这里原先只设了 _isLevelingUp 标志，而那个标志**只用于屏蔽输入**
+     * （main.js 的按键守卫），游戏循环本身靠 game.isPaused 判断是否跳过
+     * _update —— 所以选技能时敌人/子弹/波次一直在后台推进，玩家在挑技能
+     * 却会被打死。
+     *
+     * 同时记下"进选技能前是否已经暂停"：如果玩家本来就按了暂停再触发升级，
+     * 选完之后不应该替他 resume（那会把他的暂停状态吃掉）。
+     */
+    if (window.game) {
+      this._wasPausedBeforeLevelUp = !!window.game.isPaused;
+      if (!window.game.isPaused && typeof window.game.pause === 'function') {
+        window.game.pause();
+      }
+    }
+
     if (this.onLevelUp) {
       this.onLevelUp(choices);
     }

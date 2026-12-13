@@ -123,7 +123,7 @@ assert(!/extFac_wind:\s*\{[^}]*dodgeChance/.test(bulletModsSrc),
 
 // 6. Plan T3: dodgeShockwave 冲击波接线
 console.log('--- Plan T3: dodgeShockwave 冲击波接线 ---');
-const playerSrc = fs.readFileSync(path.join(root, 'src/legacy/player.js'), 'utf8');
+const playerSrc = fs.readFileSync(path.join(root, 'src/engine/player.ts'), 'utf8');
 
 // 6a. main.js dodge 处理器消费 stats.dodgeShockwave
 assert(/var dsw = playerEntity\.stats\.dodgeShockwave;/.test(mainSrc),

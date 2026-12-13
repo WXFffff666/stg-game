@@ -2,7 +2,7 @@
  * verify-recalc.mjs — 玩家属性重算队列校验 (T40, T5)
  *
  * 断言:
- *  1. src/legacy/player.js 含 requestRecalc(标记 dirty)与 flushRecalc(帧末重算);
+ *  1. src/engine/player.ts 含 requestRecalc(标记 dirty)与 flushRecalc(帧末重算);
  *  2. src/legacy/main.js game._update 开头(originalUpdate 前)调用 flushRecalc
  *     —— 帧末统一重算, 使本帧武器/技能读取到最新 stats。
  *
@@ -24,9 +24,9 @@ function ok(msg) { console.log('OK:', msg); }
 
 // --- 1. player.js 重算队列 ---
 {
-  const src = read('src/legacy/player.js');
+  const src = read('src/engine/player.ts');
   if (!src) {
-    fail('src/legacy/player.js 不存在');
+    fail('src/engine/player.ts 不存在');
   } else {
     for (const [name, re] of [
       ['requestRecalc(标记 dirty)', /requestRecalc\s*\(/],

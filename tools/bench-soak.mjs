@@ -196,8 +196,7 @@ const vmCtx = vm.createContext(sb);
 // 构建期已并入产物，与 soak 的实体/池压测目标无关）。
 const LOAD_FILES = [
   'src/data/game-config.ts',
-  'src/legacy/core.js',
-  'src/legacy/player.js', 'src/legacy/bullets.js', 'src/legacy/enemies.js',
+  'src/legacy/core.js', 'src/legacy/bullets.js', 'src/legacy/enemies.js',
 ];
 const loaded = [], skipped = [];
 for (const f of LOAD_FILES) {

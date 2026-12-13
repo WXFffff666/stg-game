@@ -179,7 +179,7 @@ const { LAYER_BY_KIND_SUBTYPE, LAYER_DEFAULT_BY_KIND } = LT;
     ['src/legacy/enemies.js', 'Destructible'],
     ['src/engine/items.ts', 'Item'],
     ['src/engine/items.ts', '_WingmanDrone'],
-    ['src/legacy/player.js', 'Player'],
+    ['src/engine/player.ts', 'Player'],
     ['src/engine/weapons.ts', 'OrbitalDrone'],
     ['src/engine/weapons.ts', 'ArcParticle'],
   ];

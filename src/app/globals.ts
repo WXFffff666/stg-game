@@ -51,6 +51,7 @@ import { Bullet, BulletPatterns } from '../engine/bullets';
 // 模块求值期读 GAME_CONFIG，而是等下面的注入完成后由本文件显式调用。
 import { WeaponManager, registerFusedWeapons, repairWeaponConfigDrift } from '../engine/weapons';
 import { BuffManager, Item, ItemSpawner, ActiveItemManager, createItem } from '../engine/items';
+import { Player, ShipDesigns } from '../engine/player';
 import { Registry } from '../sim/registry';
 import { shadowMirror } from '../sim/shadow-mirror';
 import { layerBinding, LayerBinding } from '../sim/layer-binding';
@@ -111,6 +112,9 @@ w.Item = Item;
 w.ItemSpawner = ItemSpawner;
 w.ActiveItemManager = ActiveItemManager;
 w.createItem = createItem;
+// 玩家实体与飞船美术表（legacy 按 window.Player 构造、按 window.ShipDesigns 取外观）
+w.Player = Player;
+w.ShipDesigns = ShipDesigns;
 
 /*
  * weapons 的两步初始化 —— **必须在 GAME_CONFIG 注入之后显式调用**。

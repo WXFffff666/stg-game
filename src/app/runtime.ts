@@ -76,7 +76,6 @@ import '../legacy/faction-effects.js';
 import '../legacy/core.js';
 import '../legacy/pool-adapters.js'; // T40: legacy 池 -> 新架构 poolRegistry 的桥接(依赖 core.js 的 window.game)
 import '../legacy/storage.js';
-import '../legacy/player.js';
 import '../legacy/enemies.js';
 import '../legacy/skills.js';
 import '../legacy/ui.js';

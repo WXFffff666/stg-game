@@ -1,30 +1,57 @@
 /**
- * STG 游戏 - 玩家实体
- * 处理输入驱动的移动、HP/护盾、无敌,
- * 流派基础属性与技能属性修正。
- * 增强了 20 种独特飞船设计、护盾视觉、引擎拖尾。
+ * 玩家实体与飞船美术数据。
  *
- * 类别: 'player', 绘制层: 5
- * 导出为 window.Player
+ * TS 化说明（v3.1.23）：原先在 src/legacy/player.js（2161 行）。
+ *
+ * 迁移方式：**程序化转换，不手写**（见 tools/migrate-player.mjs）。
+ *
+ *   ShipDesigns  1540 行 —— 飞船美术数据表（逐笔绘制指令与坐标数组）
+ *   Player        747 行 —— 玩家实体（移动 / 受击 / 无敌帧 / 每帧 update+draw）
+ *
+ * 两者都不可手抄：美术数据里一个坐标错了外观就变形且难以定位，
+ * Player 方法体涉及移动手感与受伤结算，改写风险高。
+ * 脚本只做类型声明与导出，**数据与方法体都没动**。
+ *
+ * 运行时依赖（config / layerBinding / particles / game / player / DEBUG）
+ * 全部收敛到 __deps() 这一个取用点，便于换心阶段统一替换。
  */
 
-// ================================================================
-//  飞船设计注册表
-//  20 种用 Canvas 路径绘制的独特飞船设计,每种流派一种
-//  每个函数: drawShip_<factionId>(ctx, size, color, time)
-//  调用时 ctx 已平移到 player.x, player.y
-// ================================================================
+/**
+ * 运行时依赖的单一取用点。
+ *
+ * 收敛而非内联：这些是 legacy 注入的全局（window.*），TS 的 Window 类型里
+ * 没有它们。包一层既满足类型检查，也把"全局耦合"集中到可搜索、可替换的点。
+ */
+function __deps(): {
+  config: any;
+  layerBinding: any;
+  particles: any;
+  game: any;
+  player: any;
+  debug: any;
+} {
+  const w = window as unknown as Record<string, any>;
+  return {
+    config: w.GAME_CONFIG,
+    layerBinding: w.__layerBinding,
+    particles: w.ParticleSystem,
+    game: w.game,
+    player: w.player,
+    debug: w.DEBUG,
+  };
+}
 
-// @config-shim —— 见 tools/add-config-shim.mjs
-// GAME_CONFIG 已迁到 src/data/game-config.ts（ES 模块导出）。本模块在**求值期**
-// 就要读它（顶层 IIFE），而 runtime.ts 的 window.GAME_CONFIG 注入因 ES 静态
-// import 提升永远晚于本模块。这里从 window 取成模块级变量，让所有裸引用
-// 指向同一个对象，与注入时机无关。
-var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
+/**
+ * 飞船外观设计表（逐笔绘制指令）。
+ *
+ * 刻意标 Record<string, any>：每个设计是不同形状的数据结构
+ * （有的带 wings 数组、有的带 cockpit 对象），精确建模会产生大量
+ * 联合作与可选字段，而消费方（Player.draw）本就是按字段存在性分支。
+ */
+export const ShipDesigns: Record<string, any> = {
 
-var ShipDesigns = {
   // 1. attackSpeed: 带机翼拖痕的锐利箭形
-  attackSpeed: function(ctx, s, color, time) {
+  attackSpeed: function(ctx: any, s: any, color: any, time: any) {
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 1.2);
@@ -54,7 +81,7 @@ var ShipDesigns = {
   },
 
   // 2. counter: 宽阔的盾形船体
-  counter: function(ctx, s, color, time) {
+  counter: function(ctx: any, s: any, color: any, time: any) {
     ctx.fillStyle = color;
     ctx.beginPath();
     ctx.moveTo(0, -s * 0.5);
@@ -81,7 +108,7 @@ var ShipDesigns = {
   },
 
   // 3. crit: 带尖刺的棱角攻击形态
-  crit: function(ctx, s, color, time) {
+  crit: function(ctx: any, s: any, color: any, time: any) {
     ctx.fillStyle = color;
     ctx.beginPath();
     // 尖刺攻击性船体
@@ -113,7 +140,7 @@ var ShipDesigns = {
   },
 
   // 4. summon: 带环绕光点的浮动光环
-  summon: function(ctx, s, color, time) {
+  summon: function(ctx: any, s: any, color: any, time: any) {
     // 中央菱形
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -152,7 +179,7 @@ var ShipDesigns = {
   },
 
   // 5. elemental: 带闪烁效果的火焰形船体
-  elemental: function(ctx, s, color, time) {
+  elemental: function(ctx: any, s: any, color: any, time: any) {
     // 闪烁火焰船体
     var flicker = 0.85 + Math.sin(time * 15 + 0.5) * 0.08 + Math.sin(time * 23) * 0.07;
     ctx.fillStyle = color;
@@ -177,7 +204,7 @@ var ShipDesigns = {
   },
 
   // 6. lifesteal: 带脉冲的弧形有机形态
-  lifesteal: function(ctx, s, color, time) {
+  lifesteal: function(ctx: any, s: any, color: any, time: any) {
     var pulse = 1 + Math.sin(time * 4) * 0.15;
     // 有机弧形船体
     ctx.fillStyle = color;
@@ -200,7 +227,7 @@ var ShipDesigns = {
   },
 
   // 7. shield: 带屏障环的菱形
-  shield: function(ctx, s, color, time) {
+  shield: function(ctx: any, s: any, color: any, time: any) {
     // 菱形船体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -237,7 +264,7 @@ var ShipDesigns = {
   },
 
   // 8. poison: 锯齿状生物有机形态
-  poison: function(ctx, s, color, time) {
+  poison: function(ctx: any, s: any, color: any, time: any) {
     // 锯齿生物船体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -269,7 +296,7 @@ var ShipDesigns = {
   },
 
   // 9. ice: 带霜冻粒子的晶体棱角形态
-  ice: function(ctx, s, color, time) {
+  ice: function(ctx: any, s: any, color: any, time: any) {
     // 棱角晶体形态
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -309,7 +336,7 @@ var ShipDesigns = {
   },
 
   // 10. barrage: 宽阔展开的机翼
-  barrage: function(ctx, s, color, time) {
+  barrage: function(ctx: any, s: any, color: any, time: any) {
     // 宽阔机翼形态
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -340,7 +367,7 @@ var ShipDesigns = {
   },
 
   // 11. gravity: 带扭曲环的圆形
-  gravity: function(ctx, s, color, time) {
+  gravity: function(ctx: any, s: any, color: any, time: any) {
     // 中央球体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -367,7 +394,7 @@ var ShipDesigns = {
   },
 
   // 12. void: 带紫色发光的暗色三角形
-  void: function(ctx, s, color, time) {
+  void: function(ctx: any, s: any, color: any, time: any) {
     // 暗色三角形船体
     ctx.fillStyle = '#1a0a2e';
     ctx.beginPath();
@@ -406,7 +433,7 @@ var ShipDesigns = {
   },
 
   // 13. thunder: 闪电形
-  thunder: function(ctx, s, color, time) {
+  thunder: function(ctx: any, s: any, color: any, time: any) {
     // 闪电形船体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -440,7 +467,7 @@ var ShipDesigns = {
   },
 
   // 14. wind: 带拖线后掠的空气动力学形态
-  wind: function(ctx, s, color, time) {
+  wind: function(ctx: any, s: any, color: any, time: any) {
     // 空气动力学后掠船体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -464,7 +491,7 @@ var ShipDesigns = {
   },
 
   // 15. shadow: 半透明闪烁形态
-  shadow: function(ctx, s, color, time) {
+  shadow: function(ctx: any, s: any, color: any, time: any) {
     var flickerAlpha = 0.5 + Math.sin(time * 6) * 0.15 + Math.sin(time * 11) * 0.1;
     // 幽灵船体 - 多次绘制以产生闪烁
     ctx.globalAlpha = flickerAlpha;
@@ -497,7 +524,7 @@ var ShipDesigns = {
   },
 
   // 16. holy: 带辐射光芒的十字/星形
-  holy: function(ctx, s, color, time) {
+  holy: function(ctx: any, s: any, color: any, time: any) {
     // 星十字船体(4 角星)
     var radPulse = 0.7 + Math.sin(time * 3) * 0.3;
     ctx.fillStyle = color;
@@ -535,7 +562,7 @@ var ShipDesigns = {
   },
 
   // 17. blood: 带滴落效果的攻击性尖刺形态
-  blood: function(ctx, s, color, time) {
+  blood: function(ctx: any, s: any, color: any, time: any) {
     // 攻击性尖刺船体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -569,7 +596,7 @@ var ShipDesigns = {
   },
 
   // 18. magnet: 带能量弧的光环
-  magnet: function(ctx, s, color, time) {
+  magnet: function(ctx: any, s: any, color: any, time: any) {
     // 磁性光环核心
     ctx.strokeStyle = color;
     ctx.lineWidth = 3;
@@ -605,7 +632,7 @@ var ShipDesigns = {
   },
 
   // 19. mirror: 两个重叠的半透明形态
-  mirror: function(ctx, s, color, time) {
+  mirror: function(ctx: any, s: any, color: any, time: any) {
     // 左半部 - 上半
     ctx.globalAlpha = 0.7;
     ctx.fillStyle = color;
@@ -638,7 +665,7 @@ var ShipDesigns = {
   },
 
   // 20. time: 带指针旋转的沙漏形态
-  time: function(ctx, s, color, time) {
+  time: function(ctx: any, s: any, color: any, time: any) {
     // 沙漏形态
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -689,7 +716,7 @@ var ShipDesigns = {
   },
 
   // 21. fury: 带怒火烈焰的攻击性棱角形态
-  fury: function(ctx, s, color, time) {
+  fury: function(ctx: any, s: any, color: any, time: any) {
     // 攻击性棱角船体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -725,7 +752,7 @@ var ShipDesigns = {
   },
 
   // 22. luck: 带闪烁的四叶草形态
-  luck: function(ctx, s, color, time) {
+  luck: function(ctx: any, s: any, color: any, time: any) {
     // 四叶草形态
     ctx.fillStyle = color;
     var leafSize = s * 0.55;
@@ -768,7 +795,7 @@ var ShipDesigns = {
   },
 
   // 23. sonic: 带同心声波环的声波发射器
-  sonic: function(ctx, s, color, time) {
+  sonic: function(ctx: any, s: any, color: any, time: any) {
     // 中央扬声器主体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -821,7 +848,7 @@ var ShipDesigns = {
   },
 
   // 24. nature: 带藤蔓卷须的有机叶片形态
-  nature: function(ctx, s, color, time) {
+  nature: function(ctx: any, s: any, color: any, time: any) {
     // 主叶片主体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -874,7 +901,7 @@ var ShipDesigns = {
   },
 
   // 25. psychic: 带环绕符号的虚空之眼形态
-  psychic: function(ctx, s, color, time) {
+  psychic: function(ctx: any, s: any, color: any, time: any) {
     // 眼睛形船体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -924,7 +951,7 @@ var ShipDesigns = {
   },
 
   // 27. minion: 带环绕魔仆的恶魔角形态
-  minion: function(ctx, s, color, time) {
+  minion: function(ctx: any, s: any, color: any, time: any) {
     // 带角的恶魔主体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -979,7 +1006,7 @@ var ShipDesigns = {
   },
 
   // 28. data: 带数据流的六边形扫描仪
-  data: function(ctx, s, color, time) {
+  data: function(ctx: any, s: any, color: any, time: any) {
     // 六边形主体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -1035,7 +1062,7 @@ var ShipDesigns = {
   },
 
   // 24. rune: 带发光符文的玄奥符文雕刻船体
-  rune: function(ctx, s, color, time) {
+  rune: function(ctx: any, s: any, color: any, time: any) {
     // 八边形符文船体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -1075,7 +1102,7 @@ var ShipDesigns = {
   },
 
   // 25. star: 带辐射尖角的星形船体
-  star: function(ctx, s, color, time) {
+  star: function(ctx: any, s: any, color: any, time: any) {
     // 五角星形态
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -1117,7 +1144,7 @@ var ShipDesigns = {
   },
 
   // 26. darkGold: 带金色微光的硬币形船体
-  darkGold: function(ctx, s, color, time) {
+  darkGold: function(ctx: any, s: any, color: any, time: any) {
     // 圆形硬币主体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -1159,7 +1186,7 @@ var ShipDesigns = {
   },
 
   // 29. storm: 带风流拖线的漩涡螺旋形态
-  storm: function(ctx, s, color, time) {
+  storm: function(ctx: any, s: any, color: any, time: any) {
     // 螺旋风流船体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -1201,7 +1228,7 @@ var ShipDesigns = {
   },
 
   // 30. soul: 带漂浮灵魂球体的幽灵形态
-  soul: function(ctx, s, color, time) {
+  soul: function(ctx: any, s: any, color: any, time: any) {
     // 幽灵半透明船体
     var ghostAlpha = 0.6 + Math.sin(time * 3) * 0.15;
     ctx.globalAlpha = ghostAlpha;
@@ -1238,7 +1265,7 @@ var ShipDesigns = {
   },
 
   // 31. genesis: 带随机粒子效果的宇宙星云形态
-  genesis: function(ctx, s, color, time) {
+  genesis: function(ctx: any, s: any, color: any, time: any) {
     // 星云云团主体
     ctx.fillStyle = color;
     ctx.globalAlpha = 0.7;
@@ -1289,7 +1316,7 @@ var ShipDesigns = {
   },
 
   // 32. explosive: 带引线火花与爆炸点缀的炸弹形船体
-  explosive: function(ctx, s, color, time) {
+  explosive: function(ctx: any, s: any, color: any, time: any) {
     // 圆形炸弹主体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -1349,7 +1376,7 @@ var ShipDesigns = {
   },
 
   // 33. mech: 带齿轮细节的机械棱角形态
-  mech: function(ctx, s, color, time) {
+  mech: function(ctx: any, s: any, color: any, time: any) {
     // 棱角机甲主体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -1419,7 +1446,7 @@ var ShipDesigns = {
   },
 
   // 34. tech: 带数据流的电路板六边形设计
-  tech: function(ctx, s, color, time) {
+  tech: function(ctx: any, s: any, color: any, time: any) {
     // 六边形船体
     ctx.fillStyle = color;
     ctx.beginPath();
@@ -1497,7 +1524,7 @@ var ShipDesigns = {
   },
 
   // 35. chaos: 带混沌效果的动态几何形态
-  chaos: function(ctx, s, color, time) {
+  chaos: function(ctx: any, s: any, color: any, time: any) {
     // 不稳定的变化船体 - 顶点振荡
     var numPoints = 8;
     ctx.fillStyle = color;
@@ -1561,25 +1588,32 @@ var ShipDesigns = {
   }
 };
 
-// ============ Player 类 ============
-class Player {
-  constructor(x, y) {
+export class Player {
+  /*
+   * 字段在 constructor 里动态赋值（x / y / vx / vy / stats / weapons /
+   * invincible / _modifiers …）。TS 要求先声明，逐个补会漏，且与 legacy
+   * 的"随手挂字段"风格冲突。用索引签名一次性放行 —— 精确建模留给后续
+   * 按功能收窄；本轮判据是"行为不变"。
+   */
+  [k: string]: any;
+
+  constructor(x: any, y: any) {
     // 位置
-    this.x = x != null ? x : GAME_CONFIG.BALANCE.CANVAS_WIDTH / 2;
-    this.y = y != null ? y : GAME_CONFIG.BALANCE.CANVAS_HEIGHT * 0.8;
+    this.x = x != null ? x : (__deps().config).BALANCE.CANVAS_WIDTH / 2;
+    this.y = y != null ? y : (__deps().config).BALANCE.CANVAS_HEIGHT * 0.8;
 
     // 实体元数据(引擎契约)
     this.category = 'player';
-    this.drawLayer = window.__layerBinding      ? window.__layerBinding.layerFor(this, 'Player')      : 5;
+    this.drawLayer = (__deps().layerBinding)      ? (__deps().layerBinding).layerFor(this, 'Player')      : 5;
     this.active = true;
 
     // 核心属性(默认值,由 applyFaction 覆盖)
-    this.hp = GAME_CONFIG.BALANCE.PLAYER_BASE_HP;
-    this.maxHp = GAME_CONFIG.BALANCE.PLAYER_BASE_HP;
+    this.hp = (__deps().config).BALANCE.PLAYER_BASE_HP;
+    this.maxHp = (__deps().config).BALANCE.PLAYER_BASE_HP;
     this.shield = 0;
     this.maxShield = 0;
-    this.speed = GAME_CONFIG.BALANCE.PLAYER_BASE_SPEED;
-    this.hitboxRadius = GAME_CONFIG.BALANCE.PLAYER_HITBOX_RADIUS;
+    this.speed = (__deps().config).BALANCE.PLAYER_BASE_SPEED;
+    this.hitboxRadius = (__deps().config).BALANCE.PLAYER_HITBOX_RADIUS;
     this.hitRadius = this.hitboxRadius;
 
     // 无敌帧(剩余毫秒)
@@ -1632,7 +1666,7 @@ class Player {
   //  核心循环
   // ====================================================================
 
-  update(dt) {
+  update(dt: any) {
     var prevX = this.x;
     var prevY = this.y;
 
@@ -1642,23 +1676,23 @@ class Player {
       this.y = this._touchY - this._pointerFollowOffsetY;
       // 边界检查
       var r = this.hitboxRadius;
-      this.x = Math.max(r, Math.min(game.width - r, this.x));
-      this.y = Math.max(r, Math.min(game.height - r, this.y));
+      this.x = Math.max(r, Math.min((__deps().game).width - r, this.x));
+      this.y = Math.max(r, Math.min((__deps().game).height - r, this.y));
     } else {
-      var b = GAME_CONFIG.BALANCE;
-      var lerp = (window.game && window.game.isMobile)
+      var b = (__deps().config).BALANCE;
+      var lerp = ((__deps().game) && (__deps().game).isMobile)
         ? (b.PLAYER_POINTER_LERP_MOBILE || 0.72)
         : (b.PLAYER_POINTER_LERP || 0.62);
-      var speedRatio = this.speed / GAME_CONFIG.BALANCE.PLAYER_BASE_SPEED;
+      var speedRatio = this.speed / (__deps().config).BALANCE.PLAYER_BASE_SPEED;
       var follow = Math.min(1, lerp * speedRatio);
 
-      this.x += (game.mouseX - this.x) * follow;
-      this.y += (game.mouseY - this.y) * follow;
+      this.x += ((__deps().game).mouseX - this.x) * follow;
+      this.y += ((__deps().game).mouseY - this.y) * follow;
 
       // 限制在画布边界内(命中半径保证飞船完全可见)
       var r = this.hitboxRadius;
-      this.x = Math.max(r, Math.min(game.width - r, this.x));
-      this.y = Math.max(r, Math.min(game.height - r, this.y));
+      this.x = Math.max(r, Math.min((__deps().game).width - r, this.x));
+      this.y = Math.max(r, Math.min((__deps().game).height - r, this.y));
     }
 
     // --- 引擎拖尾粒子(移动时生成) ---
@@ -1672,7 +1706,7 @@ class Player {
         // 在飞船后方生成拖尾(与运动方向相反)
         var trailX = this.x - dx * 0.5 + (Math.random() - 0.5) * 6;
         var trailY = this.y - dy * 0.5 + (Math.random() - 0.5) * 6;
-        ParticleSystem.engineTrail(trailX, trailY, this.factionColor);
+        (__deps().particles).engineTrail(trailX, trailY, this.factionColor);
       }
     } else {
       this._engineTrailTimer = 0;
@@ -1707,7 +1741,7 @@ class Player {
         var newShield = Math.min(this.maxShield, this.shield + this.shieldTimerAmount);
         if (newShield > this.shield) {
           this.shield = newShield;
-          ParticleSystem.shieldBreak(this.x, this.y, 'rgba(100,180,255,0.6)');
+          (__deps().particles).shieldBreak(this.x, this.y, 'rgba(100,180,255,0.6)');
         }
       }
     }
@@ -1722,8 +1756,8 @@ class Player {
         this._furyMod = { stat: 'attack', op: 'multiply', value: this.stats.lowHpBonus };
         this._addModifier(this._furyMod);
         // 狂怒视觉效果
-        if (window.ParticleSystem) {
-          window.ParticleSystem.damageNumber(this.x, this.y - 30, '💢 狂怒!', '#ff0044');
+        if ((__deps().particles)) {
+          (__deps().particles).damageNumber(this.x, this.y - 30, '💢 狂怒!', '#ff0044');
         }
       } else if (hpPct > threshold && this._furyActive) {
         // 退出狂怒状态：移除临时加成
@@ -1761,8 +1795,8 @@ class Player {
         this._bloodRageActive = true;
         this._bloodRageMod = { stat: 'attack', op: 'multiply', value: this.stats.bloodRageDamage };
         this._addModifier(this._bloodRageMod);
-        if (window.ParticleSystem) {
-          window.ParticleSystem.damageNumber(this.x, this.y - 30, '🩸 血怒!', '#cc0000');
+        if ((__deps().particles)) {
+          (__deps().particles).damageNumber(this.x, this.y - 30, '🩸 血怒!', '#cc0000');
         }
       } else if (_bloodHpPct > this.stats.bloodRageThreshold && this._bloodRageActive) {
         this._bloodRageActive = false;
@@ -1799,7 +1833,7 @@ class Player {
   //  渲染
   // ====================================================================
 
-  draw(ctx) {
+  draw(ctx: any) {
     // 受击无敌：半透明闪烁，不再整架消失
     var invAlpha = 1;
     if (this.invincibleTimer > 0) {
@@ -1884,8 +1918,8 @@ class Player {
   //  流派应用
   // ====================================================================
 
-  applyFaction(factionId) {
-    var faction = GAME_CONFIG.FACTIONS[factionId];
+  applyFaction(factionId: any) {
+    var faction = (__deps().config).FACTIONS[factionId];
     if (!faction) return;
 
     this.factionId = factionId;
@@ -1904,7 +1938,7 @@ class Player {
    * 链接 SkillManager 实例(SkillManager 创建后调用)。
    * 若流派被动尚未应用,也会触发应用。
    */
-  linkSkillManager(sm) {
+  linkSkillManager(sm: any) {
     this._skillManager = sm;
   }
 
@@ -1913,8 +1947,8 @@ class Player {
    * 角色在流派之前选择,并以乘法方式修正基础属性。
    * @param {string} characterId - 'vanguard' | 'ironWall' | 'agile'
    */
-  applyCharacter(characterId) {
-    var char = GAME_CONFIG.CHARACTERS[characterId];
+  applyCharacter(characterId: any) {
+    var char = (__deps().config).CHARACTERS[characterId];
     if (!char || !char.statModifiers) return;
 
     this.characterId = characterId;
@@ -1925,10 +1959,10 @@ class Player {
       this._baseStats.attack = (this._baseStats.attack || 1.0) * mods.attack;
     }
     if (mods.hp && mods.hp !== 1.0) {
-      this._baseStats.hp = (this._baseStats.hp || GAME_CONFIG.BALANCE.PLAYER_BASE_HP) * mods.hp;
+      this._baseStats.hp = (this._baseStats.hp || (__deps().config).BALANCE.PLAYER_BASE_HP) * mods.hp;
     }
     if (mods.speed && mods.speed !== 1.0) {
-      this._baseStats.speed = (this._baseStats.speed || GAME_CONFIG.BALANCE.PLAYER_BASE_SPEED) * mods.speed;
+      this._baseStats.speed = (this._baseStats.speed || (__deps().config).BALANCE.PLAYER_BASE_SPEED) * mods.speed;
     }
     if (mods.critRate) {
       this._baseStats.critRate = (this._baseStats.critRate || 0) + mods.critRate;
@@ -1951,11 +1985,11 @@ class Player {
    * 仅应用基于属性的升级(attackPower, maxHp, moveSpeed)。
    * @param {Object} upgradeLevels - { upgradeId: level, ... }
    */
-  applyPermanentUpgrades(upgradeLevels) {
+  applyPermanentUpgrades(upgradeLevels: any) {
     if (!upgradeLevels) return;
 
-    var upgrades = GAME_CONFIG.UPGRADES;
-    var mods = [];
+    var upgrades = (__deps().config).UPGRADES;
+    var mods: any[] = [];
 
     // 攻击力: 每级 +10%
     if (upgradeLevels.attackPower > 0 && upgrades.attackPower.statMod) {
@@ -1982,7 +2016,7 @@ class Player {
   //  mods: { stat, op: 'multiply'|'add', value } 的数组
   // ====================================================================
 
-  applyStatModifiers(mods) {
+  applyStatModifiers(mods: any) {
     if (!mods || !mods.length) return;
 
     for (var i = 0; i < mods.length; i++) {
@@ -2000,7 +2034,7 @@ class Player {
    * 添加单个修正并重新计算属性。
    * @param {Object} mod - { stat, op: 'multiply'|'add', value }
    */
-  _addModifier(mod) {
+  _addModifier(mod: any) {
     if (!mod) return;
     if (!this._modifiers[mod.stat]) {
       this._modifiers[mod.stat] = [];
@@ -2013,7 +2047,7 @@ class Player {
    * 移除特定修正并重新计算属性。
    * @param {Object} mod - 要移除的确切 mod 对象
    */
-  _removeModifier(mod) {
+  _removeModifier(mod: any) {
     if (!mod || !this._modifiers[mod.stat]) return;
     var mods = this._modifiers[mod.stat];
     var idx = mods.indexOf(mod);
@@ -2033,7 +2067,7 @@ class Player {
    * @param {number} hpRatio - 当前 hp / maxHp
    * @returns {boolean}
    */
-  _conditionMet(condition, hpRatio) {
+  _conditionMet(condition: any, hpRatio: any) {
     if (condition === 'lowHp') return hpRatio < 0.3;
     if (condition === 'highHp') return hpRatio >= 0.7;
     return true;
@@ -2053,7 +2087,7 @@ class Player {
   }
 
   // 帧末调用: 若本帧有挂起的重算请求,执行一次并清标记。
-  // 由游戏主循环帧末(建议 main.js game._update 包装器开头)调用一次。
+  // 由游戏主循环帧末(建议 main.js (__deps().game)._update 包装器开头)调用一次。
   flushRecalc() {
     if (!this._recalcDirty) return;
     this._recalcDirty = false;
@@ -2124,7 +2158,7 @@ class Player {
     }
 
     // 基础吸血用于续航 — 始终在流派加成之上叠加全局基线
-    var baseLs = GAME_CONFIG.BALANCE.PLAYER_BASE_LIFESTEAL || 0.05;
+    var baseLs = (__deps().config).BALANCE.PLAYER_BASE_LIFESTEAL || 0.05;
     s.lifesteal = (s.lifesteal || 0) + baseLs;
 
     // 碰撞使用 hitRadius(hitboxRadius 的别名)
@@ -2137,7 +2171,7 @@ class Player {
 
     // HP — 钳制,使天赋不能将 maxHp/hp 变为负数
     var oldMaxHp = this.maxHp;
-    var baseHp = GAME_CONFIG.BALANCE.PLAYER_BASE_HP;
+    var baseHp = (__deps().config).BALANCE.PLAYER_BASE_HP;
     var rawHp = (s.hp !== undefined) ? s.hp : baseHp;
     // 值 <= 3 视为乘数(如 0.85 = 基础 HP 的 85%)
     if (rawHp > 0 && rawHp <= 3) {
@@ -2157,7 +2191,7 @@ class Player {
     if (s.speed !== undefined) {
       this.speed = s.speed;
     } else {
-      this.speed = GAME_CONFIG.BALANCE.PLAYER_BASE_SPEED;
+      this.speed = (__deps().config).BALANCE.PLAYER_BASE_SPEED;
     }
 
     // 护盾
@@ -2188,7 +2222,7 @@ class Player {
    * @param {number} amount  原始伤害
    * @returns {boolean}      存活则为 true
    */
-  takeDamage(amount) {
+  takeDamage(amount: any) {
     if (this.invincibleTimer > 0) return true;
     if (amount <= 0) return this.hp > 0;
 
@@ -2207,8 +2241,8 @@ class Player {
     // 镜之流派: 伤害转移 - 几率将伤害转移走
     if (this.stats.damageRedirect && Math.random() < this.stats.damageRedirect) {
       amount = Math.floor(amount * 0.5); // 转移使伤害减半
-      if (window.ParticleSystem) {
-        ParticleSystem.spark(this.x, this.y);
+      if ((__deps().particles)) {
+        (__deps().particles).spark(this.x, this.y);
       }
     }
     afterRedirect = amount;
@@ -2220,8 +2254,8 @@ class Player {
         this._stealthTimer = this.stats.stealthDuration;
         this._stealthCooldownTimer = this.stats.stealthCooldown;
         this._stealthDamageMult = this.stats.stealthDamageBonus || 1.5;
-        if (window.ParticleSystem) {
-          ParticleSystem.damageNumber(this.x, this.y - 30, '🌑 隐身!', '#111166');
+        if ((__deps().particles)) {
+          (__deps().particles).damageNumber(this.x, this.y - 30, '🌑 隐身!', '#111166');
         }
       }
     }
@@ -2244,8 +2278,8 @@ class Player {
 
       // 护盾破碎效果
       if (this.shield <= 0 && wasShieldActive) {
-        ParticleSystem.screenFlash('rgba(100,180,255,0.2)', 150);
-        ParticleSystem.shieldBreak(this.x, this.y, this.factionColor);
+        (__deps().particles).screenFlash('rgba(100,180,255,0.2)', 150);
+        (__deps().particles).shieldBreak(this.x, this.y, this.factionColor);
       }
     }
     afterShield = amount;
@@ -2253,21 +2287,21 @@ class Player {
     // 剩余伤害作用于 HP
     if (amount > 0) {
       this.hp -= amount;
-      this.invincibleTimer = GAME_CONFIG.BALANCE.PLAYER_INVINCIBLE_MS;
+      this.invincibleTimer = (__deps().config).BALANCE.PLAYER_INVINCIBLE_MS;
 
       // 伤害反馈效果
-      ParticleSystem.damageNumber(this.x, this.y - 20, Math.round(amount), '#ff4444');
-      ParticleSystem.screenFlash('rgba(255,50,50,0.15)', 120);
-      game.addShake(3);
+      (__deps().particles).damageNumber(this.x, this.y - 20, Math.round(amount), '#ff4444');
+      (__deps().particles).screenFlash('rgba(255,50,50,0.15)', 120);
+      (__deps().game).addShake(3);
     } else if (rawAmount > 0 && wasShieldActive) {
       // 仅护盾命中仍需短暂无敌帧 — 否则激光 / 反射 / 血
       // 可能逐帧各扣 1 点护盾或 HP,命中之间无可见间隔。
-      var shieldIFrame = GAME_CONFIG.BALANCE.PLAYER_SHIELD_INVINCIBLE_MS || 300;
+      var shieldIFrame = (__deps().config).BALANCE.PLAYER_SHIELD_INVINCIBLE_MS || 300;
       this.invincibleTimer = Math.max(this.invincibleTimer, shieldIFrame);
     }
 
     // 调试日志: 追踪完整伤害管线
-    if (window.DEBUG) {
+    if ((__deps().debug)) {
       console.log('DAMAGE:', {
         raw: rawAmount,
         afterDefense: afterDefense,
@@ -2294,19 +2328,17 @@ class Player {
    * 恢复 HP,上限为 maxHp。
    * @param {number} amount
    */
-  heal(amount) {
+  heal(amount: any) {
     if (typeof amount !== 'number' || isNaN(amount) || amount <= 0) return;
     var before = this.hp;
     this.hp = Math.min(this.maxHp, this.hp + amount);
     var actualHeal = this.hp - before;
     if (actualHeal > 0) {
-      ParticleSystem.damageNumber(this.x, this.y - 20, '+' + Math.round(actualHeal), '#44ff44');
-      ParticleSystem.healEffect(this.x, this.y);
+      (__deps().particles).damageNumber(this.x, this.y - 20, '+' + Math.round(actualHeal), '#44ff44');
+      (__deps().particles).healEffect(this.x, this.y);
       // HP 变化 — 重新评估条件(如 lowHp)属性修正
       this.requestRecalc();
     }
   }
 }
 
-// 暴露到全局,供引擎与其他模块使用
-window.Player = Player;
