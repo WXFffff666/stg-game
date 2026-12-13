@@ -31,6 +31,7 @@ import { createSafeStorage, crc32, encodePayload, decodePayload } from '../data/
 import { VersionedStore, checksumEntries, checksumUpgrades, encodeJson, decodeJson } from '../data/versioned-store';
 import { WeaponLoadoutStore, SaveSlotStore } from '../data/weapon-loadout';
 import { Particle, ParticleSystem } from '../engine/particles';
+import { Bullet, BulletPatterns } from '../engine/bullets';
 import { Registry } from '../sim/registry';
 import { shadowMirror } from '../sim/shadow-mirror';
 import { layerBinding, LayerBinding } from '../sim/layer-binding';
@@ -80,6 +81,10 @@ w.__weaponLoadout = {
 // ====================================================================
 w.ParticleSystem = ParticleSystem;
 w.Particle = Particle;
+// 子弹：legacy 按 window.Bullet 构造（池工厂 `new Bullet()`），
+// 按 window.BulletPatterns 取弹道生成器。
+w.Bullet = Bullet;
+w.BulletPatterns = BulletPatterns;
 w.AudioManager = AudioManager;
 w.audio = audio;
 

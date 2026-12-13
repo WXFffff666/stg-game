@@ -30,7 +30,8 @@ function ok(msg) { console.log('OK:', msg); }
 function assert(cond, msg) { cond ? ok(msg) : fail(msg); }
 
 const coreSrc = read('src/legacy/core.js');
-const bulletsSrc = read('src/legacy/bullets.js');
+// bullets.js 已迁到 src/engine/bullets.ts（v3.1.20）
+const bulletsSrc = read('src/engine/bullets.ts');
 const perfSrc = read('src/engine/perf-ext.ts');
 
 // --- 1. ENTITY_LIMITS 分品类上限 + 敌方保底 ---
@@ -76,12 +77,17 @@ const perfSrc = read('src/engine/perf-ext.ts');
   assert(!/ENTITY_LIMITS\.bullets\s*=/.test(lowPerf), '低性能不再直接砍共用 bullets 上限');
 }
 
-// --- 5. bullets.js 敌方子弹渲染层上提 ---
+// --- 5. 敌方子弹渲染层上提 ---
+//
+// 断言要放宽两处（判据应锁行为，不锁语法糖）：
+//   1 源文件已迁到 src/engine/bullets.ts
+//   2 迁移时表达式加了括号 `(this.category === 'enemyBullet' ? 5 : 4)`，
+//     原先精确匹配无括号写法会失配
 {
-  assert(/category === 'enemyBullet' \? 5 : 4/.test(bulletsSrc),
+  assert(/category\s*===?\s*'enemyBullet'\s*\?\s*5\s*:\s*4/.test(bulletsSrc),
     'Bullet.setup 默认敌方子弹 drawLayer=5(高于玩家子弹层 4)');
   assert(!/drawLayer:\s*2\b/.test(bulletsSrc),
-    'bullets.js 无 drawLayer: 2 残留(全部敌方子弹渲染层已上提至 5)');
+    'bullets 无 drawLayer: 2 残留(全部敌方子弹渲染层已上提至 5)');
 }
 
 // --- 6. perf-ext.ts patchBulletRecycle 使用 limits.playerBullets ---

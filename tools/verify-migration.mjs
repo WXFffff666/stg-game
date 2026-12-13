@@ -11,7 +11,7 @@ const root = path.join(__dirname, '..');
 
 const LEGACY_FILES = [
   'faction-effects.js', 'core.js', 'storage.js',
-  'player.js', 'bullets.js', 'weapons.js', 'enemies.js', 'items.js',
+  'player.js', 'weapons.js', 'enemies.js', 'items.js',
   'skills.js', 'ui.js', 'main.js',
 ];
 
@@ -27,6 +27,7 @@ const MIGRATED_MODULES = [
   { from: 'audio.js', to: 'src/engine/audio.ts', globalName: 'audio' },
   { from: 'particles.js', to: 'src/engine/particles.ts', globalName: 'ParticleSystem' },
   { from: 'config.js', to: 'src/data/game-config.ts', globalName: 'GAME_CONFIG' },
+  { from: 'bullets.js', to: 'src/engine/bullets.ts', globalName: 'BulletPatterns' },
 ];
 
 const REQUIRED_DOM_IDS = [
@@ -89,18 +90,27 @@ for (const f of LEGACY_FILES) {
     fail(`src/app/runtime.ts missing import for legacy/${f}`);
   }
 }
-// 已迁移模块必须在 runtime.ts 里被导入，并挂回 window（legacy 调用方按全局访问）。
-// 导入路径由迁移目标位置推导（不写死 ../data/）—— homing 迁到了 src/engine/。
-for (const m of MIGRATED_MODULES) {
-  const relFromApp = path.relative(path.join(root, 'src', 'app'), m.to)
-    .replace(/\\/g, '/')
-    .replace(/\.ts$/, '');
-  const spec = relFromApp.startsWith('.') ? relFromApp : './' + relFromApp;
-  if (!runtimeTs.includes(`'${spec}'`)) {
-    fail(`src/app/runtime.ts missing import of ${spec} (${m.from} 已迁移)`);
-  }
-  if (!runtimeTs.includes(m.globalName)) {
-    fail(`src/app/runtime.ts 未把 ${m.globalName} 挂回 window（legacy 调用方会拿到 undefined）`);
+// 已迁移模块必须在**入口侧**被导入，并挂回 window（legacy 调用方按全局访问）。
+//
+// v3.1.19 起全局注入搬到了 src/app/globals.ts（它必须是 runtime 的第一个
+// import，否则注入晚于 legacy 求值）。所以这两个文件**任一**包含即可 ——
+// 硬编码只查 runtime.ts 会把正确接线判成失败。
+{
+  const globalsPath2 = path.join(root, 'src/app/globals.ts');
+  const globalsTs = fs.existsSync(globalsPath2) ? fs.readFileSync(globalsPath2, 'utf8') : '';
+  const wiring = runtimeTs + '\n' + globalsTs;
+
+  for (const m of MIGRATED_MODULES) {
+    const relFromApp = path.relative(path.join(root, 'src', 'app'), m.to)
+      .replace(/\\/g, '/')
+      .replace(/\.ts$/, '');
+    const spec = relFromApp.startsWith('.') ? relFromApp : './' + relFromApp;
+    if (!wiring.includes(`'${spec}'`)) {
+      fail(`runtime.ts / globals.ts 均未导入 ${spec}（${m.from} 已迁移）`);
+    }
+    if (!wiring.includes(m.globalName)) {
+      fail(`未把 ${m.globalName} 挂回 window（legacy 调用方会拿到 undefined）`);
+    }
   }
 }
 // main.ts 必须保留到 runtime 的动态 import，否则游戏体永远不会加载

@@ -168,7 +168,8 @@ function ok(msg) { console.log('OK:', msg); }
 //       且函数体内不再存在 game.enemies 全量扫描。
 {
   const main = read('src/legacy/main.js');
-  const bullets = read('src/legacy/bullets.js');
+  // bullets.js 已迁到 src/engine/bullets.ts（v3.1.20）
+  const bullets = read('src/engine/bullets.ts');
   const skills = read('src/legacy/skills.js');
   const weapons = read('src/legacy/weapons.js');
 

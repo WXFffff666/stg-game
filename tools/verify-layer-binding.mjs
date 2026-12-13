@@ -117,6 +117,16 @@ const { LAYER_BY_KIND_SUBTYPE, LAYER_DEFAULT_BY_KIND } = LT;
     // 拖尾粒子固定 6（由父子弹决定是否产生，层不随实例变）
     { file: 'src/legacy/bullets.js', allow: (line) => /p\.drawLayer\s*=\s*6/.test(line),
       why: '拖尾粒子固定 6' },
+    /*
+     * bullets 已迁到 src/engine/bullets.ts（v3.1.20）。同一条契约换了文件：
+     *   drawLayer = 4             TS 字段声明默认值（setup 里按 category 重设）
+     *   p.drawLayer = 6           拖尾粒子固定 6
+     * 两者都属"实例数据决定层"，不是漏改。
+     */
+    { file: 'src/engine/bullets.ts', allow: (line) => /^(\s*)drawLayer\s*=\s*\d+;/.test(line),
+      why: 'TS 字段声明默认值（setup 里按 category 覆盖）' },
+    { file: 'src/engine/bullets.ts', allow: (line) => /p\.drawLayer\s*=\s*6/.test(line),
+      why: '拖尾粒子固定 6' },
     // Particle 构造器默认 6（随后被 config.drawLayer 覆盖）
     //
     // 迁移到 TS 后形态变了：原来是 `this.drawLayer = 6;`（构造器里赋值），

@@ -80,7 +80,16 @@ for (const field of [...fields].sort()) {
     if (isRuntime) runtimeCount += n;
     hitFiles.push(`${path.basename(file)}:${n}${isRuntime ? '' : '(decl)'}`);
   }
-  const kind = hitFiles.some((h) => h.startsWith('weapons.js') || h.startsWith('bullets.js'))
+  /*
+   * 判定"这是弹道修正字段"还是"玩家属性字段"还是"死字段"。
+   *
+   * v3.1.20：bullets.js 已迁到 src/engine/bullets.ts，所以这里要同时认
+   * 两种文件名 —— 只写 bullets.js 会让所有只在 bullets 里被读的字段
+   * 被判成 DEAD（本轮 gravityPull 就是这样误报的）。
+   */
+  const consumedByBulletCode = hitFiles.some((h) =>
+    h.startsWith('weapons') || h.startsWith('bullets'));
+  const kind = consumedByBulletCode
     ? 'bullet-mod'
     : runtimeCount > 0
       ? 'player-stat'

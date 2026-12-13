@@ -46,14 +46,14 @@ function ok(msg) { console.log('OK:', msg); }
   }
 }
 
-// --- 2. bullets.js 追踪热路径 ---
+// --- 2. 追踪热路径（bullets 已迁到 src/engine/bullets.ts, v3.1.20） ---
 {
-  const src = read('src/legacy/bullets.js');
+  const src = read('src/engine/bullets.ts');
   if (!src) {
-    fail('src/legacy/bullets.js 不存在');
+    fail('src/engine/bullets.ts 不存在');
   } else {
-    if (src.includes('_retargetTimer')) ok('bullets.js 含 _retargetTimer 重定位节流');
-    else fail('bullets.js 缺少 _retargetTimer(每帧 findNearestTo 风险)');
+    if (src.includes('_retargetTimer')) ok('bullets 含 _retargetTimer 重定位节流');
+    else fail('bullets 缺少 _retargetTimer(每帧 findNearestTo 风险)');
     const re = /findNearestTo\s*\(/g;
     let m;
     let total = 0;
@@ -62,18 +62,26 @@ function ok(msg) { console.log('OK:', msg); }
       total++;
       const before = src.slice(Math.max(0, m.index - 600), m.index);
       const guarded = /_retargetTimer\s*<=\s*0/.test(before) || /_retargetTimer\s*-\s*=\s*dt/.test(before);
-      const oneShot = /getTarget\s*\(\s*\)/.test(before) || /window\.homingTargets/.test(before);
+      /*
+       * 发射时一次性寻敌的三种写法都要认（判据锁行为，不锁写法）：
+       *   getTarget()            原写法
+       *   window.homingTargets   原全局引用
+       *   __deps().homing        迁移后收敛的依赖取用点
+       */
+      const oneShot = /getTarget\s*\(\s*\)/.test(before)
+        || /window\.homingTargets/.test(before)
+        || /__deps\(\)\.homing/.test(before);
       if (guarded) {
-        ok(`bullets.js findNearestTo @${m.index} 在 _retargetTimer 节流守卫内(降频回退)`);
+        ok(`bullets findNearestTo @${m.index} 在 _retargetTimer 节流守卫内(降频回退)`);
       } else if (oneShot) {
-        ok(`bullets.js findNearestTo @${m.index} 为发射时一次性寻敌(复用 htm.getTarget(), 非每帧)`);
+        ok(`bullets findNearestTo @${m.index} 为发射时一次性寻敌(复用 htm.getTarget(), 非每帧)`);
       } else {
-        fail(`bullets.js findNearestTo @${m.index} 无节流守卫且非发射一次性(疑似每帧热路径)`);
+        fail(`bullets findNearestTo @${m.index} 无节流守卫且非发射一次性(疑似每帧热路径)`);
         unthrottled++;
       }
     }
-    if (total === 0) ok('bullets.js 无 findNearestTo(完全走寻敌场)');
-    if (unthrottled > 0) fail(`bullets.js ${unthrottled}/${total} 处 findNearestTo 未节流`);
+    if (total === 0) ok('bullets 无 findNearestTo(完全走寻敌场)');
+    if (unthrottled > 0) fail(`bullets ${unthrottled}/${total} 处 findNearestTo 未节流`);
   }
 }
 
