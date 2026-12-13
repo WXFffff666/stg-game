@@ -2722,10 +2722,21 @@ let waveShopLastWave = 0;
       // 教程: 升级时推进
       onTutorialLevelUp();
 
-      // 检查可用融合并将融合卡片加入选项
+      /*
+       * 检查可用融合 —— 结果要在这里算好，因为下面（第 2838 行附近）还要
+       * 用它决定是否把融合卡片插进选项列表。
+       *
+       * 但**提示 UI 的渲染**延后到下一帧：showFusionNotification 是纯信息展示，
+       * 而 checkFusions() 本身必须同步（后面要用结果）。
+       * 之前把整段都塞进 rAF，导致下面的 availableFusions 变成未定义 ——
+       * 这是 verify-scene-stack-cdp 抓到的真实回归。
+       */
       var availableFusions = skillManager.checkFusions();
       if (availableFusions.length > 0) {
-        ui.showFusionNotification(availableFusions);
+        requestAnimationFrame(function() {
+          try { ui.showFusionNotification(availableFusions); }
+          catch (e) { /* 融合提示失败不得影响升级流程 */ }
+        });
       }
 
       // 辅助: 清除自动选择计时器与倒计时显示

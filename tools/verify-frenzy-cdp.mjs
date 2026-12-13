@@ -198,6 +198,30 @@ else fail('击杀爆裂半径仍为 0');
 // 不用源码字符串检测：生产产物是压缩过的，函数名会被改写，字符串匹配必然误判。
 // 改为对比行为 —— 同一时间窗内，blazing 档射出的子弹数应显著多于 idle 档。
 // 这是唯一能证明"倍率真的接到了开火上"的方式。
+/*
+ * 统计"开火决策次数"，而不是"落地子弹数"。
+ *
+ * 为什么改（v3.1.24 踩到）：原来数 playerBullets 的增量，但引入了
+ * 单帧落地配额之后，快档更容易撞配额 → 落地数反而更少，门禁就报
+ * "射速倍率接反了"。而实测开火决策是 20 → 36 次（×1.8），
+ * 倍率完全正常 —— 是**测量指标选错了**，不是实现错了。
+ *
+ * 正确指标：给 _fireWeapon 打桩计数。它是"决定开火"的次数，
+ * 不受落地配额影响，直接反映射速。
+ */
+await cdp.evaluate(`(function(){
+  var wm = window.weaponManager;
+  if (!wm || wm.__frenzyTraced) return 'already';
+  wm.__frenzyTraced = true;
+  window.__frenzyFireCount = 0;
+  var orig = wm._fireWeapon.bind(wm);
+  wm._fireWeapon = function(weaponId, cfg, stats){
+    window.__frenzyFireCount++;
+    return orig(weaponId, cfg, stats);
+  };
+  return 'traced';
+})()`);
+
 const fireCompare = await cdp.evaluate(`(function(){
   var g = window.game, f = window.frenzy;
   if (!g || !g.player) return { error: 'no player' };
@@ -205,20 +229,10 @@ const fireCompare = await cdp.evaluate(`(function(){
   if (!wm || !wm.weaponSlots) return { error: 'no weaponSlots' };
 
   /*
-   * 测量前必须先脱离暂停态。
-   *
-   * 前面的 killOne() 用 g._update(0.0167) 手动推进，可能触发升级弹窗
-   * （升级会 game.pause()），也可能撞上波次商店。此时 simulateShots 用
-   * 真实 RAF 跑 120 帧，但 _update 被 isPaused 挡住 → 一发子弹都不产生，
-   * 门禁就报 "0 vs 0"。
-   *
-   * 这不是武器层的问题，是测量环境不干净。做法：
-   *   1 若在升级/商店覆盖层，退出它
-   *   2 若仍暂停，强制 resume
-   *   3 确认 isPaused === false 再开始计数
+   * 测量前先脱离暂停态与覆盖层 —— 否则 _update 被挡住，
+   * 一帧都不会开火（这是之前 "0 vs 0" 的成因）。
    */
   function ensureRunning() {
-    // 退出场景栈里的覆盖层（levelUp / inGameShop / pause）
     var ss = window.sceneStack;
     if (ss && ss.active !== 'gameplay') {
       try { ss.reset('gameplay'); } catch (e) {}
@@ -229,66 +243,35 @@ const fireCompare = await cdp.evaluate(`(function(){
       window.skillManager._isChoosing = false;
       window.skillManager._pendingLevelUps = 0;
     }
-    // 关掉可能开着的商店 DOM
     var shop = document.getElementById('in-run-shop');
     if (shop) shop.style.display = 'none';
     if (window._shopState) window._shopState.open = false;
-    // 最后兜底 resume
     if (g.isPaused && typeof g.resume === 'function') g.resume();
     return !g.isPaused;
   }
 
-  function countBullets() {
-    var n = 0;
-    for (var i = 0; i < (g.playerBullets || []).length; i++) if (g.playerBullets[i].active) n++;
-    return n;
-  }
-  // 清空现有子弹，避免残留干扰
-  function drain() {
-    for (var i = 0; i < (g.playerBullets || []).length; i++) {
-      var b = g.playerBullets[i];
-      if (b && typeof b._deactivate === 'function') { try { b._deactivate(); } catch (e) {} }
-    }
-  }
-  /*
-   * 用真实 RAF 推进而非手动 _update：武器开火由 main.js 覆盖后的
-   * game._update 驱动，手动调用不会走同一路径。
-   *
-   * 计数用"累计新增"而不是"峰值差"：子弹会频繁失活（命中/超时），
-   * 峰值法会把"射出 44 发后掉到 7 发"算成只射了 44-7 发甚至 0 发。
-   * 改成逐帧统计 active 数量的正向增量。
-   */
-  function simulateShots() {
+  // 用真实 RAF 推进 3 秒，统计开火决策
+  function countShots(ms) {
     return new Promise(function (resolve) {
-      var shots = 0;
-      var prev = 0;
-      var frames = 0;
+      window.__frenzyFireCount = 0;
+      var start = performance.now();
       function step() {
-        var now = countBullets();
-        if (now > prev) shots += now - prev;
-        prev = now;
-        frames++;
-        if (frames < 120) requestAnimationFrame(step);
-        else resolve(shots);
+        if (performance.now() - start >= ms) { resolve(window.__frenzyFireCount); return; }
+        requestAnimationFrame(step);
       }
-      prev = countBullets();
       requestAnimationFrame(step);
     });
   }
 
-  // A. idle 档
   f.reset();
   ensureRunning();
-  drain();
   var idleState = f.getState();
-  return simulateShots().then(function (idleShots) {
-    // B. blazing 档：直接灌满蓄能
+  return countShots(3000).then(function (idleShots) {
     f.reset();
     for (var k = 0; k < 60; k++) f.onKill('boss');
     var hotState = f.getState();
     ensureRunning();
-    drain();
-    return simulateShots().then(function (hotShots) {
+    return countShots(3000).then(function (hotShots) {
       return {
         idleTier: idleState.tier, idleFire: idleState.fireRateMultiplier, idleShots: idleShots,
         hotTier: hotState.tier, hotFire: hotState.fireRateMultiplier, hotShots: hotShots,

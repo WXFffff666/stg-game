@@ -66,10 +66,32 @@ function methodBody(src, marker) {
 // ==================================================================
 //  A. 两处判据一致
 // ==================================================================
+/**
+ * 取 pendingAdd 落地段（完整块）。
+ *
+ * 为什么要有这个函数：原实现三处各自 `coreSrc.slice(flushAt, flushAt + 2200)`
+ * 取固定长度，v3.1.24 给这段加了单帧配额与顺延队列的说明注释后，实际代码被
+ * 推到 2200 字符之外，于是 `limits.BOSS_CAP` / `_rejectEntity` / NaN 防护
+ * 全被误判为"不见了"。改用平衡大括号取完整块，不受注释长度影响。
+ */
+function flushBlock() {
+  const at = coreSrc.indexOf('if (this.pendingAdd.length > 0)');
+  if (at < 0) return '';
+  const open = coreSrc.indexOf('{', at);
+  let depth = 0;
+  for (let i = open; i < coreSrc.length; i++) {
+    if (coreSrc[i] === '{') depth++;
+    else if (coreSrc[i] === '}') { depth--; if (depth === 0) return coreSrc.slice(at, i + 1); }
+  }
+  return '';
+}
+
+// ==================================================================
+//  A. 两处判据一致
+// ==================================================================
 {
   const addBody = methodBody(coreSrc, 'addEntity(entity)');
-  const flushAt = coreSrc.indexOf('if (this.pendingAdd.length > 0)');
-  const flushBody = flushAt >= 0 ? coreSrc.slice(flushAt, flushAt + 2200) : '';
+  const flushBody = flushBlock();
 
   assert(!!addBody, '找到 addEntity 方法体');
   assert(flushBody.length > 0, '找到 pendingAdd 落地段');
@@ -101,8 +123,7 @@ function methodBody(src, marker) {
 //  D. NaN 防护仍在
 // ==================================================================
 {
-  const flushAt = coreSrc.indexOf('if (this.pendingAdd.length > 0)');
-  const flushBody = flushAt >= 0 ? coreSrc.slice(flushAt, flushAt + 2200) : '';
+  const flushBody = flushBlock();
   assert(/!isFinite\(entity\.x\)\s*\|\|\s*!isFinite\(entity\.y\)/.test(flushBody),
     '非有限坐标的敌机/障碍仍被拒绝（NaN 防护未被改坏）');
 }
@@ -111,8 +132,7 @@ function methodBody(src, marker) {
 //  C. 拒绝 = 完整回收（回池），否则池被抽干
 // ==================================================================
 {
-  const flushAt = coreSrc.indexOf('if (this.pendingAdd.length > 0)');
-  const flushBody = flushAt >= 0 ? coreSrc.slice(flushAt, flushAt + 2200) : '';
+  const flushBody = flushBlock();
   assert(/_rejectEntity\(entity, cat\)/.test(flushBody),
     '落地拒绝走 _rejectEntity（= 完整回池，不是静默丢弃）');
 }

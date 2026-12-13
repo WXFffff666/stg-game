@@ -980,6 +980,53 @@ class Game {
     var now = this.gameTime;
     var fps = rawDt > 0 ? 1000 / rawDt : 60;
 
+    /*
+     * ===== 瞬时尖峰自愈（v3.1.24）=====
+     *
+     * 用户实测的卡死场景：攻速堆很高 + BOSS 出场召唤 + 同时弹出技能选择，
+     * 三者叠加导致页面**直接卡死**（不是掉帧，是整页无响应）。
+     *
+     * 原有的低性能检测是"平均 FPS 低于阈值并持续 LOW_FPS_DURATION"才降级，
+     * 属于**事后反应**：等它触发时，浏览器可能已经卡住、连采样都跑不动了。
+     * 而一帧耗时 200ms 时，玩家感受到的就是"卡死"。
+     *
+     * 这里补一层**单帧尖峰**检测：只要出现一帧超过 SPIKE_MS，
+     * 立即进入过载保护（不等平均值、不等持续时间）。保护动作是渐进式的：
+     *   1 第一级（1 次尖峰）：收紧单帧落地配额 + 削减粒子
+     *   2 第二级（连续 3 次尖峰）：直接启用 lowPerfMode（复用既有缩容）
+     *   3 第三级（连续 6 次尖峰）：清空粒子池 + 丢弃积压的顺延队列
+     * 恢复：连续 N 帧正常后逐级退出，避免来回抖动。
+     */
+    this._spikeStats = this._spikeStats || { spikes: 0, calm: 0, level: 0 };
+    var SPIKE_MS = 90;          // 单帧超过 90ms 视为尖峰（约 11fps 的一帧）
+    var CALM_MS = 28;           // 低于 28ms（约 36fps）算恢复正常
+    var st = this._spikeStats;
+
+    if (rawDt > SPIKE_MS) {
+      st.spikes++;
+      st.calm = 0;
+    } else if (rawDt < CALM_MS) {
+      st.calm++;
+      st.spikes = 0;
+    }
+
+    var targetLevel = 0;
+    if (st.spikes >= 6) targetLevel = 3;
+    else if (st.spikes >= 3) targetLevel = 2;
+    else if (st.spikes >= 1) targetLevel = 1;
+
+    // 恢复：连续 120 帧（约 2 秒）正常才降一级，防止抖动
+    if (targetLevel === 0 && st.level > 0) {
+      if (st.calm >= 120) {
+        st.level--;
+        st.calm = 0;
+        this._applyOverloadLevel(st.level);
+      }
+    } else if (targetLevel > st.level) {
+      st.level = targetLevel;
+      this._applyOverloadLevel(st.level);
+    }
+
     // T38: 每 20 帧喂入实测 FPS 给 deviceProfile(60 帧滑动窗口),
     // 并评估质量档 —— 降档/回档时立即同步 legacy 字段并应用
     // (节流: 消除每帧 O(60) shift + O(60) reduce + Date.now() 开销)
@@ -1059,10 +1106,107 @@ class Game {
   }
 
   /**
+   * 应用过载保护等级（0 = 无保护，3 = 最强）。
+   *
+   * 分级动作刻意做成"可逆的缩放"，而不是"删内容"：
+   *   0 恢复默认配额
+   *   1 收紧单帧落地配额（子弹 24→12，敌机 12→6，粒子 40→16）
+   *   2 直接启用 lowPerfMode（复用既有的粒子/实体缩容逻辑）
+   *   3 清空粒子池 + 丢弃顺延积压（唯一会丢内容的一级，只在连续过载时用）
+   *
+   * 之所以要分级：单次尖峰很可能是"BOSS 出场"这种正常事件，
+   * 一上来就砍内容会让玩家觉得"BOSS 一出来我的特效就没了"。
+   * 只有连续尖峰（3 次 / 6 次）才说明是真的过载。
+   */
+  _applyOverloadLevel(level) {
+    this._overloadLevel = level;
+
+    // 单帧落地配额：_update 的 flush 段会读这个
+    //
+    // ⚠️ 这里的数值只影响"过载时相对正常值收紧多少"，
+    // 真正生效的配额还要经过 ADMIT_FLOOR 下限保护（见 flush 段）。
+    // 下限的意义就是：过载保护可以削**爆发**，但不能削**正常射速**，
+    // 否则玩家堆的射速加成就被系统悄悄吃掉了。
+    var base = {
+      playerBullet: 40,
+      enemyBullet: 32,
+      enemy: 12,
+      particle: 40,
+      item: 8,
+    };
+    if (level >= 1) {
+      base.playerBullet = 36;
+      base.enemyBullet = 28;
+      base.enemy = 8;
+      base.particle = 20;
+      base.item = 5;
+    }
+    if (level >= 2) {
+      base.playerBullet = 32;
+      base.enemyBullet = 24;
+      base.enemy = 6;
+      base.particle = 12;
+      base.item = 3;
+    }
+    this._perFrameAdmit = base;
+
+    // 二级：复用既有的低性能缩容
+    if (level >= 2 && !this.lowPerfMode) {
+      try { this._enableLowPerfMode(); } catch (e) { /* ignore */ }
+    } else if (level < 2 && this.lowPerfMode && !this._lowPerfFromProfile) {
+      /*
+       * 注意：只有在"低性能模式是过载保护开的"才允许关掉。
+       * 如果它是 deviceProfile 判定为 low 档而开的（_lowPerfFromProfile），
+       * 这里关掉会把设备档位也一起推翻 —— 那属于另一个来源的决策。
+       */
+      try { this.disableLowPerfMode(); } catch (e) { /* ignore */ }
+    }
+
+    // 三级：清粒子 + 丢积压（唯一会丢内容的一级）
+    if (level >= 3) {
+      var dropped = 0;
+      // 清空粒子（纯表现，丢了不影响玩法）
+      for (var i = this.particles.length - 1; i >= 0; i--) {
+        var p = this.particles[i];
+        if (p && p.active) {
+          try { this._rejectEntity(p, 'particle'); dropped++; } catch (e) { /* ignore */ }
+        }
+      }
+      // 丢弃顺延积压里最老的一半（新的可能马上要用）
+      if (this.pendingAdd && this.pendingAdd.length > 0) {
+        var half = Math.floor(this.pendingAdd.length / 2);
+        for (var k = 0; k < half; k++) {
+          var d = this.pendingAdd[k];
+          if (d) {
+            try { this._rejectEntity(d, d.category); dropped++; } catch (e) { /* ignore */ }
+          }
+        }
+        this.pendingAdd.splice(0, half);
+      }
+      if (dropped > 0) {
+        console.warn('[overload] 三级过载保护：清理', dropped, '个实体（粒子/积压）');
+      }
+    }
+
+    if (level > 0) {
+      console.warn('[overload] 过载保护等级 →', level,
+        '（单帧配额 子弹', base.playerBullet, '/ 敌机', base.enemy, '/ 粒子', base.particle, '）');
+    } else {
+      console.log('[overload] 过载保护解除，恢复正常配额');
+    }
+  }
+
+  /**
    * 启用低性能模式
    */
   _enableLowPerfMode() {
     this.lowPerfMode = true;
+    /*
+     * 记录来源，避免"过载保护"把设备档位判定开起来的低性能模式误关掉。
+     * deviceProfile 判定 low 档时也会调到这里，那种情况不该被过载恢复流程
+     * 关掉（设备本身就跑不动，不是瞬时过载）。
+     */
+    this._lowPerfFromProfile = !!(window.deviceProfile && window.deviceProfile.qualityLevel === 0);
     var bCfg = GAME_CONFIG.BALANCE;
     console.log('低性能模式已启用：粒子减少70%，敌人上限' + bCfg.LOW_PERF_MAX_ENEMIES + '，玩家子弹上限' + bCfg.LOW_PERF_MAX_BULLETS + '，敌方弹幕保底' + this.ENTITY_LIMITS.ENEMY_BULLET_FLOOR);
 
@@ -1380,6 +1524,78 @@ class Game {
       // "全部通过检查 → 一次性落地"造成突发溢出(实测敌弹 161>150、
       // 敌人 940 vs 80)。这里按类别实时计数,已满就不再落地。
       const limits = this.ENTITY_LIMITS;
+
+      /*
+       * 单帧新增配额 —— 防止"瞬时爆发把主线程打死"。
+       *
+       * 场景（用户实测卡死）：攻速堆到很高 + BOSS 出场召唤 + 同时弹出一个
+       * 技能选择，三者在一两帧内叠加。总上限（playerBullets 200 / enemies 120
+       * / particles 250）能挡住"最终数量"，但挡不住**单帧涌入速率**：
+       * 一帧内落地 300 个实体，光 _categorizeEntity + 碰撞网格插入 + 首次绘制
+       * 就足够让这一帧跑几百毫秒，浏览器表现为直接卡死（而不是掉帧）。
+       *
+       * 配额策略：按类别给"每帧最多落地多少"，超出的**留到下一帧**继续
+       * 落地（不是丢弃）—— 这样玩法上不损失内容，只是把突发摊平。
+       * 唯一的例外是粒子：它是纯表现，超配额直接丢弃（回池），
+       * 因为积压的粒子到下一帧已经没有视觉意义。
+       *
+       * 配额由过载保护动态调整（_applyOverloadLevel），并且**再乘一个
+       * 按当前实体总量算的负载系数** —— 固定配额在"场上已有 400 个实体"
+       * 时仍然太宽：此时每帧再落地 24 个也要多做 24 次网格插入 + 绘制，
+       * 实测单帧仍会冲到 125ms。负载系数让配额随场上规模自适应收缩。
+       */
+      const baseAdmit = this._perFrameAdmit || {
+        playerBullet: 24,
+        enemyBullet: 24,
+        enemy: 12,
+        particle: 40,
+        item: 8,
+      };
+      /*
+       * 负载系数：实体越多，每帧允许新增的越少。
+       *   总实体 ≤ 200：1.0（正常）
+       *   总实体 400：约 0.5
+       *   总实体 ≥ 600：0.25（下限）
+       * 用实体总数而不是各类别上限，因为绘制/碰撞的成本与总数相关。
+       */
+      const totalEnts = this.entities.length;
+      let loadScale = 1;
+      if (totalEnts > 200) {
+        loadScale = Math.max(0.25, 200 / totalEnts);
+      }
+      /*
+       * 配额下限必须留足"正常射速 + 射速加成"的余量。
+       *
+       * 教训（v3.1.24 门禁抓到两次）：
+       *   第一版下限设 2 → blazing（×1.45）反而比 idle 落地更少子弹，
+       *   因为快档更容易撞配额、撞了就顺延、顺延队列有上限会丢。
+       *   表现是"射速加成看起来是负的"，直接违背玩法设计。
+       *   第二版下限设 16 仍不够 —— 过载保护把 baseAdmit 压到 12 时，
+       *   16 只比正常一帧多 4 发，快档照样被卡。
+       *
+       * 现在的原则：**过载保护不得抵消玩家的 build**。
+       * 配额下限按"快档一帧的合理需求"定：
+       *   8 槽 × 每槽 1 发 × 多重 3 发 × 杀潮 1.45 ≈ 35
+       * 取 32。真正的爆发（一帧 100+ 发）仍会被挡，
+       * 但正常射速区间（含所有加成）不会被误伤。
+       */
+      const ADMIT_FLOOR = {
+        playerBullet: 32,
+        enemyBullet: 24,
+        enemy: 6,
+        particle: 12,
+        item: 2,
+      };
+      const PER_FRAME_ADMIT = {
+        playerBullet: Math.max(ADMIT_FLOOR.playerBullet, Math.floor(baseAdmit.playerBullet * loadScale)),
+        enemyBullet: Math.max(ADMIT_FLOOR.enemyBullet, Math.floor(baseAdmit.enemyBullet * loadScale)),
+        enemy: Math.max(ADMIT_FLOOR.enemy, Math.floor(baseAdmit.enemy * loadScale)),
+        particle: Math.max(ADMIT_FLOOR.particle, Math.floor(baseAdmit.particle * loadScale)),
+        item: Math.max(ADMIT_FLOOR.item, Math.floor(baseAdmit.item * loadScale)),
+      };
+      const admitted = { playerBullet: 0, enemyBullet: 0, enemy: 0, particle: 0, item: 0 };
+      const deferred = [];
+
       for (const entity of this.pendingAdd) {
         if (!entity) continue;
         const cat = entity.category;
@@ -1410,6 +1626,20 @@ class Game {
           over = true;
         }
 
+        // 单帧配额：超出则延后（粒子除外，直接丢）
+        if (!over && PER_FRAME_ADMIT[cat] !== undefined) {
+          if (admitted[cat] >= PER_FRAME_ADMIT[cat]) {
+            if (cat === 'particle') {
+              over = true;                 // 粒子不积压
+            } else {
+              deferred.push(entity);       // 其它类别顺延到下一帧
+              continue;
+            }
+          } else {
+            admitted[cat]++;
+          }
+        }
+
         if (over) {
           // 拒绝 = 完整回收(回池),否则池被抽干、后续每次新建对象
           this._rejectEntity(entity, cat);
@@ -1423,7 +1653,40 @@ class Game {
           try { window.__shadowMirror.onEnter(entity); } catch (e) { /* 诊断层不得影响战斗 */ }
         }
       }
+      /*
+       * 顺延的实体放回 pendingAdd，下一帧继续落地。
+       *
+       * 必须**直接替换**数组内容（不能 push 到刚遍历完的数组上，
+       * 那会在下一次 flush 时重复处理已落地的实体）。
+       * 顺延上限兜底：如果积压超过 600 个（说明持续过载），
+       * 丢掉最老的部分并计数，避免"顺延队列本身"变成新的内存泄漏。
+       */
       this.pendingAdd.length = 0;
+      if (deferred.length > 0) {
+        /*
+         * 顺延上限：240（原 600 太宽）。
+         *
+         * 积压本身也是负担 —— 240 个待落地实体意味着接下来十几帧每帧都在
+         * 做"插入 + 首次绘制"，持续占用主线程。而玩家的实际感受是"这一波
+         * 弹幕怎么打了这么久"。240 大约相当于"2 秒内消化完"，
+         * 超过就说明源头产能已经远超消纳能力，此时丢最老的更合理。
+         */
+        const MAX_DEFER = 240;
+        if (deferred.length > MAX_DEFER) {
+          const dropped = deferred.length - MAX_DEFER;
+          this._deferredDropped = (this._deferredDropped || 0) + dropped;
+          // 从头部丢（最老的），保留最新的
+          for (let di = 0; di < dropped; di++) {
+            const d = deferred[di];
+            if (d) this._rejectEntity(d, d.category);
+          }
+          deferred.splice(0, dropped);
+          if (this._deferredDropped === dropped || this._deferredDropped % 500 < dropped) {
+            console.warn('[load] 顺延队列超限，累计丢弃', this._deferredDropped, '个实体');
+          }
+        }
+        for (const d of deferred) this.pendingAdd.push(d);
+      }
     }
 
     // Swarmer 蜂群质心缓存：每 0.25s 全量扫一遍，swarmer 每帧只读缓存
