@@ -44,7 +44,9 @@ startLoadingScreen();
  */
 async function loadGameRuntime(): Promise<void> {
   const runtime = await import('./app/runtime');
-  runtime.startGameRuntime();
+  // v3.1.19：startGameRuntime 现在是异步的 —— 它要先加载 legacy 模块，
+  // 而 legacy 段用动态 import 保证 GAME_CONFIG 等注入早于它们求值。
+  await runtime.startGameRuntime();
 }
 
 // T38: 设备分级接入 —— detect(档位/DPR上限/默认质量) + load(持久化质量偏好)。

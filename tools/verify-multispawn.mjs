@@ -43,7 +43,7 @@ function ok(msg) { console.log('OK:', msg); }
 
 // --- 2. config.js WAVES 块 ---
 {
-  const src = read('src/legacy/config.js');
+  const src = read('src/data/game-config.ts');
   if (!src) {
     fail('src/legacy/config.js 不存在');
   } else {

@@ -17,7 +17,7 @@ const read = (p) => {
   catch { return ''; }
 };
 
-const configSrc = read('src/legacy/config.js');
+const configSrc = read('src/data/game-config.ts');
 const skillsSrc = read('src/legacy/skills.js');
 const massExt = read('src/engine/mass-content-ext.ts');
 const weaponsSrc = read('src/legacy/weapons.js');

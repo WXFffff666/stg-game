@@ -23,7 +23,7 @@ function assert(cond, msg) { cond ? ok(msg) : fail(msg); }
 // 本脚本靠 t('id','name','desc','icon',{...}) 的正则提取天赋条目，
 // TS 版保留了同样的 t() 调用形态，所以提取逻辑无需改动，只换路径。
 const talentsSrc = fs.readFileSync(path.join(root, 'src/data/faction-talents.ts'), 'utf8');
-const configSrc = fs.readFileSync(path.join(root, 'src/legacy/config.js'), 'utf8');
+const configSrc = fs.readFileSync(path.join(root, 'src/data/game-config.ts'), 'utf8');
 
 // ---- 通用工具:提取从 line 起始的括号平衡块 ----
 function extractBalanced(src, startIdx) {
@@ -230,7 +230,7 @@ assert(/STG_I18N\.AI_ZH/.test(uiSrc), 'ui.js 行为展示使用 STG_I18N.AI_ZH �
 assert(/\'行为: \' \+/.test(uiSrc), 'ui.js 行为展示保留中文前缀 "行为: "');
 
 // ---- config.js: 混合技能名(中文+英文)清零 + 首领名全中文 ----
-const configT10Src = fs.readFileSync(path.join(root, 'src/legacy/config.js'), 'utf8');
+const configT10Src = fs.readFileSync(path.join(root, 'src/data/game-config.ts'), 'utf8');
 for (const bad of ['弓术 barrage', '狮群 pride', '虎威 fury', '狐火 trick', '恐惧 terror', '萦绕 haunt']) {
   assert(!configT10Src.includes(bad), `config.js 无混合技能名 "${bad}"`);
 }

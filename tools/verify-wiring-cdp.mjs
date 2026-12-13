@@ -134,6 +134,47 @@ ok('战斗态就绪');
  */
 const MODULES = [
   {
+    name: 'game-config',
+    global: 'GAME_CONFIG',
+    // 配置表是纯数据，形状检查几个关键段即可
+    shape: {},
+    work: `(function(){
+      var c = window.GAME_CONFIG;
+      if (!c) return { missing: true };
+      /*
+       * 关键：不只看"有没有"，要看**内容是否完整**。
+       * config 迁移最容易出的事故是某个大表被漏切（例如 RARITY_WEIGHTS
+       * 在对象字面量之外用赋值追加，只切字面量就会漏）。
+       * 这里抽样几个大表的条目数，与已知值对照。
+       */
+      return {
+        keyCount: Object.keys(c).length,
+        hasBalance: !!c.BALANCE && typeof c.BALANCE === 'object',
+        enemyCount: c.ENEMIES ? Object.keys(c.ENEMIES).length : 0,
+        weaponCount: c.WEAPONS ? Object.keys(c.WEAPONS).length : 0,
+        skillCount: c.SKILLS ? Object.keys(c.SKILLS).length : 0,
+        factionCount: c.FACTIONS ? Object.keys(c.FACTIONS).length : 0,
+        // 字面量之外追加的那个键
+        hasRarityWeights: !!c.RARITY_WEIGHTS && c.RARITY_WEIGHTS.common === 45,
+        // 配置驱动的函数必须可调用（不是被序列化成了字符串）
+        costFormulaWorks: typeof c.UPGRADES.costFormula === 'function'
+          && c.UPGRADES.costFormula(2) === 400,
+        scalingWorks: typeof c.ENEMY_SCALING.calcHp === 'function'
+          && c.ENEMY_SCALING.calcHp(100, 10) > 100,
+      };
+    })()`,
+    assert: (r) => r && !r.missing
+      && r.keyCount >= 35
+      && r.hasBalance
+      && r.enemyCount >= 50
+      && r.weaponCount >= 60
+      && r.skillCount >= 50
+      && r.factionCount >= 80
+      && r.hasRarityWeights
+      && r.costFormulaWorks
+      && r.scalingWorks,
+  },
+  {
     name: 'storage-core',
     global: '__storageCore',
     shape: { safeStorage: 'object', crc32: 'function', encodePayload: 'function', decodePayload: 'function' },

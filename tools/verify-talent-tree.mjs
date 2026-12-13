@@ -20,7 +20,7 @@ import { dirname, join } from 'node:path';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
-const configSrc = readFileSync(join(root, 'src', 'legacy', 'config.js'), 'utf8');
+const configSrc = readFileSync(join(root, 'src', 'data', 'game-config.ts'), 'utf8');
 const uiSrc = readFileSync(join(root, 'src', 'legacy', 'ui.js'), 'utf8');
 const cssSrc = readFileSync(join(root, 'src', 'styles', 'main.css'), 'utf8');
 

@@ -14,6 +14,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { loadGameConfig } from './load-game-config.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -34,10 +35,8 @@ function check(name, cond, detail = '') {
 const HAS_CN = /[\u4e00-\u9fa5]/;
 
 // ---- 载入 GAME_CONFIG(config.js 为纯脚本, 与 verify-catalysts.mjs 一致) ----
-const cfgSrc = readFileSync(path.join(SRC, 'config.js'), 'utf8');
-const cfgContext = vm.createContext({ console, window: undefined });
-vm.runInContext(cfgSrc + '\n;globalThis.__GAME_CONFIG__ = GAME_CONFIG;', cfgContext, { filename: 'config.js' });
-const GAME_CONFIG = cfgContext.__GAME_CONFIG__;
+
+const GAME_CONFIG = loadGameConfig();
 if (!GAME_CONFIG) {
   console.error('FATAL: could not load GAME_CONFIG from config.js');
   process.exit(1);
@@ -93,6 +92,9 @@ for (const id of BOSS_IDS) {
   check(`${id}: 名称含中文`, nameCn, def && def.name);
 }
 // 模板中确实使用了 specialAttack 字段(波次阶段驱动)
+// 配置源码文本（用于静态断言）。config 已迁到 src/data/game-config.ts，
+// 通过共享加载器取，避免各门禁自己拼路径。
+const cfgSrc = readGameConfigSource();
 check('BOSS 模板含 specialAttack 字段', /specialAttack: '(charge|voidZone|stealth|timeWarp|swarmSummon|groundSlam)'/.test(cfgSrc));
 
 console.log('== 3. 特殊攻击调度 (enemies.js _runSpecialAttack) ==');

@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(__dirname, '..');
-const CONFIG = path.join(ROOT, 'src', 'legacy', 'config.js');
+const CONFIG = path.join(ROOT, 'src', 'data', 'game-config.ts');
 
 let failures = 0;
 function assert(cond, msg) {

@@ -27,8 +27,35 @@ import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 
+/**
+ * 把 TS 源码还原成可被 vm 执行的普通脚本，并让顶层声明挂到沙箱全局。
+ *
+ * 为什么需要：config 已迁到 src/data/game-config.ts（TS）。vm 只吃纯 JS，
+ * 且顶层 const 不会挂到 context 全局对象，所以：
+ *   1 要去掉 export 关键字与类型标注
+ *   2 要把 const GAME_CONFIG 改成 var GAME_CONFIG（var 才挂全局）
+ *      这样同 context 里后装载的 legacy 脚本才能用裸标识符读到它
+ *
+ * 详见 tools/probe-vm-config.mjs 的实测对照。
+ */
+function stripExport(src) {
+  return src
+    .replace(/^export\s+const\s+/gm, 'const ')
+    .replace(/^export\s+function\s+/gm, 'function ')
+    .replace(/^export\s+\{[^}]*\};?\s*$/gm, '')
+    .replace(/\(([^()]*?):\s*[A-Za-z_$][\w$<>[\]|\s.]*\)/g, (m, inner) =>
+      '(' + inner.replace(/:\s*[A-Za-z_$][\w$<>[\]|\s.]*/g, '').replace(/\?/g, '') + ')')
+    .replace(/(\b(?:const|let|var)\s+[A-Za-z_$][\w$]*)\s*:\s*[A-Za-z_$][\w$<>[\]|\s.]*(\s*=)/g, '$1$2')
+    .replace(/:\s*(?:any|number|string|boolean|void|unknown|never)\b/g, '');
+}
+
+function exposeConfigGlobally(src) {
+  return stripExport(src).replace(/^const GAME_CONFIG = /m, 'var GAME_CONFIG = ');
+}
+
+
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const CONFIG_PATH = path.join(ROOT, 'src', 'legacy', 'config.js');
+const CONFIG_PATH = path.join(ROOT, 'src', 'data', 'game-config.ts');
 const WEAPONS_PATH = path.join(ROOT, 'src', 'legacy', 'weapons.js');
 const SKILLS_PATH = path.join(ROOT, 'src', 'legacy', 'skills.js');
 
@@ -38,14 +65,19 @@ function check(cond, msg) {
   else { console.error(`  FAIL: ${msg}`); failures++; }
 }
 
-// ---------- 1. 加载 config.js ----------
+// ---------- 1. 加载 config ----------
+//
+// config 已迁到 TS。exposeConfigGlobally 把 `const GAME_CONFIG` 改成
+// `var GAME_CONFIG`，所以它挂在 **sandbox 顶层**（sandbox.GAME_CONFIG），
+// 而不是原来的 sandbox.window.GAME_CONFIG。
+// 两个都查，兼容两种挂载方式。
 const configSrc = fs.readFileSync(CONFIG_PATH, 'utf8');
 const sandbox = { window: {}, console };
 vm.createContext(sandbox);
-vm.runInContext(configSrc, sandbox, { filename: 'config.js' });
-const C = sandbox.window.GAME_CONFIG;
+vm.runInContext(exposeConfigGlobally(configSrc), sandbox, { filename: 'config.js' });
+const C = sandbox.GAME_CONFIG || sandbox.window.GAME_CONFIG;
 if (!C || typeof C !== 'object') {
-  console.error('FAIL: window.GAME_CONFIG not found after running config.js');
+  console.error('FAIL: GAME_CONFIG not found after running config');
   process.exit(1);
 }
 

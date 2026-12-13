@@ -22,7 +22,7 @@ const here = dirname(fileURLToPath(import.meta.url));
 const root = join(here, '..');
 const extSrc = readFileSync(join(root, 'src', 'engine', 'mass-content-ext.ts'), 'utf8');
 const enemiesSrc = readFileSync(join(root, 'src', 'legacy', 'enemies.js'), 'utf8');
-const configSrc = readFileSync(join(root, 'src', 'legacy', 'config.js'), 'utf8');
+const configSrc = readFileSync(join(root, 'src', 'data', 'game-config.ts'), 'utf8');
 
 const failures = [];
 function check(name, cond, detail) {

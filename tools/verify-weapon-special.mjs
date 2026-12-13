@@ -32,7 +32,7 @@ function check(name, cond, detail = '') {
   }
 }
 
-const cfgSrc = readFileSync(path.join(SRC, 'config.js'), 'utf8');
+const cfgSrc = readFileSync(path.join(ROOT, 'src/data/game-config.ts'), 'utf8');
 const skillsSrc = readFileSync(path.join(SRC, 'skills.js'), 'utf8');
 const weaponsSrc = readFileSync(path.join(SRC, 'weapons.js'), 'utf8');
 // v3.1.1: upgrade-track 已迁到 src/data/upgrade-track.ts（带类型），这里改读 TS 源。

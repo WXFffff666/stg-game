@@ -214,7 +214,8 @@ const { LAYER_BY_KIND_SUBTYPE, LAYER_DEFAULT_BY_KIND } = LT;
 // ==================================================================
 {
   const runtimeSrc = fs.readFileSync(path.join(root, 'src/app/runtime.ts'), 'utf8');
-  assert(/__layerBinding/.test(runtimeSrc), 'runtime.ts 注入 window.__layerBinding');
+  const globalsSrc = fs.readFileSync(path.join(root, 'src/app/globals.ts'), 'utf8');
+  assert(/__layerBinding/.test(runtimeSrc) || /__layerBinding/.test(globalsSrc), 'window.__layerBinding 已注入（globals.ts 或 runtime.ts）');
   assert(/layerBinding/.test(runtimeSrc), 'runtime.ts 使用 layerBinding 单例');
   assert(fs.existsSync(path.join(root, 'src/sim/layer-binding.ts')), 'src/sim/layer-binding.ts 存在');
 }

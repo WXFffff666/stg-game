@@ -8,6 +8,14 @@
 
 // 一次性(惰性)按 id 为技能配置预建索引。避免 O(skills) 线性扫描
 // 当学习 60+ 个技能时,每次 HUD 更新对每个槽位都会如此。
+
+// @config-shim —— 见 tools/add-config-shim.mjs
+// GAME_CONFIG 已迁到 src/data/game-config.ts（ES 模块导出）。本模块在**求值期**
+// 就要读它（顶层 IIFE），而 runtime.ts 的 window.GAME_CONFIG 注入因 ES 静态
+// import 提升永远晚于本模块。这里从 window 取成模块级变量，让所有裸引用
+// 指向同一个对象，与注入时机无关。
+var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
+
 var _skillCfgMap = null;
 function _getSkillCfgMap() {
   if (_skillCfgMap) return _skillCfgMap;

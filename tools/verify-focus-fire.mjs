@@ -7,7 +7,7 @@ const ui = fs.readFileSync('src/legacy/ui.js', 'utf8');
 const css = fs.readFileSync('src/styles/main.css', 'utf8');
 const html = fs.readFileSync('index.html', 'utf8');
 const readme = fs.readFileSync('README.md', 'utf8');
-const config = fs.readFileSync('src/legacy/config.js', 'utf8');
+const config = fs.readFileSync('src/data/game-config.ts', 'utf8');
 const packageJson = JSON.parse(fs.readFileSync('package.json', 'utf8'));
 const packageLock = JSON.parse(fs.readFileSync('package-lock.json', 'utf8'));
 

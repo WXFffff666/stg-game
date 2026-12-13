@@ -285,7 +285,8 @@ for (const [label, factory] of [
 // ==================================================================
 {
   const runtimeSrc = fs.readFileSync(path.join(root, 'src/app/runtime.ts'), 'utf8');
-  assert(/__storageCore/.test(runtimeSrc), 'runtime.ts 注入 window.__storageCore');
+  const globalsSrc = fs.readFileSync(path.join(root, 'src/app/globals.ts'), 'utf8');
+  assert(/__storageCore/.test(runtimeSrc) || /__storageCore/.test(globalsSrc), 'window.__storageCore 已注入（globals.ts 或 runtime.ts）');
   assert(/createSafeStorage/.test(runtimeSrc), 'runtime.ts 使用 createSafeStorage');
 
   const legacySrc = fs.readFileSync(path.join(root, 'src/legacy/storage.js'), 'utf8');

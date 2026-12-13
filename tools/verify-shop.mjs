@@ -12,6 +12,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { loadGameConfig } from './load-game-config.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -31,10 +32,8 @@ function check(name, cond, detail = '') {
 const CJK = /[\u4e00-\u9fff]/;
 
 // ---- Load GAME_CONFIG from legacy config.js (plain script, no imports) ----
-const cfgSrc = readFileSync(path.join(SRC, 'config.js'), 'utf8');
-const cfgContext = vm.createContext({ console, window: undefined });
-vm.runInContext(cfgSrc + '\n;globalThis.__GAME_CONFIG__ = GAME_CONFIG;', cfgContext, { filename: 'config.js' });
-const GAME_CONFIG = cfgContext.__GAME_CONFIG__;
+
+const GAME_CONFIG = loadGameConfig();
 if (!GAME_CONFIG) {
   console.error('FATAL: could not load GAME_CONFIG from config.js');
   process.exit(1);
@@ -43,6 +42,9 @@ if (!GAME_CONFIG) {
 const mainSrc = readFileSync(path.join(SRC, 'main.js'), 'utf8');
 
 console.log('== 1. 神秘池配置化 ==');
+// 配置源码文本（用于静态断言）。config 已迁到 src/data/game-config.ts，
+// 通过共享加载器取，避免各门禁自己拼路径。
+const cfgSrc = readGameConfigSource();
 check('config.js 定义 MYSTERY_POOL', /MYSTERY_POOL\s*:/.test(cfgSrc));
 check('main.js _pickMysteryItem 读取 cfg.MYSTERY_POOL', /_pickMysteryItem\s*\(/.test(mainSrc) && /cfg\.MYSTERY_POOL/.test(mainSrc));
 check('main.js 无旧硬编码 mystery_weapon/mystery_damage', !/mystery_weapon|mystery_damage/.test(mainSrc), 'found old hardcoded id');

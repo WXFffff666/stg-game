@@ -15,6 +15,28 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 const legacy = path.join(root, 'src/legacy');
 
+/**
+ * 把 TS 源码还原成可被 vm 执行的普通脚本，并让顶层声明挂到沙箱全局。
+ *
+ * config 已迁到 src/data/game-config.ts。vm 只吃纯 JS，且顶层 const 不会
+ * 挂到 context 全局对象 —— 而 player.js 按裸标识符读 GAME_CONFIG，
+ * 所以必须去掉 export、类型标注，并把 const 改成 var。
+ */
+function stripExport(src) {
+  return src
+    .replace(/^export\s+const\s+/gm, 'const ')
+    .replace(/^export\s+function\s+/gm, 'function ')
+    .replace(/^export\s+\{[^}]*\};?\s*$/gm, '')
+    .replace(/\(([^()]*?):\s*[A-Za-z_$][\w$<>[\]|\s.]*\)/g, (m, inner) =>
+      '(' + inner.replace(/:\s*[A-Za-z_$][\w$<>[\]|\s.]*/g, '').replace(/\?/g, '') + ')')
+    .replace(/(\b(?:const|let|var)\s+[A-Za-z_$][\w$]*)\s*:\s*[A-Za-z_$][\w$<>[\]|\s.]*(\s*=)/g, '$1$2')
+    .replace(/:\s*(?:any|number|string|boolean|void|unknown|never)\b/g, '');
+}
+
+function exposeConfigGlobally(src) {
+  return stripExport(src).replace(/^const GAME_CONFIG = /m, 'var GAME_CONFIG = ');
+}
+
 let errors = 0;
 function ok(msg) { console.log('OK:', msg); }
 function fail(msg) { console.error('FAIL:', msg); errors++; }
@@ -31,10 +53,20 @@ sandbox.ParticleSystem = {
 sandbox.window.ParticleSystem = sandbox.ParticleSystem;
 vm.createContext(sandbox);
 
-vm.runInContext(fs.readFileSync(path.join(legacy, 'config.js'), 'utf8'), sandbox, { filename: 'config.js' });
+/*
+ * config 已迁到 src/data/game-config.ts（TS）。
+ * 该文件与 player.js 装在**同一个** vm 沙箱里，player 按裸标识符读
+ * GAME_CONFIG，所以必须把 config 还原成脚本形态并挂到沙箱全局
+ * （exposeConfigGlobally 会把 const 改成 var）。
+ */
+vm.runInContext(
+  exposeConfigGlobally(fs.readFileSync(path.join(root, 'src', 'data', 'game-config.ts'), 'utf8')),
+  sandbox,
+  { filename: 'config.js' },
+);
 vm.runInContext(fs.readFileSync(path.join(legacy, 'player.js'), 'utf8'), sandbox, { filename: 'player.js' });
 
-const GAME_CONFIG = sandbox.window.GAME_CONFIG;
+const GAME_CONFIG = sandbox.GAME_CONFIG || sandbox.window.GAME_CONFIG;
 const Player = sandbox.window.Player;
 if (!Player) { console.error('FAIL: window.Player not loaded'); process.exit(1); }
 

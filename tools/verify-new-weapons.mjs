@@ -76,7 +76,7 @@ else ok('新武器 id 内部唯一');
 // ---- 断言 2b: id 不与既有武器池冲突 ----
 const existingIds = new Set();
 // config.js WEAPONS 对象键
-const configJs = fs.readFileSync(path.join(root, 'src/legacy/config.js'), 'utf8');
+const configJs = fs.readFileSync(path.join(root, 'src/data/game-config.ts'), 'utf8');
 const wepStart = configJs.indexOf('WEAPONS: {');
 const wepEndRel = configJs.indexOf('\n  },\n', wepStart);
 const wepBlock = configJs.slice(wepStart, wepEndRel > wepStart ? wepEndRel : wepStart + 40000);

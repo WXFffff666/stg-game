@@ -10,7 +10,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const root = path.join(__dirname, '..');
 
 const LEGACY_FILES = [
-  'faction-effects.js', 'config.js', 'core.js', 'storage.js',
+  'faction-effects.js', 'core.js', 'storage.js',
   'player.js', 'bullets.js', 'weapons.js', 'enemies.js', 'items.js',
   'skills.js', 'ui.js', 'main.js',
 ];
@@ -26,6 +26,7 @@ const MIGRATED_MODULES = [
   { from: 'obstacles.js', to: 'src/engine/obstacles.ts', globalName: 'ObstacleSpawner' },
   { from: 'audio.js', to: 'src/engine/audio.ts', globalName: 'audio' },
   { from: 'particles.js', to: 'src/engine/particles.ts', globalName: 'ParticleSystem' },
+  { from: 'config.js', to: 'src/data/game-config.ts', globalName: 'GAME_CONFIG' },
 ];
 
 const REQUIRED_DOM_IDS = [
@@ -106,12 +107,45 @@ for (const m of MIGRATED_MODULES) {
 if (!mainTs.includes(`import('./app/runtime')`)) fail('src/main.ts missing dynamic import of ./app/runtime');
 if (!runtimeTs.includes('initSeasonPass')) fail('src/app/runtime.ts missing initSeasonPass');
 if (!runtimeTs.includes('bootstrapEngine')) fail('src/app/runtime.ts missing bootstrapEngine');
-// 顺序契约：config 必须排在所有其它 legacy 之前（它设置 window.GAME_CONFIG）
-const cfgIdx = runtimeTs.indexOf(`../legacy/config.js`);
-const coreIdx = runtimeTs.indexOf(`../legacy/core.js`);
-if (cfgIdx < 0 || coreIdx < 0) fail('runtime.ts 缺少 config.js 或 core.js');
-else if (cfgIdx > coreIdx) fail('runtime.ts 中 config.js 必须排在 core.js 之前（GAME_CONFIG 初始化顺序）');
-else ok('runtime.ts 中 config.js 先于 core.js（初始化顺序正确）');
+// 顺序契约：GAME_CONFIG 必须在所有 legacy 模块求值**之前**注入。
+//
+// v3.1.19 起 config 迁到 src/data/game-config.ts，注入点也搬到了
+// src/app/globals.ts。ES 模块的 import 按**声明顺序**求值，所以只要
+// `import './globals'` 是 runtime.ts 的第一个 import，注入就一定先执行。
+//
+// 这里断言这条不变量（它是"legacy 求值期读不到配置"的唯一防线）：
+//   1 runtime.ts 有 import './globals'
+//   2 它出现在第一个 legacy import 之前
+//   3 globals.ts 里确实注入了 window.GAME_CONFIG
+{
+  const globalsIdx = runtimeTs.indexOf(`import './globals'`);
+  const firstLegacyIdx = runtimeTs.search(/import\s+['"]\.\.\/legacy\//);
+
+  if (globalsIdx < 0) {
+    fail("runtime.ts 缺少 `import './globals'`（GAME_CONFIG 注入将晚于 legacy 求值）");
+  } else if (firstLegacyIdx >= 0 && globalsIdx > firstLegacyIdx) {
+    fail("runtime.ts 中 `import './globals'` 必须排在所有 legacy import 之前");
+  } else {
+    ok("runtime.ts 中 `import './globals'` 先于所有 legacy import（注入顺序正确）");
+  }
+
+  const globalsPath = path.join(root, 'src/app/globals.ts');
+  const globalsTs = fs.existsSync(globalsPath) ? fs.readFileSync(globalsPath, 'utf8') : '';
+  if (!globalsTs) {
+    fail('src/app/globals.ts 不存在');
+  } else if (!/w\.GAME_CONFIG\s*=\s*GAME_CONFIG/.test(globalsTs)) {
+    fail('globals.ts 未注入 window.GAME_CONFIG');
+  } else {
+    ok('globals.ts 注入 window.GAME_CONFIG');
+  }
+
+  // globals 不得 import legacy（否则前功尽弃）
+  if (/from\s+['"]\.\.\/legacy\//.test(globalsTs)) {
+    fail('globals.ts 不得 import legacy 模块（会破坏注入顺序）');
+  } else {
+    ok('globals.ts 不 import legacy 模块');
+  }
+}
 ok('runtime.ts imports complete');
 
 // 5. Season pass hook in legacy main

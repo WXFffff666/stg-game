@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { loadGameConfig } from './load-game-config.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -31,10 +32,8 @@ function check(name, cond, detail = '') {
 }
 
 // ---- Load GAME_CONFIG from legacy config.js (plain script, no imports) ----
-const cfgSrc = readFileSync(path.join(SRC, 'config.js'), 'utf8');
-const cfgContext = vm.createContext({ console, window: undefined });
-vm.runInContext(cfgSrc + '\n;globalThis.__GAME_CONFIG__ = GAME_CONFIG;', cfgContext, { filename: 'config.js' });
-const GAME_CONFIG = cfgContext.__GAME_CONFIG__;
+
+const GAME_CONFIG = loadGameConfig();
 if (!GAME_CONFIG) {
   console.error('FATAL: could not load GAME_CONFIG from config.js');
   process.exit(1);

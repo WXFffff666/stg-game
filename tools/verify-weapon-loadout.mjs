@@ -242,8 +242,9 @@ const noWarn = () => {};
 // ==================================================================
 {
   const runtimeSrc = fs.readFileSync(path.join(root, 'src/app/runtime.ts'), 'utf8');
+  const globalsSrc = fs.readFileSync(path.join(root, 'src/app/globals.ts'), 'utf8');
   assert(/from '\.\.\/data\/weapon-loadout'/.test(runtimeSrc), 'runtime 从 src/data/weapon-loadout 导入');
-  assert(/__weaponLoadout/.test(runtimeSrc), 'runtime 注入 window.__weaponLoadout');
+  assert(/__weaponLoadout/.test(runtimeSrc) || /__weaponLoadout/.test(globalsSrc), 'window.__weaponLoadout 已注入（globals.ts 或 runtime.ts）');
 
   const legacySrc = fs.readFileSync(path.join(root, 'src/legacy/storage.js'), 'utf8');
   assert(/_getLoadout\(\)/.test(legacySrc), 'storage.js 有 _getLoadout() 延迟解析');

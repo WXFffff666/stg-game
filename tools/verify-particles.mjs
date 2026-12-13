@@ -386,8 +386,9 @@ function load(win) {
 
   // 接线
   const runtimeSrc = fs.readFileSync(path.join(root, 'src/app/runtime.ts'), 'utf8');
+  const globalsSrc = fs.readFileSync(path.join(root, 'src/app/globals.ts'), 'utf8');
   assert(/from '\.\.\/engine\/particles'/.test(runtimeSrc), 'runtime 从 src/engine/particles 导入');
-  assert(/window\.ParticleSystem|\.ParticleSystem\b/.test(runtimeSrc), 'runtime 挂载 window.ParticleSystem');
+  assert(/window\.ParticleSystem|w\.ParticleSystem|\.ParticleSystem\b/.test(globalsSrc) || /window\.ParticleSystem/.test(runtimeSrc), 'window.ParticleSystem 已挂载（globals.ts 或 runtime.ts）');
   assert(!fs.existsSync(path.join(root, 'src/legacy/particles.js')), '旧文件 src/legacy/particles.js 已删除');
   assert(!/import '\.\.\/legacy\/particles\.js'/.test(runtimeSrc), 'runtime 不再导入 legacy particles');
 }

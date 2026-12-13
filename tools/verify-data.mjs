@@ -2,38 +2,61 @@
 /**
  * verify-data.mjs — 数据迁移完整性校验
  *
- * 职责: 对比 src/legacy/config.js 的 window.GAME_CONFIG 与 src/data 聚合的 GAME_CONFIG,
- *      逐字段深度比对, 输出差异清单; 0 差异为 PASS。
+ * 职责: 对比**迁移前的原始配置**与 src/data 聚合的 GAME_CONFIG, 逐字段深度比对,
+ *      输出差异清单; 0 差异为 PASS。
+ *
+ * ⚠️ v3.1.19：config.js 本身也已迁到 src/data/game-config.ts，所以对照基准
+ * 不再是"工作区里的 legacy 文件"（它已经不存在），而是 **git 历史里的原始实现**。
+ * 这样才能继续证明"迁移没改数据"。
  *
  * 加载方式:
- *  1. legacy: node:vm 沙箱运行 src/legacy/config.js, 取 sandbox.window.GAME_CONFIG;
- *  2. src/data: Node 原生 type-stripping 直接 import src/data/index.ts (Node 22.6+ 需
- *     --experimental-strip-types, Node 23.6+ / 24 默认启用)。
+ *  1. 原始实现: `git show HEAD~N:src/legacy/config.js`（取最后一次存在的提交），
+ *     剥掉 TS 无关的包装后 vm 求值；
+ *  2. src/data: Node 原生 type-stripping 直接 import src/data/index.ts。
  *
- * 函数字段约定: config.js 中部分数据段含运行时函数(effectDesc/statMod/costFormula/
- * starCoinFormula/calc 系列缩放函数/effect 等), 属逻辑而非数据, 按任务约定留在 legacy
- * 未迁移; 比对时这类路径记为「预期函数排除」, 不计入差异。
+ * 函数字段约定: 配置里有运行时函数(effectDesc/statMod/costFormula/starCoinFormula/
+ * calc 系列缩放函数等), 属逻辑而非数据; 比对时这类路径记为「预期函数排除」,
+ * 不计入差异 —— 它们的行为一致性由 verify-config-parity 单独验证。
  *
  * 用法: node tools/verify-data.mjs
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
+import { execFileSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const LEGACY_PATH = path.join(ROOT, 'src', 'legacy', 'config.js');
 const DATA_INDEX = path.join(ROOT, 'src', 'data', 'index.ts');
 
-// ---------- 1. 加载 legacy ----------
-const src = fs.readFileSync(LEGACY_PATH, 'utf8');
+// ---------- 1. 加载迁移前的原始实现（来自 git 历史） ----------
+function readOriginalConfig() {
+  const refs = ['HEAD:src/legacy/config.js'];
+  for (let d = 1; d <= 6; d++) refs.push(`HEAD~${d}:src/legacy/config.js`);
+  for (const ref of refs) {
+    try {
+      const out = execFileSync('git', ['show', ref], { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+      if (out && out.includes('const GAME_CONFIG')) {
+        console.log(`原始实现取自 ${ref}`);
+        return out;
+      }
+    } catch { /* 该 ref 无此文件 */ }
+  }
+  return null;
+}
+
+const src = readOriginalConfig();
+if (!src) {
+  console.error('FAIL: 无法从 git 历史取到迁移前的 src/legacy/config.js');
+  process.exit(1);
+}
 const sandbox = { window: {}, console };
 vm.createContext(sandbox);
 vm.runInContext(src, sandbox, { filename: 'config.js' });
 const legacy = sandbox.window.GAME_CONFIG;
 if (!legacy || typeof legacy !== 'object') {
-  console.error('FAIL: window.GAME_CONFIG not found after running config.js');
+  console.error('FAIL: window.GAME_CONFIG not found after running original config.js');
   process.exit(1);
 }
 

@@ -23,7 +23,7 @@ function ok(msg) { console.log('OK:', msg); }
 function fail(msg) { console.error('FAIL:', msg); errors++; }
 function assert(cond, msg) { cond ? ok(msg) : fail(msg); }
 
-const configPath = path.join(root, 'src/legacy/config.js');
+const configPath = path.join(root, 'src/data/game-config.ts');
 const mainPath = path.join(root, 'src/legacy/main.js');
 const skillsPath = path.join(root, 'src/legacy/skills.js');
 // v3.1.2: 表已迁到 src/data/faction-weapon-mods.ts（纯数据 + 类型）

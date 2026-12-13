@@ -21,6 +21,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
+import { loadGameConfig } from './load-game-config.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.join(__dirname, '..');
@@ -52,14 +53,9 @@ const VALID_EFFECTS = new Set([
 ]);
 
 // ---- Load GAME_CONFIG from legacy config.js (plain script, no imports) ----
-const cfgSrc = readSrc('src/legacy/config.js');
-if (cfgSrc === null) {
-  console.error('FATAL: cannot read src/legacy/config.js');
-  process.exit(1);
-}
-const cfgContext = vm.createContext({ console, window: undefined });
-vm.runInContext(cfgSrc + '\n;globalThis.__GAME_CONFIG__ = GAME_CONFIG;', cfgContext, { filename: 'config.js' });
-const GAME_CONFIG = cfgContext.__GAME_CONFIG__;
+// config 已迁到 src/data/game-config.ts（TS），vm 无法直接执行 `export` 语法。
+// 用共享加载器转译后求值（tools/load-game-config.mjs）。
+const GAME_CONFIG = loadGameConfig();
 if (!GAME_CONFIG) {
   console.error('FATAL: could not load GAME_CONFIG from config.js');
   process.exit(1);

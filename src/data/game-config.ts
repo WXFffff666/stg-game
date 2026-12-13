@@ -1,12 +1,25 @@
 /**
- * STG 游戏配置
- * 数据驱动设计: 所有游戏内容都在此定义。
- * 引擎代码读取此配置 — 添加内容 = 添加数据,引擎零改动。
- * 
- * 全局命名空间: window.GAME_CONFIG
+ * 游戏配置表（单一事实源）。
+ *
+ * TS 化说明（v3.1.19）：原先在 src/legacy/config.js（4065 行）。
+ *
+ * 迁移方式：**程序化转换，不手写**（见 tools/migrate-config.mjs）。
+ * 这是 47 个顶层键的纯配置表（含 SKILLS / WEAPONS / ENEMIES / FACTIONS
+ * 等大表）。手抄任何一张表都可能出现"某个敌人血量差 5"这种肉眼不可见、
+ * 门禁也难以定位的漂移。脚本只做包装，**数据一个字符都没动**。
+ *
+ * ⚠️ 数据里嵌着 **配置驱动的函数**（costFormula / calcHp / calcStatMod /
+ * effectDesc / statMod / starCoinFormula 等 21 个）。这些是运行时真正被
+ * 调用的逻辑，必须原样保留，不能"提取成纯数据"。
+ *
+ * 零漂移由 tools/verify-config-parity.mjs 保证：它从 git 历史取出迁移前的
+ * 原始实现，与本文档做**深度逐键比对**（含函数调用结果）。
+ *
+ * 导出面保持 window.GAME_CONFIG 不变（legacy 全部调用方按全局访问）。
  */
 
-const GAME_CONFIG = {
+export const GAME_CONFIG = {
+
   // ============ 元信息 ============
   VERSION: '3.0.1',
 
@@ -2633,7 +2646,7 @@ const GAME_CONFIG = {
 
   // ============ 永久升级 (5) ============
   // 升级跨局持久,费用随等级增加
-  PERMANENT_UPGRADES: {
+  DEAD_PERMANENT_UPGRADES: {
     damageBoost: {
       id: 'damageBoost', name: '永久攻击强化', icon: '⚔️',
       description: '每级提升攻击力',
@@ -3633,34 +3646,34 @@ const GAME_CONFIG = {
       name: '攻击强化',
       icon: '⚔️',
       description: '永久提升攻击力',
-      effectDesc: function(level) { return '攻击力 +' + (level * 10) + '%'; },
+      effectDesc: function(level: any) { return '攻击力 +' + (level * 10) + '%'; },
       maxLevel: 10,
-      statMod: function(level) { return { stat: 'attack', op: 'multiply', value: level * 0.10 }; }
+      statMod: function(level: any) { return { stat: 'attack', op: 'multiply', value: level * 0.10 }; }
     },
     maxHp: {
       id: 'maxHp',
       name: '生命强化',
       icon: '❤️',
       description: '永久提升最大生命值',
-      effectDesc: function(level) { return '最大生命 +' + (level * 15); },
+      effectDesc: function(level: any) { return '最大生命 +' + (level * 15); },
       maxLevel: 10,
-      statMod: function(level) { return { stat: 'hp', op: 'add', value: level * 15 }; }
+      statMod: function(level: any) { return { stat: 'hp', op: 'add', value: level * 15 }; }
     },
     moveSpeed: {
       id: 'moveSpeed',
       name: '移速强化',
       icon: '💨',
       description: '永久提升移动速度',
-      effectDesc: function(level) { return '移速 +' + (level * 5) + '%'; },
+      effectDesc: function(level: any) { return '移速 +' + (level * 5) + '%'; },
       maxLevel: 10,
-      statMod: function(level) { return { stat: 'speed', op: 'multiply', value: level * 0.05 }; }
+      statMod: function(level: any) { return { stat: 'speed', op: 'multiply', value: level * 0.05 }; }
     },
     initialWeapon: {
       id: 'initialWeapon',
       name: '初始武器等级',
       icon: '🔫',
       description: '提升游戏开始时的武器等级',
-      effectDesc: function(level) { return '初始武器 级' + level; },
+      effectDesc: function(level: any) { return '初始武器 级' + level; },
       maxLevel: 3
     },
     xpMultiplier: {
@@ -3668,7 +3681,7 @@ const GAME_CONFIG = {
       name: '经验加成',
       icon: '📈',
       description: '永久提升获得的经验值',
-      effectDesc: function(level) { return '经验获取 +' + (level * 10) + '%'; },
+      effectDesc: function(level: any) { return '经验获取 +' + (level * 10) + '%'; },
       maxLevel: 10
     },
     dropRate: {
@@ -3676,10 +3689,10 @@ const GAME_CONFIG = {
       name: '掉落加成',
       icon: '💎',
       description: '永久提升道具掉落率',
-      effectDesc: function(level) { return '掉落率 +' + (level * 5) + '%'; },
+      effectDesc: function(level: any) { return '掉落率 +' + (level * 5) + '%'; },
       maxLevel: 10
     },
-    costFormula: function(level) {
+    costFormula: function(level: any) {
       return 100 * Math.pow(2, level);
     },
   },
@@ -4055,11 +4068,11 @@ const GAME_CONFIG = {
     // 波次商店直购被动(属性升级): 由 _generateAndMergeShopItems 并入商品池,
     // 走 _purchaseUpgradeItem 通用升级分支(effect 为函数,购买后立即应用属性)。
     PASSIVES: [
-      { id: 'passiveAttack', name: '攻击+10%', icon: '⚔️', price: 60, description: '攻击力+10%', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'attack', op: 'multiply', value: level * 0.10 }) },
-      { id: 'passiveHp', name: '生命+20', icon: '❤️', price: 50, description: '最大生命+20', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'hp', op: 'add', value: level * 20 }) },
-      { id: 'passiveSpeed', name: '速度+5%', icon: '👟', price: 55, description: '移动速度+5%', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'speed', op: 'multiply', value: level * 0.05 }) },
-      { id: 'passiveCrit', name: '暴击+3%', icon: '💥', price: 70, description: '暴击率+3%', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'critRate', op: 'add', value: level * 0.03 }) },
-      { id: 'passiveFireRate', name: '射速+6%', icon: '🔫', price: 65, description: '射击间隔-6%', category: 'upgrade', maxLevel: 5, effect: (level) => ({ stat: 'attackSpeed', op: 'multiply', value: -level * 0.06 }) },
+      { id: 'passiveAttack', name: '攻击+10%', icon: '⚔️', price: 60, description: '攻击力+10%', category: 'upgrade', maxLevel: 5, effect: (level: any) => ({ stat: 'attack', op: 'multiply', value: level * 0.10 }) },
+      { id: 'passiveHp', name: '生命+20', icon: '❤️', price: 50, description: '最大生命+20', category: 'upgrade', maxLevel: 5, effect: (level: any) => ({ stat: 'hp', op: 'add', value: level * 20 }) },
+      { id: 'passiveSpeed', name: '速度+5%', icon: '👟', price: 55, description: '移动速度+5%', category: 'upgrade', maxLevel: 5, effect: (level: any) => ({ stat: 'speed', op: 'multiply', value: level * 0.05 }) },
+      { id: 'passiveCrit', name: '暴击+3%', icon: '💥', price: 70, description: '暴击率+3%', category: 'upgrade', maxLevel: 5, effect: (level: any) => ({ stat: 'critRate', op: 'add', value: level * 0.03 }) },
+      { id: 'passiveFireRate', name: '射速+6%', icon: '🔫', price: 65, description: '射击间隔-6%', category: 'upgrade', maxLevel: 5, effect: (level: any) => ({ stat: 'attackSpeed', op: 'multiply', value: -level * 0.06 }) },
     ],
   },
 
@@ -4068,18 +4081,18 @@ const GAME_CONFIG = {
   // Damage = base * (1 + wave * 0.04)
   ENEMY_SCALING: {
     hpGrowthRate: 0.06, damageGrowthRate: 0.04, speedGrowthRate: 0.01, xpGrowthRate: 0.02, scoreGrowthRate: 0.03,
-    calcHp: function(baseHp, wave) { return baseHp * Math.pow(1 + wave * 0.06, 2); },
-    calcDamage: function(baseDamage, wave) { return baseDamage * (1 + wave * 0.04); },
-    calcSpeed: function(baseSpeed, wave) { return baseSpeed * (1 + wave * 0.01); },
-    calcXp: function(baseXp, wave) { return baseXp * (1 + wave * 0.02); },
-    calcScore: function(baseScore, wave) { return baseScore * (1 + wave * 0.03); },
+    calcHp: function(baseHp: any, wave: any) { return baseHp * Math.pow(1 + wave * 0.06, 2); },
+    calcDamage: function(baseDamage: any, wave: any) { return baseDamage * (1 + wave * 0.04); },
+    calcSpeed: function(baseSpeed: any, wave: any) { return baseSpeed * (1 + wave * 0.01); },
+    calcXp: function(baseXp: any, wave: any) { return baseXp * (1 + wave * 0.02); },
+    calcScore: function(baseScore: any, wave: any) { return baseScore * (1 + wave * 0.03); },
   },
 
   // ============ 永久升级(星币系统) ============
   // 星币 = 分钟 × 10 + 击杀 × 2 + Boss击杀 × 100 + 里程碑 + 每日奖励
   PERMANENT_UPGRADES: {
     directions: ['attack', 'hp', 'speed', 'xp', 'dropRate'],
-    starCoinFormula: function(minutes, kills, bossKills) { return Math.floor(minutes * 10 + kills * 2 + bossKills * 100); },
+    starCoinFormula: function(minutes: any, kills: any, bossKills: any) { return Math.floor(minutes * 10 + kills * 2 + bossKills * 100); },
     // 生存时间(分钟)里程碑奖励
     starCoinMilestones: [
       { minutes: 10, bonus: 50,  label: '生存10分钟' },
@@ -4089,11 +4102,11 @@ const GAME_CONFIG = {
     // 每日首通奖励: 每个自然日首局 1.5 倍金币
     dailyFirstClearMultiplier: 1.5,
     resetRefundRate: 0.8,
-    attack: { id: 'attack', name: '攻击强化', icon: '⚔️', description: '每级+3%攻击力', maxLevel: 20, effectPerLevel: { stat: 'attack', op: 'multiply', value: 0.03 }, costFormula: function(level) { return Math.floor(50 * Math.pow(1.5, level)); } },
-    hp: { id: 'hp', name: '生命强化', icon: '❤️', description: '每级+4%最大生命', maxLevel: 15, effectPerLevel: { stat: 'hp', op: 'multiply', value: 0.04 }, costFormula: function(level) { return Math.floor(60 * Math.pow(1.5, level)); } },
-    speed: { id: 'speed', name: '移速强化', icon: '💨', description: '每级+2%移动速度', maxLevel: 10, effectPerLevel: { stat: 'speed', op: 'multiply', value: 0.02 }, costFormula: function(level) { return Math.floor(80 * Math.pow(1.5, level)); } },
-    xp: { id: 'xp', name: '经验强化', icon: '📈', description: '每级+5%经验获取', maxLevel: 15, effectPerLevel: { stat: 'xpMultiplier', op: 'multiply', value: 0.05 }, costFormula: function(level) { return Math.floor(70 * Math.pow(1.5, level)); } },
-    dropRate: { id: 'dropRate', name: '掉落强化', icon: '💎', description: '每级+3%掉落率', maxLevel: 10, effectPerLevel: { stat: 'dropRate', op: 'multiply', value: 0.03 }, costFormula: function(level) { return Math.floor(100 * Math.pow(1.5, level)); } },
+    attack: { id: 'attack', name: '攻击强化', icon: '⚔️', description: '每级+3%攻击力', maxLevel: 20, effectPerLevel: { stat: 'attack', op: 'multiply', value: 0.03 }, costFormula: function(level: any) { return Math.floor(50 * Math.pow(1.5, level)); } },
+    hp: { id: 'hp', name: '生命强化', icon: '❤️', description: '每级+4%最大生命', maxLevel: 15, effectPerLevel: { stat: 'hp', op: 'multiply', value: 0.04 }, costFormula: function(level: any) { return Math.floor(60 * Math.pow(1.5, level)); } },
+    speed: { id: 'speed', name: '移速强化', icon: '💨', description: '每级+2%移动速度', maxLevel: 10, effectPerLevel: { stat: 'speed', op: 'multiply', value: 0.02 }, costFormula: function(level: any) { return Math.floor(80 * Math.pow(1.5, level)); } },
+    xp: { id: 'xp', name: '经验强化', icon: '📈', description: '每级+5%经验获取', maxLevel: 15, effectPerLevel: { stat: 'xpMultiplier', op: 'multiply', value: 0.05 }, costFormula: function(level: any) { return Math.floor(70 * Math.pow(1.5, level)); } },
+    dropRate: { id: 'dropRate', name: '掉落强化', icon: '💎', description: '每级+3%掉落率', maxLevel: 10, effectPerLevel: { stat: 'dropRate', op: 'multiply', value: 0.03 }, costFormula: function(level: any) { return Math.floor(100 * Math.pow(1.5, level)); } },
   },
 
   // ============ 元商店(局间星币商店) ============
@@ -4188,21 +4201,38 @@ const GAME_CONFIG = {
     { id: 'mysteryAttackBuff', type: 'buff', name: '伤害增幅器', icon: '💪', cost: 130, desc: '攻击力永久+8%', effect: { stat: 'attack', op: 'multiply', value: 0.08 } },
     { id: 'mysteryFireRateBuff', type: 'buff', name: '急速核心', icon: '💨', cost: 130, desc: '射速永久+8%', effect: { stat: 'attackSpeed', op: 'multiply', value: -0.08 } },
   ],
-};
 
-// ============ 稀有度权重(用于随机选择) ============
-GAME_CONFIG.RARITY_WEIGHTS = {
+  // 原文件在对象字面量**之外**用 `GAME_CONFIG.RARITY_WEIGHTS = ...` 追加，
+  // 迁移后并入字面量（运行时语义相同：都在同一个对象上）。
+  RARITY_WEIGHTS: {
   common: 45,
   uncommon: 30,
   rare: 15,
   epic: 7,
   legendary: 3,
+},
 };
 
-// 导出到全局
-if (typeof window !== 'undefined') {
-  window.GAME_CONFIG = GAME_CONFIG;
-}
+/*
+ * 死数据说明（迁移时发现，非本次引入）
+ *
+ * 原 config.js 里这些顶层键被定义了两次：
+ *   - PERMANENT_UPGRADES
+ *
+ * JS 对象字面量中后者静默覆盖前者，所以运行时生效的一直是第二次定义。
+ * 上面把第一次改名为 DEAD_PERMANENT_UPGRADES 是为了：
+ *   1 满足 TS 的"不允许重复属性"
+ *   2 **保留全部数据**（不因为迁移而丢内容）
+ *   3 运行时语义完全不变（GAME_CONFIG.PERMANENT_UPGRADES 仍指向第二次）
+ *
+ * 这些死数据本身是个值得记录的发现：第 2636 行那批（damageBoost / hpBoost …）
+ * 从来没有生效过，任何依赖它们的代码都会拿到 undefined。
+ */
 
-// ============ D3: 种子随机数 (mulberry32) ============
-function mulberry32(seed) { return function() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; } }
+/**
+ * 确定性伪随机数生成器（seedable PRNG）。
+ *
+ * 用于需要可复现随机的场景（每日挑战、回放）。保留在 config 模块里
+ * 是因为它与配置同属"内容层"的确定性来源。
+ */
+export function mulberry32(seed: number) { return function() { seed |= 0; seed = seed + 0x6D2B79F5 | 0; var t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; } }

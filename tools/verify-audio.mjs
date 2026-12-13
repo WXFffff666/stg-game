@@ -309,11 +309,19 @@ function makeWindow(extras = {}) {
 
 // ==================================================================
 //  9. 接线与旧文件
+//
+//  v3.1.19：全局挂载从 runtime.ts 搬到了 globals.ts（它必须是 runtime 的
+//  第一个 import，才能保证注入早于 legacy 求值）。所以接线断言要查两个文件：
+//    import 在 runtime.ts，挂载在 globals.ts。
 // ==================================================================
 {
   const runtimeSrc = fs.readFileSync(path.join(root, 'src/app/runtime.ts'), 'utf8');
-  assert(/from '\.\.\/engine\/audio'/.test(runtimeSrc), 'runtime.ts 从 src/engine/audio 导入');
-  assert(/window\.audio/.test(runtimeSrc) || /\.audio\b/.test(runtimeSrc), 'runtime.ts 挂载 window.audio');
+  const globalsSrc = fs.readFileSync(path.join(root, 'src/app/globals.ts'), 'utf8');
+
+  assert(/from '\.\.\/engine\/audio'/.test(runtimeSrc) || /from '\.\.\/engine\/audio'/.test(globalsSrc),
+    'audio 模块被导入（runtime.ts 或 globals.ts）');
+  assert(/w\.audio\s*=|window\.audio\s*=/.test(globalsSrc) || /window\.audio/.test(runtimeSrc),
+    'window.audio 已挂载（globals.ts 或 runtime.ts）');
   assert(!fs.existsSync(path.join(root, 'src/legacy/audio.js')), '旧文件 src/legacy/audio.js 已删除');
 }
 

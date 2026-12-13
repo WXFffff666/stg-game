@@ -17,6 +17,14 @@
 //  在加载时调用一次。为 FUSION_RECIPES 中定义但 WEAPONS 中
 //  缺失的融合武器向 GAME_CONFIG.WEAPONS 添加配置。
 // ============================================================
+
+// @config-shim —— 见 tools/add-config-shim.mjs
+// GAME_CONFIG 已迁到 src/data/game-config.ts（ES 模块导出）。本模块在**求值期**
+// 就要读它（顶层 IIFE），而 runtime.ts 的 window.GAME_CONFIG 注入因 ES 静态
+// import 提升永远晚于本模块。这里从 window 取成模块级变量，让所有裸引用
+// 指向同一个对象，与注入时机无关。
+var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
+
 (function registerFusedWeapons() {
   var W = GAME_CONFIG.WEAPONS;
   if (!W) return;

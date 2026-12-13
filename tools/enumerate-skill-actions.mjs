@@ -11,7 +11,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const assert = process.argv.includes('--assert');
 
 const SKILLS_FILE = path.join(root, 'src', 'legacy', 'skills.js');
-const CONFIG_FILE = path.join(root, 'src', 'legacy', 'config.js');
+const CONFIG_FILE = path.join(root, 'src', 'data', 'game-config.ts');
 const EXT_FILES = [
   path.join(root, 'src', 'engine', 'mass-content-ext.ts'),
   path.join(root, 'src', 'engine', 'content-ext.ts'),
