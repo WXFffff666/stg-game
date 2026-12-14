@@ -129,7 +129,26 @@ const tree = await api(`/repos/${OWNER}/${REPO}/git/trees`, {
 });
 console.log(`\ntree ${tree.sha.slice(0, 7)}`);
 
-const msg = MESSAGE || `chore: sync ${toWrite.length} changed / ${toDelete.length} deleted from local HEAD ${git('rev-parse', '--short', 'HEAD')}\n\n通过 GitHub Git 数据 API 推送（git push 在当前网络下不可用）。`;
+/*
+ * 提交说明：默认沿用**本地 HEAD 的真实 commit message**，而不是自己编一句
+ * "chore: sync N changed …"。
+ *
+ * 教训（v3.1.30 实测）：前两次推送只把变更内容搬过去了，说明被替换成
+ * "chore: sync 21 changed / 0 deleted from local HEAD b66452a" —— 远端历史里
+ * 那条精心写的根因分析、门禁清单、实测数字全部丢失。内容树一致 ≠ 历史等价：
+ * 三个月后回看，只剩一句无信息量的同步日志。
+ *
+ * 所以默认取 HEAD 的完整 message（`git log -1 --format=%B`），需要覆盖时
+ * 才显式传 --message。
+ */
+const headMsg = (() => {
+  try { return git('log', '-1', '--format=%B').trim(); } catch { return ''; }
+})();
+const headSha = git('rev-parse', '--short', 'HEAD');
+const msg = MESSAGE ||
+  (headMsg
+    ? headMsg + `\n\n（本提交经 GitHub Git 数据 API 落库，内容对应本地 ${headSha}）`
+    : `chore: sync ${toWrite.length} changed / ${toDelete.length} deleted from local HEAD ${headSha}\n\n通过 GitHub Git 数据 API 推送（git push 在当前网络下不可用）。`);
 const commit = await api(`/repos/${OWNER}/${REPO}/git/commits`, {
   method: 'POST',
   body: JSON.stringify({ message: msg, tree: tree.sha, parents: [remoteCommitSha] }),
