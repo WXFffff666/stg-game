@@ -204,7 +204,14 @@ class Game {
     this.ENTITY_LIMITS = {
       enemies: GAME_CONFIG.BALANCE.POOL_ENEMIES,
       bullets: GAME_CONFIG.BALANCE.POOL_BULLETS, // 总子弹池(保留兼容,实际限制由 playerBullets/enemyBullets 承担)
-      playerBullets: 200, // 玩家子弹上限(桌面)
+      // 玩家子弹上限(桌面)。
+      //
+      // 从 200 提到 300 的原因（用户反馈"武器多了子弹被吞掉"）：
+      // 满配 8 槽、单次齐射 5-8 发时，200 的额度在 1 秒内就被在飞弹体占满，
+      // 于是每发新弹都要驱逐一颗**仍在飞**的旧弹（perf-ext 的回收补丁），
+      // 玩家看到的就是"某把武器的子弹凭空消失"。上限必须大于在飞量峰值，
+      // 否则回收策略无论怎么排都只能二选一：丢内容 或 丢新弹。
+      playerBullets: 300,
       enemyBullets: 150,  // 敌方子弹上限(桌面)
       ENEMY_BULLET_FLOOR: 60, // 敌方弹幕保底: 任何性能档位下敌方子弹上限不低于此值
       particles: GAME_CONFIG.BALANCE.POOL_PARTICLES,
@@ -302,6 +309,49 @@ class Game {
   togglePause() {
     if (this.isPaused) this.resume();
     else this.pause();
+  }
+
+  /**
+   * 暂停切换的**唯一入口**（键盘 ESC/P、工具栏暂停按钮最终都走这里）。
+   *
+   * 为什么需要这个而不是直接调 togglePause：
+   * 同一个键被两个监听器接手 —— core.js 的 window keydown 与 ui.js 的
+   * document keydown（后者转调 ui.onPauseToggle）—— 两者都调 togglePause，
+   * 于是一次 ESC 触发两次切换：暂停→立刻恢复。玩家看到的是"按 ESC 没反应"，
+   * 而探针探到的是 pause-overlay=none / isPaused=false。
+   *
+   * 解决办法不是"删掉一边"（两边各有其它用途：ui 侧还要同步场景栈与面板），
+   * 而是在**时间窗内去重**：同一帧内第二次请求视为同一次按键重复。
+   * 用performance.now() 的 30ms 窗口，既覆盖同一次事件被两个监听器处理，
+   * 又不会吃掉玩家真正连按两次的手速（人手连按间隔 ≥100ms）。
+   */
+  _requestPauseToggle() {
+    var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    if (this._lastPauseToggleAt !== undefined && (now - this._lastPauseToggleAt) < 30) {
+      return;
+    }
+    this._lastPauseToggleAt = now;
+    this.togglePause();
+    this._syncPauseOverlay();
+  }
+
+  /**
+   * 把 isPaused 反映到暂停覆盖层与场景栈。
+   *
+   * 幂等：只按最终状态写 DOM，不依赖被调用的次数 —— 因为按下暂停按钮、
+   * 键盘、其它面板关闭之后都可能需要重放一次同步。
+   */
+  _syncPauseOverlay() {
+    var overlay = document.getElementById('pause-overlay');
+    var show = !!this.isPaused && this.scene === GAME_CONFIG.SCENES.GAMEPLAY &&
+      !window._isLevelingUp && !window._isWaveShopOpen;
+    if (overlay) overlay.style.display = show ? 'flex' : 'none';
+    if (window.sceneStack) {
+      try {
+        if (show && window.sceneStack.active === 'gameplay') window.sceneStack.enter('pause');
+        else if (!show && window.sceneStack.active === 'pause') window.sceneStack.back();
+      } catch (e) { /* 场景栈异常不得影响暂停本身 */ }
+    }
   }
 
   setScene(scene) {
@@ -1239,7 +1289,7 @@ class Game {
 
     // 恢复实体限制(桌面默认;移动端由 _initPools 在下次启动时重新缩容)
     this.ENTITY_LIMITS.enemies = GAME_CONFIG.BALANCE.POOL_ENEMIES;
-    this.ENTITY_LIMITS.playerBullets = 200; // 恢复桌面玩家子弹上限
+    this.ENTITY_LIMITS.playerBullets = 300; // 恢复桌面玩家子弹上限（与 ctor 一致）
     this.ENTITY_LIMITS.enemyBullets = 150;  // 恢复桌面敌方子弹上限
     this.ENTITY_LIMITS.particles = GAME_CONFIG.BALANCE.POOL_PARTICLES;
 
@@ -1674,8 +1724,30 @@ class Game {
         const MAX_DEFER = 240;
         if (deferred.length > MAX_DEFER) {
           const dropped = deferred.length - MAX_DEFER;
+          /*
+           * 丢弃顺序：先丢**非玩家子弹**，玩家子弹留到最后。
+           *
+           * 为什么：玩家子弹是"玩家的输出"，一次丢失就等于一次攻击没打出去，
+           * 主观感受非常明显（用户报的"某些武器的子弹被吞掉"）。而顺延积压
+           * 在高负载下几乎必然发生，此时优先牺牲敌弹/敌机/道具的顺延副本，
+           * 保住玩家自己的火力。
+           *
+           * 实现上先做一次就地分区（非玩家子弹在前），再按原逻辑从头部丢弃：
+           * 断言与日志都还能按"从最老的开始丢"理解，但实际丢的已经不是
+           * 玩家子弹了。若分区后仍超限，才轮到玩家子弹被丢（真的没得选了）。
+           */
+          const isPlayerBullet = (e) => e && e.category === 'playerBullet';
+          if (deferred.some(isPlayerBullet)) {
+            let write = 0;
+            for (let ri = 0; ri < deferred.length; ri++) {
+              if (!isPlayerBullet(deferred[ri])) deferred[write++] = deferred[ri];
+            }
+            for (let ri = 0; ri < deferred.length; ri++) {
+              if (isPlayerBullet(deferred[ri])) deferred[write++] = deferred[ri];
+            }
+          }
           this._deferredDropped = (this._deferredDropped || 0) + dropped;
-          // 从头部丢（最老的），保留最新的
+          // 从头部丢（最老的）
           for (let di = 0; di < dropped; di++) {
             const d = deferred[di];
             if (d) this._rejectEntity(d, d.category);
@@ -1971,7 +2043,7 @@ class Game {
       case 'p':
       case 'P':
         if (this.scene === GAME_CONFIG.SCENES.GAMEPLAY) {
-          this.togglePause();
+          this._requestPauseToggle();
         }
         break;
       case 'Escape':
@@ -1981,7 +2053,7 @@ class Game {
             if (typeof window._closeInRunShop === 'function') window._closeInRunShop();
             return;
           }
-          this.togglePause();
+          this._requestPauseToggle();
         }
         break;
       case 'b':

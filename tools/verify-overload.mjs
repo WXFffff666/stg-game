@@ -216,11 +216,16 @@ function assert(cond, m) { cond ? ok(m) : fail(m); }
    * ⚠️ 定位要精确：core.js 里有多个 `this.pendingAdd.length = 0;`
    * （_recoverFromFrameFailure 里也有一个），直接 indexOf 会找错位置。
    * 这里用"顺延处理"特有的上下文（deferred / MAX_DEFER）来定位。
+   *
+   * ⚠️ 窗口要够宽（原 +800 已不够）：顺延段现在多了"丢弃前先把非玩家子弹
+   * 分区到前面"的逻辑（玩家子弹在积压超限时留到最后才丢）。从 MAX_DEFER
+   * 到末尾 `for (const d of deferred) this.pendingAdd.push(d)` 之间约 1.5KB，
+   * 太窄的窗口会把最后那行切掉，造成"判据跟着实现搬家"式误报。
    */
   const deferAt = src.indexOf('MAX_DEFER');
   assert(deferAt > 0, '找到顺延队列处理段');
   if (deferAt > 0) {
-    const seg = src.slice(deferAt - 800, deferAt + 800);
+    const seg = src.slice(deferAt - 800, deferAt + 1600);
     assert(/this\.pendingAdd\.length = 0;/.test(seg),
       '顺延处理段里清空 pendingAdd（整体替换，不是追加）');
     assert(/for \(const d of deferred\) this\.pendingAdd\.push\(d\)/.test(seg),

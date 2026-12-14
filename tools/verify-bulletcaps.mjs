@@ -1,8 +1,13 @@
 /**
  * 子弹上限分离 + 敌方弹幕保底可见 校验 (W-BULLET)
  * 断言:
- *   1. core.js ENTITY_LIMITS 增加 playerBullets(桌面 200)/enemyBullets(桌面 150)与
+ *   1. core.js ENTITY_LIMITS 增加 playerBullets(桌面 300)/enemyBullets(桌面 150)与
  *      ENEMY_BULLET_FLOOR 敌方弹幕保底(60)
+ *
+ *      ⚠️ 玩家上限 200 → 300 的原因：200 在满配 build（8 槽 × 多重 5-8 发）
+ *      下会被在飞弹体占满，于是回收补丁几乎每发新弹都要驱逐一颗**仍在飞**的
+ *      旧弹 —— 表现就是"某把武器的子弹凭空消失"。上限必须高于在飞量峰值，
+ *      否则回收策略只能在"丢内容"和"丢新弹"之间二选一。此门禁随之更新期望值。
  *   2. core.js _initPools 移动端分品类缩容: 玩家 90 / 敌方 60(互不挤占)
  *   3. core.js addEntity 子弹上限分品类检查: 玩家查 limits.playerBullets、敌方查
  *      limits.enemyBullets 且带保底;不再使用 (playerBullets + enemyBullets) 共用上限
@@ -39,7 +44,7 @@ const perfSrc = read('src/engine/perf-ext.ts');
   const limStart = coreSrc.indexOf('this.ENTITY_LIMITS = {');
   assert(limStart !== -1, 'core.js 存在 ENTITY_LIMITS 定义');
   const limBlock = limStart === -1 ? '' : coreSrc.slice(limStart, coreSrc.indexOf('};', limStart));
-  assert(/playerBullets\s*:\s*200/.test(limBlock), 'ENTITY_LIMITS 含 playerBullets: 200(桌面)');
+  assert(/playerBullets\s*:\s*300/.test(limBlock), 'ENTITY_LIMITS 含 playerBullets: 300(桌面)');
   assert(/enemyBullets\s*:\s*150/.test(limBlock), 'ENTITY_LIMITS 含 enemyBullets: 150(桌面)');
   assert(/ENEMY_BULLET_FLOOR\s*:\s*60/.test(limBlock), 'ENTITY_LIMITS 含 ENEMY_BULLET_FLOOR: 60(敌方弹幕保底)');
 }

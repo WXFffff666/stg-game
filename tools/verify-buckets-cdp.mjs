@@ -173,11 +173,23 @@ const SELF_INJECT = `(function(){
   if (!entities.length) return { error: 'no entities to inject' };
   var b5 = buckets[5];
   var before = b5.length;
-  // 重复：把 5 个实体再塞一次
-  for (var i = 0; i < Math.min(5, entities.length); i++) b5.push(entities[i]);
+  /*
+   * 重复：从**同一个桶里已有的条目**复制，而不是从 entities 头部随便挑。
+   *
+   * 原实现从 entities[0..4] 取前 5 个实体塞进 layer5 桶 —— 但这些实体很可能
+   * 本来就在 layer 3（敌机）。把它们放进 layer5 只是"换了个桶"，同桶计数仍是
+   * 1，dupExtra 根本不涨，于是自检时真时假（实测 3 次里 1 次报"人造 5 只检出 4"）。
+   * 自检要证明的是"重复检测能看见同桶内的重复条目"，那就必须真的制造同桶重复。
+   */
+  var src = [];
+  for (var s = 0; s < b5.length && src.length < 5; s++) {
+    var cand = b5[s];
+    if (cand && cand.active && !cand.__fake) src.push(cand);
+  }
+  for (var i = 0; i < src.length; i++) b5.push(src[i]);
   // 孤儿：塞 3 个不在 entities 里的假对象
   for (var k = 0; k < 3; k++) b5.push({ category: 'particle', drawLayer: 5, active: true, __fake: true });
-  return { before: before, after: b5.length, injectedDup: Math.min(5, entities.length), injectedOrphan: 3 };
+  return { before: before, after: b5.length, injectedDup: src.length, injectedOrphan: 3 };
 })()`;
 
 const SELF_RESTORE = `(function(){
@@ -273,8 +285,16 @@ try {
     info(`注入 ${inj.injectedDup} 重复 + ${inj.injectedOrphan} 孤儿 → orphan +${dOrphan}，dupExtra +${dDup}`);
     if (dOrphan >= 3) ok(`S1 孤儿检测有效：检出增量 ${dOrphan}（人造 3）`);
     else bad(`S1 孤儿检测失效：人造 3 个孤儿只检出增量 ${dOrphan}`);
-    if (dDup >= 5) ok(`S2 重复检测有效：检出增量 ${dDup}（人造 5）`);
-    else bad(`S2 重复检测失效：人造 5 条重复只检出增量 ${dDup}`);
+    /*
+     * 判据跟着"实际注入数"走，而不是写死 5。
+     *
+     * layer5 桶里当下可能没有 5 个可用条目（粒子生命周期短），此时能注入的
+     * 重复数就是实际复制到的个数。断言要证明的是"注入多少就检出多少"，
+     * 写死 5 会把"桶里只有 3 个可复用条目"误判成检测失效。
+     */
+    const wantDup = inj.injectedDup || 0;
+    if (wantDup > 0 && dDup >= wantDup) ok(`S2 重复检测有效：检出增量 ${dDup}（人造 ${wantDup}）`);
+    else bad(`S2 重复检测失效：人造 ${wantDup} 条重复只检出增量 ${dDup}`);
   }
   const rest = await cdp.evaluate(SELF_RESTORE);
   info(`自检清理后 layer5 条目 = ${rest.restored}`);

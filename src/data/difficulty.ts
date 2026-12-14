@@ -29,6 +29,18 @@ export interface DifficultyInput {
   waveNumber: number;
   /** 本局已击杀 Boss 数。 */
   bossKills: number;
+  /**
+   * 玩家战力指数（可选，缺省 0）。
+   *
+   * 为什么需要这个输入：纯时间/分数难度曲线假设"玩家变强"与"时间流逝"
+   * 同步。实际不是 —— 一个把 8 个槽全堆到 Lv8、被动全满的 build，输出
+   * 能比同时间的平庸 build 高一个数量级，而难度只看时间，于是后期变成
+   * 无脑推平（用户反馈"到后面随便都能过"）。把战力作为显式输入，
+   * 难度才能跟着 build 走，而不是跟着钟走。
+   *
+   * 缺省为 0 时本项完全不参与计算（回归曲线与历史完全一致）。
+   */
+  power?: number;
 }
 
 /** 这一帧应采用的全部难度参数。 */
@@ -61,6 +73,15 @@ export interface DifficultyTuning {
   bossScalingPerKill: number;
   maxBossHpMultiplier: number;
   scorePerDifficulty: number;
+  /**
+   * 战力 → 难度的换算权重（每 1 点战力折算多少难度）。
+   * 0 表示关闭战力项（power 输入被忽略，与历史曲线完全一致）。
+   */
+  powerDifficultyWeight: number;
+  /** 战力可以贡献的难度上限（防止极端 build 把难度推到不可玩）。 */
+  maxPowerDifficulty: number;
+  /** 战力贡献的 HP 倍率系数（与难度加成叠加，同样有上限）。 */
+  powerHpWeight: number;
 }
 
 export const DEFAULT_TUNING: DifficultyTuning = {
@@ -76,6 +97,18 @@ export const DEFAULT_TUNING: DifficultyTuning = {
   bossScalingPerKill: 0.12,
   maxBossHpMultiplier: 5.0,
   scorePerDifficulty: 5_000,
+  /*
+   * 战力项默认值。
+   *
+   * 战力单位定义（src/data/power-score.ts 计算）：把"已装备武器等级总和"
+   * 与"已学技能层数总和"折算成一个可比的标量，满配 build 约 60-90。
+   * 权重 0.35 意味着满配 build 额外贡献 21-31 点难度（对应对手 HP
+   * 约 +1.2~1.8 倍），足以让堆满 build 的后期重新需要位移与取舍，
+   * 而不会把前期压死（前期战力低，贡献接近 0）。
+   */
+  powerDifficultyWeight: 0.35,
+  maxPowerDifficulty: 30,
+  powerHpWeight: 0.03,
 };
 
 /** 从 GAME_CONFIG.BALANCE 覆盖默认值（缺字段就保留默认）。 */
@@ -97,6 +130,9 @@ export function tuningFromBalance(balance: Record<string, unknown> | undefined):
   t.bossFirstHpScale = pick('BOSS_FIRST_HP_SCALE', t.bossFirstHpScale);
   t.bossScalingPerKill = pick('BOSS_SCALING_PER_KILL', t.bossScalingPerKill);
   t.maxBossHpMultiplier = pick('MAX_BOSS_HP_MULTIPLIER', t.maxBossHpMultiplier);
+  t.powerDifficultyWeight = pick('POWER_DIFFICULTY_WEIGHT', t.powerDifficultyWeight);
+  t.maxPowerDifficulty = pick('MAX_POWER_DIFFICULTY', t.maxPowerDifficulty);
+  t.powerHpWeight = pick('POWER_HP_WEIGHT', t.powerHpWeight);
   return t;
 }
 
@@ -154,6 +190,17 @@ export function computeDifficulty(
     dropMultiplier = 1;
   }
 
+  // 战力项：把"玩家有多强"折算成难度与敌方 HP。
+  // power 缺省 0 → 两项贡献都是 0，历史曲线完全不变（回归门禁依赖这点）。
+  const power = Math.max(0, Number(input.power) || 0);
+  const powerDifficulty = Math.min(
+    Math.max(0, power * tuning.powerDifficultyWeight),
+    tuning.maxPowerDifficulty,
+  );
+  const powerHpMult = 1 + powerDifficulty * tuning.powerHpWeight;
+  difficulty = difficulty + powerDifficulty;
+  hpMultiplier = hpMultiplier * powerHpMult;
+
   // 无尽：30 波后按波次平方根抬升，双重上限保证不会数值爆炸
   if (wave > 30) {
     phase = 'endless';
@@ -179,6 +226,8 @@ export function computeDifficulty(
   // 难度统一封顶（无尽也不会越过 MAX_DIFFICULTY）
   const cap = phase === 'endless' ? Math.max(tuning.maxDifficulty, 120) : tuning.maxDifficulty;
   difficulty = Math.min(Math.max(0, difficulty), cap);
+  // HP 同样封顶（战力项与后期加成相乘后不得越界）
+  hpMultiplier = Math.min(hpMultiplier, 6);
 
   return {
     difficulty,

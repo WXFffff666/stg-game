@@ -1802,8 +1802,8 @@ class SkillManager {
 
   /**
    * 按 ID 选择或升级武器。
-   * 若武器是新的: 在 weaponManager.weaponSlots 中找第一个空槽并分配。
-   *   若所有槽满,自动替换槽 0 并发出警告。
+   * 若武器是新的: 先尝试开槽并装到第一个空槽;开不出槽时**存入背包仓库**
+   *   (记入 weaponLevels,但不上场),不再静默丢弃。
    * 若武器已拥有: 在其当前槽位升级等级(至上限)。
    * @param {string} weaponId - GAME_CONFIG.WEAPONS 中的键
    */
@@ -1818,6 +1818,34 @@ class SkillManager {
     var curLvl = this.weaponLevels.get(weaponId) || 0;
     var isNew = curLvl === 0;
 
+    /*
+     * 先确定"能不能上场"，再决定怎么记账。
+     *
+     * 旧实现是反的：先把 weaponLevels 加一，再检查空槽；槽满了只弹一句
+     * toast 就返回 —— 等级已经记进 weaponLevels，但武器从没进过槽位，
+     * HUD 上没有它，玩家拿到的是一把"不存在的武器"。这就是用户报的
+     * "武器槽满了再选武器会直接丢失"。
+     *
+     * 现在把语义分成两种，都不丢：
+     *   A 有空槽（或能开槽） → 正常装备，和以前完全一致
+     *   B 槽满了           → 记入背包仓库（weaponLevels 保留等级，
+     *                        _renderBackpack 会把它列为"未装备"，
+     *                        玩家按 I 就能装到任意槽位）
+     * 只要记录了等级，武器就存在于玩家身上，不再是丢弃。
+     */
+    var slotIdx = -1;
+    if (isNew && this.weaponManager) {
+      // 先尝试把槽位扩到上限（背包里买的「武器槽+1」通过这里生效）
+      if (typeof window.tryExpandWeaponSlots === 'function') {
+        try {
+          window.tryExpandWeaponSlots((this.weaponManager.weaponSlots || []).length + 1);
+        } catch (e) { /* 扩槽失败不应阻断选择 */ }
+      }
+      slotIdx = this.weaponManager._findEmptySlot
+        ? this.weaponManager._findEmptySlot()
+        : -1;
+    }
+
     // 升级或获取
     if (curLvl < maxLvl) {
       curLvl++;
@@ -1830,12 +1858,7 @@ class SkillManager {
       var wmSlots = this.weaponManager.weaponSlots;
 
       if (isNew) {
-        var slotIdx = this.weaponManager._findEmptySlot
-          ? this.weaponManager._findEmptySlot()
-          : -1;
-        if (slotIdx < 0) {
-          if (window.ui) window.ui.showToast('武器槽已满！请在背包中调整或购买武器槽+1', 2500, '#ff6644');
-        } else {
+        if (slotIdx >= 0) {
           this.weaponManager.addWeaponToSlot(weaponId, slotIdx);
         }
       }
@@ -1854,7 +1877,17 @@ class SkillManager {
     // 显示 toast 通知
     if (window.ui) {
       var label = upgradeCfg && upgradeCfg.descriptions ? upgradeCfg.descriptions[curLvl] : ('Lv' + curLvl);
-      if (isNew) {
+      // 是否真的上场了 —— 决定 toast 语义（"获得"vs"存入背包"）
+      var nowEquipped = false;
+      if (this.weaponManager && this.weaponManager.weaponSlots) {
+        for (var _eq = 0; _eq < this.weaponManager.weaponSlots.length; _eq++) {
+          var _s = this.weaponManager.weaponSlots[_eq];
+          if (_s && _s.weaponId === weaponId) { nowEquipped = true; break; }
+        }
+      }
+      if (isNew && !nowEquipped) {
+        window.ui.showToast(wCfg.icon + ' 已存入背包: ' + wCfg.name + '（槽位已满，按 I 装备）', 3000, '#ffaa44');
+      } else if (isNew) {
         window.ui.showToast(wCfg.icon + ' 获得武器: ' + wCfg.name, 2000, wCfg.bulletColor || '#ffdd00');
       } else {
         window.ui.showToast(wCfg.icon + ' ' + wCfg.name + ' 升级至 ' + label, 2000, wCfg.bulletColor || '#ffdd00');
@@ -2459,9 +2492,10 @@ class SkillManager {
       return;
     }
     var pick = unowned[Math.floor(Math.random() * unowned.length)];
-    this.weaponLevels.set(pick, 1);
     var emptySlot = this.weaponManager._findEmptySlot
       ? this.weaponManager._findEmptySlot() : -1;
+    // 与 selectWeapon 同一语义：开不出槽也不丢，记入背包仓库
+    this.weaponLevels.set(pick, 1);
     if (emptySlot >= 0) {
       this.weaponManager.addWeaponToSlot(pick, emptySlot);
       if (this.weaponManager.weaponSlots[emptySlot]) {
@@ -2470,7 +2504,12 @@ class SkillManager {
     }
     if (window.ui) {
       var wCfg = allWeapons[pick];
-      window.ui.showToast('📦 获得新武器: ' + (wCfg ? wCfg.name : pick) + '!', 2500, '#44ddff');
+      if (emptySlot >= 0) {
+        window.ui.showToast('📦 获得新武器: ' + (wCfg ? wCfg.name : pick) + '!', 2500, '#44ddff');
+      } else {
+        window.ui.showToast('📦 ' + (wCfg ? wCfg.name : pick) + ' 已存入背包（槽位已满，按 I 装备）', 3000, '#ffaa44');
+      }
+      if (window.ui._markWeaponBarDirty) window.ui._markWeaponBarDirty();
     }
     // 图鉴发现
     if (window.CodexProgressManager) {
