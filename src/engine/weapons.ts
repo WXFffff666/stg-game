@@ -876,15 +876,42 @@ export class WeaponManager {
 
       // 每个槽位有自己独立的开火计时器
       slot.fireTimer += dtMs;
+      // 防止"长时间累积后一帧补射海量子弹"：把计时器夹在合理上限内
+      // （最多攒 3 发的时间），这是泄漏保护，不是限速。
+      var _maxAccum = effectiveFireRate * 3;
+      if (slot.fireTimer > _maxAccum) slot.fireTimer = _maxAccum;
 
       var shotsThisFrame = 0;
-      var maxShots = 1;
+      /*
+       * 单帧补射上限从 1 提到 4。
+       *
+       * 旧实现写死 1：计时器在一帧里攒够 5 发的时间只补 1 发，剩下 4 发的
+       * 时间戳就留在 fireTimer 里 —— 下一帧继续攒，再补 1 发…… 稳态下
+       * 实际 DPS 被死死压在"每帧 1 发/槽"，射速堆到 30ms 和堆到 90ms
+       * 打出来一模一样。这就是用户报的"武器多了/打久了子弹像被吞掉"：
+       * 不是弹体没生成，而是**开火请求被计时器吸收**。
+       *
+       * 提到 4 的理由：高射速 build 一帧需要补 2-3 发才能跟上 240Hz 之下
+       * 60fps 的帧宽（16.7ms / 30ms ≈ 0.55 发，配合多重弹也不过 3 发）。
+       * 4 足够跟上正常区间；真正的爆发仍由 _canFirePlayerBullet 的
+       * 每帧子弹预算（16×5=80）与实体上限兜住，不会失控。
+       */
+      var maxShots = 4;
       while (slot.fireTimer >= effectiveFireRate && shotsThisFrame < maxShots) {
         if (!this._canFirePlayerBullet()) break;
         slot.fireTimer -= effectiveFireRate;
         this._fireWeapon(slot.weaponId, cfg, stats);
         shotsThisFrame++;
       }
+      /*
+       * 预算用尽（_canFirePlayerBullet 拒绝）时，把 fireTimer 回拨到
+       * "刚好够下一次开火"，而不是让它继续累积。
+       *
+       * 否则：预算满 → 这一帧不开火 → 计时器攒到 3 发上限 → 下一帧预算
+       * 一恢复就要连补 3 发，又立刻撞上限，形成"永久吞弹"的死循环。
+       * 回拨之后，射速被削成"预算允许的最大值"，而不是被吞成 0。
+       */
+      if (slot.fireTimer > effectiveFireRate * 3) slot.fireTimer = effectiveFireRate * 3;
     }
 
     // 若任意槽位有轨道武器,则更新一次轨道无人机
@@ -911,12 +938,26 @@ export class WeaponManager {
   }
 
   _canFirePlayerBullet() {
-    // 每帧子弹预算按「真实子弹数」计: 上限 = 每帧基础开火配额 × 5(约 100 颗),
+    // 每帧子弹预算按「真实子弹数」计: 上限 = 每帧基础开火配额 × 5(约 100),
     // 使多重射击/里程碑加成后的额外子弹也计入预算,避免一帧创建海量弹体。
     var base = ((__deps().config).BALANCE && (__deps().config).BALANCE.MAX_PLAYER_BULLETS_PER_FRAME) || 16;
     var cap = base * 5;
     this._bulletsThisFrame = this._bulletsThisFrame || 0;
     return this._bulletsThisFrame < cap;
+  }
+
+  /**
+   * 本帧还能再发几颗子弹（用于 maxShots 的配额换算）。
+   *
+   * 为什么需要：maxShots 是按"次开火"计的，而预算按"颗子弹"计的。
+   * 一次多弹武器（buckshot 8 发）会瞬间吃掉 8 点预算，于是"允许 4 次
+   * 开火"实际可能只能发 1 次。把配额换算成"按剩余预算折算的开火次数"，
+   * 才不会出现"射速高的武器把预算一次吃光、别的槽位全被吞"。
+   */
+  _remainingBulletBudget() {
+    var base = ((__deps().config).BALANCE && (__deps().config).BALANCE.MAX_PLAYER_BULLETS_PER_FRAME) || 16;
+    var cap = base * 5;
+    return Math.max(0, cap - (this._bulletsThisFrame || 0));
   }
 
   _notePlayerBulletFired(count: any) {

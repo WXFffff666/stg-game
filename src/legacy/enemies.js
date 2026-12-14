@@ -138,6 +138,22 @@ class Enemy {
     var _skillManager = window.skillManager || (window.game ? window.game.skillManager : null);
     this.enemyLevel = Math.max(1, Math.floor((_skillManager ? _skillManager.level : 1) + Math.random() * 6 - 3));
 
+    /*
+     * 战力补偿：玩家 build 越强，同一波敌人等级越高。
+     *
+     * 只按 skillManager.level 算等级的问题：技能的"层数/武器等级"完全不参与，
+     * 而战力差额主要在武器等级上（8 槽 Lv8 的 build 输出是同等级平庸 build
+     * 的数倍）。所以按战力额外补一段等级：
+     *   powerBonus = floor(power / 12)，满配（power ≈ 66）约 +5 级
+     * 每级在下面贡献 8% HP / 5% 伤害，5 级 ≈ +40% HP —— 与战力差距同量级，
+     * 但不至于让前期（power < 12）的白板局变难（bonus=0）。
+     */
+    var _power = (window.game && typeof window.game.playerPower === 'number')
+      ? window.game.playerPower : 0;
+    if (_power > 0) {
+      this.enemyLevel += Math.floor(_power / 12);
+    }
+
     // 属性(按难度缩放): HP = base × (1 + diff × 0.06)²
     // hpScale 封顶：endless 模式下 difficulty 可无限增长，封顶防止 HP → Infinity。
     // 上界按 MAX_DIFFICULTY 计算（diff ≤ 100 时该封顶不生效，不改 1-30 波难度）。
@@ -171,7 +187,21 @@ class Enemy {
     this.fireRate = template.fireRate;
     this.bulletConfig = {
       speed: Enemy._resolveBulletSpeed(template, diff, cfg),
-      damage: template.bulletDamage || cfg.ENEMY_BULLET_DAMAGE,
+      /*
+       * 弹伤必须跟难度一起涨。
+       *
+       * 旧实现直接用模板值（`template.bulletDamage || cfg.ENEMY_BULLET_DAMAGE`），
+       * 完全绕过了难度缩放 —— 于是一局打到 20 分钟，玩家 HP 靠 build 翻了
+       * 好几倍，敌弹伤害还是 8 点，弹幕打在身上像挠痒（用户报的"怪素质太低"）。
+       * 主体伤害 this.damage 是有缩放的，唯独弹伤漏了，这一处补上：
+       *   弹伤 = 模板弹伤 × (1 + diff×0.04) × (1 + (等级-1)×0.05)
+       * 与 this.damage 的公式保持一致，不再出现"近战伤害涨了、弹幕伤害没涨"。
+       */
+      damage: Math.floor(
+        (template.bulletDamage || cfg.ENEMY_BULLET_DAMAGE) *
+        (1 + diff * 0.04) *
+        (1 + (this.enemyLevel - 1) * 0.05)
+      ),
       color: template.bulletColor || template.color,
       count: template.bulletCount || 1,
       spreadAngle: template.spreadAngle || 0,

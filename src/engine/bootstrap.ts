@@ -7,6 +7,7 @@ import { registerI18n } from './i18n';
 import { applyMassContentExtension } from './mass-content-ext';
 import { applyPerfExtension } from './perf-ext';
 import { computeDifficulty, tuningFromBalance } from '../data/difficulty';
+import { computePower } from '../data/power-score';
 import { SceneStack } from '../data/scene-stack';
 import {
   arenaEffects,
@@ -46,6 +47,7 @@ export function bootstrapEngine(): void {
   patchWeaponMissileCap();
   patchAutoQuality();
   installDifficultyCurve();
+  installPowerScore();
   installFrenzyCurve();
   installSceneStack();
   installArena();
@@ -168,6 +170,21 @@ function installDifficultyCurve(): void {
     (w.GAME_CONFIG as { BALANCE?: Record<string, unknown> } | undefined)?.BALANCE,
   );
   w.computeDifficulty = (input) => computeDifficulty(input, tuning);
+}
+
+/**
+ * 注入战力计算纯函数。
+ *
+ * main.js 每帧把"已装备武器等级 + 已学技能层数"喂进来，得到一个标量，
+ * 再作为 computeDifficulty 的 power 输入 —— 难度因此跟着 build 走，
+ * 而不是只跟着时间走（见 src/data/power-score.ts 的说明）。
+ *
+ * 同样走 window 单向注入：legacy 不参与 TS 依赖图。
+ */
+function installPowerScore(): void {
+  const w = window as StgWindow & { computePower?: typeof computePower };
+  if (w.computePower) return;
+  w.computePower = computePower;
 }
 
 function patchVisibilityReset(): void {

@@ -442,6 +442,16 @@ class UIManager {
     }
 
     // 键盘暂停
+    //
+    // 这条监听**不再自己切换暂停状态**。
+    //
+    // 历史上它调 `this.onPauseToggle()`，而 main.js 给 onPauseToggle 赋的值
+    // 里又调了 game.togglePause() —— 同时 core.js 的 window keydown 也在
+    // 处理 ESC/P。于是按一次 ESC 触发两次切换：暂停→立刻恢复，玩家看到的
+    // 是"按了没反应"，探针看到的是 isPaused=false / pause-overlay=none。
+    //
+    // 现在暂停的唯一入口是 game._requestPauseToggle()（内部做同帧去重），
+    // 这里只负责"在合适的前提下把请求转过去"，不再重复切换。
     document.addEventListener('keydown', (e) => {
       if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
         // 仅在对局中切换

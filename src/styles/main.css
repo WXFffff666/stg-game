@@ -2196,7 +2196,23 @@ canvas {
   position: absolute; top: 0; left: 0; width: 100%; height: 100%;
   background: var(--bg-elevated); z-index: 60;
   flex-direction: column; align-items: center; overflow-y: auto;
+  /*
+   * 底部内边距必须让开常驻工具栏。
+   *
+   * 移动端 .hud-toolbar 是 `bottom: 0` 的 58px 高条（z-index 100），
+   * 而本面板 z-index 只有 60 —— 面板滚到底时，最后一行内容正好落在工具栏
+   * 底下：看得见一半、点不到（elementFromPoint 命中工具栏），玩家再往上滑
+   * 也没有更多内容，主观感受就是"滑到底部就滑不动了"。
+   *
+   * 实测（390×780 视口）：滚到底后最后一个按钮 bottom=736，工具栏 top=722，
+   * 被压住 14px。给足工具栏高度 + 一点余量即可彻底让开。
+   */
   padding: calc(20px + env(safe-area-inset-top, 0px)) calc(20px + env(safe-area-inset-right, 0px)) calc(20px + env(safe-area-inset-bottom, 0px)) calc(20px + env(safe-area-inset-left, 0px));
+}
+@media (max-width: 768px) {
+  #in-run-shop {
+    padding-bottom: calc(var(--hud-toolbar-h, 52px) + 20px + env(safe-area-inset-bottom, 0px));
+  }
 }
 .shop-header {
   text-align: center; margin-bottom: 20px;

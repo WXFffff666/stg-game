@@ -245,6 +245,56 @@ let waveShopLastWave = 0;
   window.getWeaponMaxLevel = getWeaponMaxLevel;
   window.isUnlimitedUpgradeMode = isUnlimitedUpgradeMode;
 
+  /**
+   * 计算当前 build 的战力指数（喂给难度曲线）。
+   *
+   * 数据来源都在局内运行时：
+   *   - skillManager.weaponLevels：已拥有武器的等级（含未上场的背包武器）
+   *   - skillManager.learnedSkills：已学技能的层数
+   *   - weaponManager.maxPassiveSlots：已解锁的被动槽数
+   *
+   * 每帧调用会分配两个数组，所以做了一次节流缓存：只有"等级/层数签名"
+   * 变化时才重算 —— 这是热路径（每帧），别在 60fps 里做 80 次 Map 遍历。
+   */
+  var _powerCacheKey = '';
+  var _powerCacheValue = 0;
+
+  function computePlayerPower() {
+    if (typeof window.computePower !== 'function') return 0;
+    var sm = window.skillManager || skillManager;
+    if (!sm) return 0;
+
+    // 签名：武器数 + 技能数 + 被动槽数（层级变化时长度不变，所以再叠等级和）
+    var weaponLevelsArr = [];
+    var levelSum = 0;
+    if (sm.weaponLevels && typeof sm.weaponLevels.forEach === 'function') {
+      sm.weaponLevels.forEach(function (lvl) {
+        if (typeof lvl === 'number' && lvl > 0) { weaponLevelsArr.push(lvl); levelSum += lvl; }
+      });
+    }
+    var skillStacksArr = [];
+    var stackSum = 0;
+    if (sm.learnedSkills && typeof sm.learnedSkills.forEach === 'function') {
+      sm.learnedSkills.forEach(function (stack) {
+        if (typeof stack === 'number' && stack > 0) { skillStacksArr.push(stack); stackSum += stack; }
+      });
+    }
+    var passiveSlots = 0;
+    if (weaponManager && weaponManager.maxPassiveSlots) passiveSlots = weaponManager.maxPassiveSlots;
+
+    var key = weaponLevelsArr.length + ':' + levelSum + ':' +
+              skillStacksArr.length + ':' + stackSum + ':' + passiveSlots;
+    if (key === _powerCacheKey) return _powerCacheValue;
+
+    _powerCacheKey = key;
+    _powerCacheValue = window.computePower({
+      weaponLevels: weaponLevelsArr,
+      skillStacks: skillStacksArr,
+      passiveSlotCount: passiveSlots,
+    });
+    return _powerCacheValue;
+  }
+
   function _applyEndlessEnemyModifiers(enemy) {
     if (!isEndlessMode()) return;
     var wave = waveSpawner ? waveSpawner.waveNumber : 0;
@@ -518,6 +568,41 @@ let waveShopLastWave = 0;
   // ============ UI 处理器 ============
   function setupUIHandlers() {
     // 设置 ui 回调(ui.js 处理所有 DOM 渲染)
+    /*
+     * 暂停切换（v3.1.29 修复的缺陷）。
+     *
+     * ui.js 里声明了 `this.onPauseToggle = null`，按 ESC/P 时也会调它
+     * （ui.js:449），但**从来没有人给它赋值** —— 于是：
+     *   game.pause() 生效（isPaused=true，画面静止）
+     *   但 pause-overlay 从不显示
+     * 玩家看到的是"画面卡住但没有任何菜单"，只能再按一次 ESC 猜着恢复。
+     *
+     * 这个回调**不再自己切换暂停状态**：暂停的唯一入口是
+     * game._requestPauseToggle()（core.js，内部按 30ms 窗口去重，
+     * 解决"core.js 与 ui.js 两个 keydown 监听各切一次 → 一次 ESC 净效果为零"
+     * 的缺陷）。这里只处理"这一次按键该不该交给暂停流程"。
+     */
+    ui.onPauseToggle = function() {
+      if (!game || game.scene !== GAME_CONFIG.SCENES.GAMEPLAY) return;
+
+      // 若局内商店开着，ESC 应先关商店而不是暂停（与 core.js 的语义一致）
+      if (window._shopState && window._shopState.open) {
+        if (typeof window._closeInRunShop === 'function') window._closeInRunShop();
+        return;
+      }
+      // 升级选技能界面开着时不响应暂停（那个界面自己管理暂停）
+      if (window._isLevelingUp) return;
+
+      // 交给唯一入口：同一次按键里另一个监听器也会走到这儿，
+      // core.js 的去重窗口会把重复请求吃掉。
+      if (typeof game._requestPauseToggle === 'function') {
+        game._requestPauseToggle();
+      } else {
+        game.togglePause();
+        if (typeof game._syncPauseOverlay === 'function') game._syncPauseOverlay();
+      }
+    };
+
     // 角色选择: ui 生成卡片,选择时调用此回调
     ui.onStartGame = function(factionId, characterId) {
       selectedFaction = factionId;
@@ -666,9 +751,14 @@ let waveShopLastWave = 0;
       btnPause.addEventListener('click', function(e) {
         if (e) { e.preventDefault(); e.stopPropagation(); }
         if (!_canOpenGamePanel() && !game.isPaused) return;
-        if (window.game) window.game.togglePause();
-        var po = document.getElementById('pause-overlay');
-        if (po) po.style.display = po.style.display === 'flex' ? 'none' : 'flex';
+        // 与键盘走同一个入口，避免"按钮和 ESC 各自实现一套"再分裂
+        if (typeof game._requestPauseToggle === 'function') {
+          game._requestPauseToggle();
+        } else if (window.game) {
+          window.game.togglePause();
+          var po = document.getElementById('pause-overlay');
+          if (po) po.style.display = po.style.display === 'flex' ? 'none' : 'flex';
+        }
       });
     }
 
@@ -1354,6 +1444,21 @@ let waveShopLastWave = 0;
     var po = document.getElementById('pause-overlay');
     if (po) po.style.display = 'none';
 
+    /*
+     * 商店打开时隐藏常驻工具栏。
+     *
+     * 工具栏是 `#game-container` 的兄弟节点、z-index 100，而商店 z-index 只有
+     * 60 —— 商店滚到底时，最后一行（「重刷新」按钮）正好落在工具栏底下：
+     * 实测（390×780）最后按钮 bottom=736、工具栏 top=722，被压住 14px，
+     * elementFromPoint 命中的是工具栏而不是按钮。玩家的体验就是
+     * "已经到底了可那个按钮点不到，再往上滑也没内容"。
+     *
+     * 背包与融合面板早就是这么做的（toggleBackpack / toggleFusionPanel 都
+     * 先 display:none 工具栏）。商店漏了这一步，这里补上，语义与它们一致。
+     */
+    var shopToolbar = document.getElementById('hud-toolbar');
+    if (shopToolbar) shopToolbar.style.display = 'none';
+
     // 每次进入商店重置刷新费用
     state.rerollCount = 0;
     state.rerollCost = 20;
@@ -1392,6 +1497,25 @@ let waveShopLastWave = 0;
     }
 
     if (game.timeScale !== undefined) game.timeScale = 1;
+    /*
+     * 恢复常驻工具栏（打开商店时被隐藏，见 _openInRunShop）。
+     *
+     * 判据不能用 `!game.isPaused`：商店关闭的这一刻 isPaused 通常还是 true
+     * （商店本身就是靠 pause 冻结的），那样工具栏会被永久隐藏 —— 实测就出现过
+     * "关掉商店后工具栏再也不回来"。这里改成"没有别的全屏面板占着"就恢复，
+     * 另外单独排除背包/融合（那两个自己管工具栏，别抢）。
+     */
+    var _otherPanelOpen = false;
+    try {
+      var _bp = document.getElementById('backpack-screen');
+      var _fu = document.getElementById('fusion-screen');
+      if (_bp && _bp.style.display === 'flex') _otherPanelOpen = true;
+      if (_fu && _fu.style.display === 'flex') _otherPanelOpen = true;
+    } catch (e) { /* ignore */ }
+    if (game.scene === cfg.SCENES.GAMEPLAY && !_otherPanelOpen) {
+      var shopToolbarBack = document.getElementById('hud-toolbar');
+      if (shopToolbarBack) shopToolbarBack.style.display = 'flex';
+    }
     if (state.wasPaused) {
       var po = document.getElementById('pause-overlay');
       if (po) po.style.display = 'flex';
@@ -3265,12 +3389,18 @@ let waveShopLastWave = 0;
     // 历史: 这段逻辑曾是 3 段 if/else + 无尽缩放 + Boss 递增散在本函数里，
     // 与 config 的 12 个旋钮相乘，无法回答"第 20 分钟该多难"，也测不出来。
     // 现在只在这里调用一次纯函数，调平衡改 difficulty.ts 即可。
+    //
+    // v3.1.29: 难度现在同时看到"玩家有多强"（power 输入）。
+    // 旧曲线只看时间和分数，于是把 build 堆满之后，敌方强度完全跟不上
+    // 玩家输出 —— 后期变成推平，用户报的"随便都能过"就是这个。
     if (typeof window.computeDifficulty === 'function') {
+      var _power = computePlayerPower();
       var diffOut = window.computeDifficulty({
         gameTimeMs: game.gameTime,
         score: game.score,
         waveNumber: (waveSpawner && waveSpawner.waveNumber) || 0,
         bossKills: bossKillsThisRun,
+        power: _power,
       });
       game.difficulty = diffOut.difficulty;
       game.hpMultiplier = diffOut.hpMultiplier;
@@ -3278,6 +3408,7 @@ let waveShopLastWave = 0;
       game.dropMultiplier = diffOut.dropMultiplier;
       game.bossHpMultiplier = diffOut.bossHpMultiplier;
       game.difficultyPhase = diffOut.phase;
+      game.playerPower = _power;
     } else {
       // 回退: 纯函数未注入时保持旧行为，避免整局卡在难度 0
       var baseDifficulty = Math.floor(game.score / 5000) +
