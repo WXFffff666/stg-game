@@ -545,6 +545,7 @@ let waveShopLastWave = 0;
       window.ParticleSystem.damageNumber(playerEntity.x, playerEntity.y - 44, '⚡ 过载爆发!', '#ffdd55');
       window.ParticleSystem.explosion(playerEntity.x, playerEntity.y, 'large');
     }
+    if (typeof game.triggerHitstop === 'function') game.triggerHitstop(45, 0.12);
     if (typeof game.addShake === 'function') game.addShake(6);
     if (window.audio && typeof window.audio.playLevelUp === 'function') window.audio.playLevelUp();
     return true;

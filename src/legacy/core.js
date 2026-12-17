@@ -1332,6 +1332,18 @@ class Game {
     }
   }
 
+  // ===== v3.7 打击停顿 (Hitstop) 统一入口 =====
+  triggerHitstop(durationMs, flashAlpha) {
+    if (window.SettingsManager && SettingsManager.get('screenShake') === false) return;
+    if (this.effectsQuality === 'low') return;
+    const dur = Math.max(0, Math.min(120, Number(durationMs) || 55));
+    if (dur <= 0) return;
+    this.hitstopTimer = Math.max(this.hitstopTimer || 0, dur);
+    if (flashAlpha && flashAlpha > 0) {
+      this.hitstopFlashAlpha = Math.max(this.hitstopFlashAlpha || 0, Math.min(0.28, flashAlpha));
+    }
+  }
+
   // ===== 坐标转换 =====
   canvasToGame(clientX, clientY) {
     const rect = this.canvas.getBoundingClientRect();

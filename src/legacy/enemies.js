@@ -3000,6 +3000,22 @@ class Enemy {
   _updateBossSpecialSkills(dt, game) {
     const player = game && game.player;
     const isPhase2 = this.maxHp > 0 && (this.hp / this.maxHp) <= 0.5;
+    // v3.7 Boss 二阶段转场演出：清屏喘息 + 顿帧 + 冲击波 + 1.4s 读招缓冲
+    if (isPhase2 && !this._phase2Triggered) {
+      this._phase2Triggered = true;
+      this._bossSpecialTimer = Math.max(this._bossSpecialTimer || 0, 1400);
+      if (typeof window.__clearEnemyBulletsNear === 'function') {
+        window.__clearEnemyBulletsNear(this.x, this.y, 420);
+      }
+      if (game && typeof game.triggerHitstop === 'function') game.triggerHitstop(65, 0.14);
+      if (game && typeof game.addShake === 'function') game.addShake(10, 260);
+      if (window.ParticleSystem) {
+        window.ParticleSystem.spawn(this.x, this.y, { count: 24, speed: 170, life: 520, colors: ['#ff3366', '#ffdd55', '#ffffff'], size: 4 });
+      }
+      if (game && game.addMessage) {
+        game.addMessage('🔥 【二阶段狂暴】' + (this.bossName || '首领') + ' 全功率解放！', '#ff5566');
+      }
+    }
     const dmg = Math.max(14, (this.bulletConfig && this.bulletConfig.damage) || this.damage || 18);
 
     if (this._bossLaserTelegraph > 0) {
@@ -3708,9 +3724,11 @@ class Enemy {
       _activeWaveSpawner._lastBossWave = _activeWaveSpawner.waveNumber;
     }
 
-    // Boss 的屏幕震动
-    if (this.isBoss && game.addShake) {
-      game.addShake(20);
+    // Boss / MidBoss 击杀顿帧 + 清弹庆祝 + 屏幕震动
+    if (this.isBoss || this.isMidBoss) {
+      if (typeof game.triggerHitstop === 'function') game.triggerHitstop(this.isBoss ? 90 : 55, this.isBoss ? 0.18 : 0.1);
+      if (typeof window.__clearEnemyBulletsNear === 'function') window.__clearEnemyBulletsNear(this.x, this.y, this.isBoss ? 520 : 280);
+      if (game.addShake) game.addShake(this.isBoss ? 20 : 10);
     } else if (game.addShake) {
       game.addShake(3);
     }
@@ -4132,6 +4150,16 @@ class Enemy {
       var _gR = _fxR * (1.5 + 0.5 * ((_fxT * 2) % 1));
       ctx.beginPath();
       ctx.arc(0, 0, _gR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+    // v3.7 Boss 二阶段狂暴视觉光环
+    if (this.isBoss && this._phase2Triggered) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 70, 100, ' + (0.42 + 0.25 * Math.sin(_fxT * 10)) + ')';
+      ctx.lineWidth = 2.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, _fxR * 1.28 + Math.sin(_fxT * 8) * 3, 0, Math.PI * 2);
       ctx.stroke();
       ctx.restore();
     }

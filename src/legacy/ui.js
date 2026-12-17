@@ -2107,7 +2107,7 @@ class UIManager {
       if (!strip && this.elHud) {
         strip = document.createElement('div');
         strip.id = 'hud-tactical-strip';
-        strip.style.cssText = 'position:fixed;left:10px;bottom:48px;z-index:120;pointer-events:none;font:600 11px/1.35 monospace;color:#d8f4ff;background:rgba(8,14,28,0.62);border:1px solid rgba(100,220,255,0.28);border-radius:6px;padding:3px 8px;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+        strip.style.cssText = 'position:fixed;left:8px;top:calc(52px + env(safe-area-inset-top, 0px));z-index:120;pointer-events:none;font:600 11px/1.35 monospace;color:#d8f4ff;background:rgba(6,12,24,0.52);backdrop-filter:blur(4px);border:1px solid rgba(100,220,255,0.22);border-radius:6px;padding:3px 8px;max-width:46vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
         this.elHud.appendChild(strip);
       }
       if (strip) {

@@ -106,11 +106,11 @@
           <div class="hud-wave-progress-fill" id="wave-progress-fill" style="width:100%"></div>
         </div>
       </div>
-      <!-- Right: Coins + Kills + Time -->
+      <!-- Right: Coins + Kills + Score (隐藏与顶部居中重复的计时器) -->
       <div class="hud-top-right">
         <div class="hud-coins">💰 <span id="gold-text">0</span></div>
         <div class="hud-kills">击杀: <span id="kills-text">0</span></div>
-        <div class="hud-kills">⏱️ <span id="time-text">00:00</span></div>
+        <div class="hud-kills hud-dup-timer">⏱️ <span id="time-text">00:00</span></div>
         <div class="hud-kills">⭐ <span id="score-text">0</span></div>
       </div>
     </div>
@@ -232,18 +232,20 @@
     <div id="welcome-back-banner" style="display:none"></div>
     <h1>星域战机</h1>
     <div class="subtitle">STAR DOMAIN STG</div>
-    <button class="menu-btn highlight" id="btn-start">开始游戏</button>
-    <div class="menu-btn-row" style="display:flex;gap:8px;justify-content:center;margin-top:4px;">
-      <button class="menu-btn" id="btn-daily" style="flex:1;max-width:180px;font-size:12px;padding:10px 8px;">📅 每日挑战</button>
-      <button class="menu-btn" id="btn-endless" style="flex:1;max-width:180px;font-size:12px;padding:10px 8px;">🔁 无尽模式</button>
+    <button class="menu-btn highlight menu-hero-btn" id="btn-start">▶ 开始游戏</button>
+    <div class="menu-mode-row">
+      <button class="menu-btn menu-compact-btn" id="btn-daily">📅 每日挑战</button>
+      <button class="menu-btn menu-compact-btn" id="btn-endless">🔁 无尽模式</button>
+      <button class="menu-btn menu-compact-btn" id="btn-challenge">⚡ 挑战模式</button>
     </div>
-    <button class="menu-btn" id="btn-challenge" style="margin-top:4px;">⚡ 挑战模式</button>
-    <button class="menu-btn" id="btn-codex">📖 图鉴</button>
-    <button class="menu-btn" id="btn-season-pass">🎫 赛季通行证</button>
-    <button class="menu-btn" id="btn-meta-shop">🛒 商店</button>
-    <button class="menu-btn" id="btn-settings">⚙️ 设置</button>
-    <button class="menu-btn" id="btn-leaderboard">排行榜</button>
-    <button class="menu-btn" id="btn-howto">操作说明</button>
+    <div class="menu-util-grid">
+      <button class="menu-btn menu-compact-btn" id="btn-codex">📖 图鉴</button>
+      <button class="menu-btn menu-compact-btn" id="btn-season-pass">🎫 赛季通行证</button>
+      <button class="menu-btn menu-compact-btn" id="btn-meta-shop">🛒 商店</button>
+      <button class="menu-btn menu-compact-btn" id="btn-leaderboard">🏆 排行榜</button>
+      <button class="menu-btn menu-compact-btn" id="btn-settings">⚙️ 设置</button>
+      <button class="menu-btn menu-compact-btn" id="btn-howto">❔ 操作说明</button>
+    </div>
     <div class="menu-footer">
       <div id="menu-version-info"></div>
       <div class="menu-hint">💡 Space 冲刺 · X 过载 · P/ESC 暂停 · F 融合 · 1-6 聚焦武器</div>

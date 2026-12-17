@@ -334,9 +334,10 @@ export class Bullet {
 
     ctx.save();
 
-    // 玩家子弹使用叠加混合以发光(低质量时跳过)
+    // 玩家子弹使用柔和叠加混合(适度降透明度避免遮挡敌弹视线)
     if (this.category === 'playerBullet') {
       var g = (__deps().game);
+      ctx.globalAlpha = 0.84;
       if (!g || g.effectsQuality !== 'low') {
         ctx.globalCompositeOperation = 'lighter';
       }
@@ -458,7 +459,15 @@ export class Bullet {
   // ============================================================
 
   _drawDefault(ctx: any) {
-    // 外发光
+    // v3.7 敌方弹幕高对比度外描边 + 实心高光核（杜绝被背景或己方特效吞没）
+    if (this.category === 'enemyBullet') {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size + 1.5, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(12, 4, 24, 0.78)';
+      ctx.fill();
+    }
+
+    // 主弹体
     ctx.beginPath();
     ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
     ctx.fillStyle = this.color;
@@ -466,7 +475,7 @@ export class Bullet {
 
     // 内部明亮核心
     ctx.beginPath();
-    ctx.arc(this.x, this.y, this.size * 0.5, 0, Math.PI * 2);
+    ctx.arc(this.x, this.y, this.size * (this.category === 'enemyBullet' ? 0.58 : 0.5), 0, Math.PI * 2);
     ctx.fillStyle = '#ffffff';
     ctx.fill();
   }

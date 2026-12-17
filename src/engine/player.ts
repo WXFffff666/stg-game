@@ -2048,6 +2048,29 @@ export class Player {
       ctx.stroke();
     }
 
+    // --- v3.7 弹幕判定核心指示器 (经典 STG 清晰判定点，置顶绘制) ---
+    {
+      var coreR = Math.max(2.6, Math.min(6, (this.hitboxRadius || 5) * 0.72));
+      var corePulse = 1 + Math.sin(this._visualTime * 10) * 0.08;
+      // 深色外描边确保在任何特效下可见
+      ctx.globalAlpha = 0.92;
+      ctx.fillStyle = 'rgba(10, 6, 22, 0.78)';
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR * corePulse + 1.4, 0, Math.PI * 2);
+      ctx.fill();
+      // 高对比度霓虹环
+      ctx.strokeStyle = (_goFx && _goFx.isOverdrive) ? '#ffdd55' : '#ff3366';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, coreR * corePulse + 0.4, 0, Math.PI * 2);
+      ctx.stroke();
+      // 纯白判定实心核
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, Math.max(1.8, coreR * 0.62), 0, Math.PI * 2);
+      ctx.fill();
+    }
+
     ctx.globalAlpha = 1;
     ctx.restore();
   }
