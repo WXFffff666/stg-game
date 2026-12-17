@@ -428,12 +428,56 @@ let waveShopLastWave = 0;
   }
   window.__clearEnemyBulletsNear = _clearEnemyBulletsNear;
 
+  function _refreshActiveSynergies() {
+    if (!window.SynergySystem || typeof window.SynergySystem.computeSynergies !== 'function') return null;
+    var sIds = skillManager && skillManager.learnedSkills ? Array.from(skillManager.learnedSkills.keys()) : [];
+    var wIds = [];
+    if (weaponManager && weaponManager.weaponSlots) {
+      for (var wi = 0; wi < weaponManager.weaponSlots.length; wi++) {
+        var sl = weaponManager.weaponSlots[wi];
+        if (sl && sl.weaponId) wIds.push(sl.weaponId);
+      }
+    }
+    var snap = window.SynergySystem.computeSynergies({
+      skillIds: sIds,
+      weaponIds: wIds,
+      factionId: (playerEntity && playerEntity.factionId) || selectedFaction || '',
+      synergyMasteryStacks: (playerEntity && playerEntity.stats && playerEntity.stats.synergyMastery) || 0,
+    });
+    window._activeSynergySnapshot = snap;
+    window._activeSynergyBonuses = snap.bonuses;
+    if (window.CombatRecord && typeof window.CombatRecord.updateSnapshot === 'function') {
+      window.CombatRecord.updateSnapshot({ synergies: snap.activeCount });
+    }
+    return snap;
+  }
+
+  function _triggerAegisCounterPulse() {
+    if (!playerEntity || !playerEntity.active) return;
+    var hasCounter = (playerEntity.stats && playerEntity.stats.aegisCounter > 0) ||
+      (window._activeSynergyBonuses && window._activeSynergyBonuses.counterPulseReady);
+    if (!hasCounter) return;
+    var now = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    if (playerEntity._lastAegisCounterAt && now - playerEntity._lastAegisCounterAt < 1500) return;
+    playerEntity._lastAegisCounterAt = now;
+    var rad = 165 + Math.min(2, (playerEntity.stats && playerEntity.stats.aegisCounter) || 0) * 35;
+    _clearEnemyBulletsNear(playerEntity.x, playerEntity.y, rad);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(playerEntity.x, playerEntity.y, { count: 12, speed: 170, life: 300, colors: ['#44ccff', '#ffffff'], size: 2.8 });
+    }
+  }
+
   function _getOverdriveChargeMult() {
     var trait = playerEntity && playerEntity.characterTrait;
     var m = (trait && trait.grazeChargeMult) ? trait.grazeChargeMult : 1;
     if (game && game.__overdriveChargeMult) m *= game.__overdriveChargeMult;
-    // v3.3 超频天赋(utl_5b: overdrive) 加速过载充能 +25%
     if (playerEntity && playerEntity.stats && playerEntity.stats.overdrive) m *= 1.25;
+    if (playerEntity && playerEntity.stats && playerEntity.stats.overdriveChargeMult) {
+      m *= (1 + playerEntity.stats.overdriveChargeMult);
+    }
+    if (window._activeSynergyBonuses && window._activeSynergyBonuses.overdriveChargeMult) {
+      m *= window._activeSynergyBonuses.overdriveChargeMult;
+    }
     return m;
   }
 
@@ -442,10 +486,15 @@ let waveShopLastWave = 0;
     if (game.scene !== cfg.SCENES.GAMEPLAY || game.isPaused) return false;
     var trait = playerEntity.characterTrait;
     var cdMult = (trait && trait.dashCooldownMult) ? trait.dashCooldownMult : 1;
-    // v3.3 瞬移冲刺天赋(utl_3a: dashAbility) 缩减冲刺冷却 30% 并延长突进距离
     var hasDashTalent = !!(playerEntity.stats && playerEntity.stats.dashAbility);
     if (hasDashTalent) cdMult *= 0.7;
-    if (!window.grazeOverdrive.tryDash({ cooldownMult: cdMult })) return false;
+    if (playerEntity.stats && playerEntity.stats.dashCooldownReduction) {
+      cdMult *= Math.max(0.5, 1 - playerEntity.stats.dashCooldownReduction);
+    }
+    if (window._activeSynergyBonuses && window._activeSynergyBonuses.dashCooldownMult) {
+      cdMult *= window._activeSynergyBonuses.dashCooldownMult;
+    }
+    if (!window.grazeOverdrive.tryDash({ cooldownMult: Math.max(0.4, cdMult) })) return false;
 
     // 朝指针方向突进一段距离（若已贴近指针则向前突进）
     var dx = (game.mouseX || playerEntity.x) - playerEntity.x;
@@ -2962,6 +3011,10 @@ let waveShopLastWave = 0;
     // 重置波次商店
     waveShopLastWave = 0;
     window._isWaveShopOpen = false;
+    window._activeSynergySnapshot = null;
+    window._activeSynergyBonuses = null;
+    if (window.CombatRecord && typeof window.CombatRecord.reset === 'function') window.CombatRecord.reset();
+    if (window.bountyController && typeof window.bountyController.reset === 'function') window.bountyController.reset();
     if (window._shopState) {
       window._shopState.open = false;
       window._shopState.items = [];
@@ -3236,10 +3289,14 @@ let waveShopLastWave = 0;
       skillManager.onKill(x, y);
     };
     playerEntity.onHit = function() {
-      // 玩家受到伤害 — 此处无攻击条件技能
+      _triggerAegisCounterPulse();
     };
     playerEntity.onDodge = function() {
       skillManager.onDodge();
+      _triggerAegisCounterPulse();
+      if (window.CombatRecord && typeof window.CombatRecord.recordMitigated === 'function') {
+        window.CombatRecord.recordMitigated(18);
+      }
     };
     playerEntity.onCrit = function() {
       skillManager.onCrit();
@@ -4327,13 +4384,27 @@ let waveShopLastWave = 0;
       }
     }
 
-    // v3.4 伤害阶梯软上限 + 波次护甲 + 猎王加成 + 数值稳定性守卫
+    // v3.5 定期同步战术羁绊共鸣 + 破盾加成 + 极寒共振增伤
+    var _synNow = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    if (!window._lastSynergySyncAt || _synNow - window._lastSynergySyncAt >= 900) {
+      window._lastSynergySyncAt = _synNow;
+      _refreshActiveSynergies();
+    }
+    var _synB = window._activeSynergyBonuses;
+    if (enemy.shieldHp > 0 && playerEntity.stats && playerEntity.stats.shieldDamageBonus) {
+      damage = Math.round(damage * (1 + playerEntity.stats.shieldDamageBonus));
+    }
+    if (_synB && _synB.shatterBonus > 0 && (enemy.frozenTimer > 0 || enemy.slowTimer > 0)) {
+      damage = Math.round(damage * (1 + _synB.shatterBonus));
+    }
+
+    // v3.4/v3.5 伤害阶梯软上限 + 波次护甲 + 共鸣破甲/猎王加成 + 数值稳定性守卫
     if (window.CombatScaling && typeof window.CombatScaling.applyDamageSoftCap === 'function') {
       var _curWave = (waveSpawner && waveSpawner.waveNumber) ? waveSpawner.waveNumber : 1;
       var _waveArmor = window.CombatScaling.computeEnemyWaveArmor(_curWave);
-      var _armorPen = (playerEntity.stats && playerEntity.stats.armorPen) || 0;
+      var _armorPen = ((playerEntity.stats && playerEntity.stats.armorPen) || 0) + ((_synB && _synB.armorPen) || 0);
       var _bossBonus = (enemy.isBoss || enemy.isElite || enemy.isMidBoss)
-        ? (1 + ((playerEntity.stats && playerEntity.stats.bossDamageBonus) || 0))
+        ? (1 + ((playerEntity.stats && playerEntity.stats.bossDamageBonus) || 0) + ((_synB && _synB.bossDamageBonus) || 0))
         : 1;
       damage = window.CombatScaling.applyDamageSoftCap(damage, {
         isCrit: isCrit,
@@ -4343,8 +4414,11 @@ let waveShopLastWave = 0;
       });
     }
 
-    // 应用伤害
+    // 应用伤害并记录战绩遥测
     const alive = enemy.takeDamage(damage);
+    if (window.CombatRecord && typeof window.CombatRecord.recordDamage === 'function') {
+      window.CombatRecord.recordDamage(damage);
+    }
 
     // C8/v3.4: 命中吸血(收紧每秒上限至 6% 最大 HP/秒，防止站桩无脑回满)
     var bulletLs = bullet.lifesteal || 0;
@@ -4571,6 +4645,9 @@ let waveShopLastWave = 0;
           if (window.grazeOverdrive && typeof window.grazeOverdrive.addEnergy === 'function') {
             window.grazeOverdrive.addEnergy(_bRes.overdriveEnergyBonus * _bMult);
           }
+          if (window.CombatRecord && typeof window.CombatRecord.recordBounty === 'function') {
+            window.CombatRecord.recordBounty();
+          }
           if (window.ParticleSystem) {
             window.ParticleSystem.screenFlash('rgba(255,220,80,0.22)', 220);
             window.ParticleSystem.damageNumber(enemy.x, enemy.y - enemy.size - 18, '🎯 悬赏 +' + _bGold + 'G!', '#ffdd44');
@@ -4579,11 +4656,23 @@ let waveShopLastWave = 0;
       } catch (e) { /* ignore */ }
     }
 
+    var _killKind = enemy.isBoss ? 'boss' : (enemy.isElite || enemy.isMidBoss ? 'elite' : 'normal');
+    if (window.CombatRecord) {
+      if (typeof window.CombatRecord.recordKill === 'function') window.CombatRecord.recordKill(_killKind);
+      if (typeof window.CombatRecord.updateSnapshot === 'function') {
+        window.CombatRecord.updateSnapshot({
+          wave: (waveSpawner && waveSpawner.waveNumber) || 1,
+          maxCombo: game.maxCombo || 0,
+          score: game.score || 0,
+        });
+      }
+    }
+
     // 杀潮蓄能 + 升档反馈（割草节奏层）
     // 只读 game.frenzy 的返回值，不反向改杀潮内部状态 —— 层次单向。
     if (window.grazeOverdrive) {
       try {
-        var _gk = enemy.isBoss ? 'boss' : (enemy.isElite || enemy.isMidBoss ? 'elite' : 'normal');
+        var _gk = _killKind;
         window.grazeOverdrive.onKill(_gk, { chargeMult: _getOverdriveChargeMult() });
       } catch (e) { /* ignore */ }
     }

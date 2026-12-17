@@ -2993,6 +2993,50 @@ class UIManager {
         rowEl.appendChild(valueEl);
         container.appendChild(rowEl);
       }
+
+      // v3.5 战绩评级、勋章与高阶战斗遥测展示
+      if (window.CombatRecord && typeof window.CombatRecord.commitRunToCareer === 'function') {
+        try {
+          window.CombatRecord.updateSnapshot({
+            wave: stats.wave || 1,
+            maxCombo: stats.maxCombo || 0,
+            score: stats.score || 0,
+          });
+          var recRes = window.CombatRecord.commitRunToCareer();
+          var sum = recRes.summary;
+          var career = recRes.career;
+          var banner = document.createElement('div');
+          banner.className = 'stat-row combat-rank-banner';
+          banner.style.borderTop = '1px solid rgba(255,255,255,0.18)';
+          banner.style.paddingTop = '6px';
+          banner.style.marginTop = '4px';
+          var rLabel = document.createElement('span');
+          rLabel.className = 'stat-label';
+          rLabel.textContent = '🏅 战斗评级 (历史最高 ' + career.bestRank + ')';
+          var rVal = document.createElement('span');
+          rVal.className = 'stat-value';
+          rVal.style.color = sum.rankColor;
+          rVal.style.fontWeight = 'bold';
+          rVal.textContent = sum.rank + '  (总伤害 ' + Math.round(sum.telemetry.totalDamageDealt) + ' · 峰值DPS ' + sum.telemetry.peakDps + ')';
+          banner.appendChild(rLabel);
+          banner.appendChild(rVal);
+          container.appendChild(banner);
+
+          if (sum.medals && sum.medals.length > 0) {
+            var medalRow = document.createElement('div');
+            medalRow.className = 'stat-row combat-medals-row';
+            var mLabel = document.createElement('span');
+            mLabel.className = 'stat-label';
+            mLabel.textContent = '🎖️ 本局勋章';
+            var mVal = document.createElement('span');
+            mVal.className = 'stat-value';
+            mVal.textContent = sum.medals.map(function (m) { return m.icon + m.title; }).join('  ');
+            medalRow.appendChild(mLabel);
+            medalRow.appendChild(mVal);
+            container.appendChild(medalRow);
+          }
+        } catch (e) { /* 战绩展示异常不阻塞结算 */ }
+      }
     }
 
     // 绑定按钮

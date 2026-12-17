@@ -8,8 +8,11 @@ import { applyMassContentExtension } from './mass-content-ext';
 import { applyV32Expansion } from './v32-expansion';
 import { applyV33Expansion } from './v33-expansion';
 import { installV34Expansion } from './v34-expansion';
+import { installV35Expansion } from './v35-expansion';
 import { applyPerfExtension } from './perf-ext';
 import { createBountyController } from '../data/bounty';
+import { computeSynergies, SYNERGY_DEFS } from '../data/synergy';
+import { createCombatRecordTracker, evaluateCombatRank } from '../data/combat-record';
 import {
   applyBossHitCap,
   applyDamageSoftCap,
@@ -71,6 +74,7 @@ export function bootstrapEngine(): void {
   applyV32Expansion();
   applyV33Expansion();
   installV34Expansion();
+  installV35Expansion();
   applyPerfExtension();
   patchVisibilityReset();
   patchWeaponMissileCap();
@@ -83,6 +87,22 @@ export function bootstrapEngine(): void {
   installGrazeOverdrive();
   installBounty();
   installCombatScaling();
+  installSynergyAndRecords();
+}
+
+function installSynergyAndRecords(): void {
+  const w = window as StgWindow & {
+    SynergySystem?: Record<string, unknown>;
+    CombatRecord?: ReturnType<typeof createCombatRecordTracker>;
+    evaluateCombatRank?: typeof evaluateCombatRank;
+  };
+  if (!w.SynergySystem) {
+    w.SynergySystem = { computeSynergies, SYNERGY_DEFS };
+  }
+  if (!w.CombatRecord) {
+    w.CombatRecord = createCombatRecordTracker();
+  }
+  w.evaluateCombatRank = evaluateCombatRank;
 }
 
 function installCombatScaling(): void {

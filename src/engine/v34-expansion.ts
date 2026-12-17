@@ -231,8 +231,11 @@ export function installV34Expansion(): void {
         rarity: 'rare',
         type: 'passive',
         maxStacks: 3,
-        description: '无视敌机 20% 波次护甲，并提升对护盾目标的破盾效率',
-        effect: { armorPen: 0.2, shieldDamageBonus: 0.35 },
+        description: '无视敌机 20% 波次护甲，并提升对护盾目标 35% 破盾效率',
+        effects: [
+          { stat: 'armorPen', op: 'add', value: 0.2 },
+          { stat: 'shieldDamageBonus', op: 'add', value: 0.35 },
+        ],
       },
       {
         id: 'tacticalOverclock',
@@ -242,7 +245,11 @@ export function installV34Expansion(): void {
         type: 'passive',
         maxStacks: 3,
         description: '超载充能速度 +22%，射速 +10%，相位冲刺冷却缩短 12%',
-        effect: { overdriveChargeMult: 0.22, fireRateBonus: 0.1, dashCooldownReduction: 0.12 },
+        effects: [
+          { stat: 'overdriveChargeMult', op: 'add', value: 0.22 },
+          { stat: 'attackSpeed', op: 'multiply', value: 0.1 },
+          { stat: 'dashCooldownReduction', op: 'add', value: 0.12 },
+        ],
       },
       {
         id: 'aegisCounter',
@@ -252,7 +259,10 @@ export function installV34Expansion(): void {
         type: 'passive',
         maxStacks: 2,
         description: '最大护盾 +25，受击或闪避时释放清弹反击冲击波',
-        effect: { maxShieldBonus: 25, aegisCounter: 1 },
+        effects: [
+          { stat: 'shieldAmount', op: 'add', value: 25 },
+          { stat: 'aegisCounter', op: 'add', value: 1 },
+        ],
       },
       {
         id: 'bossHunter',
@@ -262,7 +272,10 @@ export function installV34Expansion(): void {
         type: 'passive',
         maxStacks: 3,
         description: '对 Boss 与精英伤害 +16%，并略微放宽 Boss 单次受击上限',
-        effect: { bossDamageBonus: 0.16, bossCapBonus: 0.015 },
+        effects: [
+          { stat: 'bossDamageBonus', op: 'add', value: 0.16 },
+          { stat: 'bossCapBonus', op: 'add', value: 0.015 },
+        ],
       },
     ];
     for (const sk of newSkills) {

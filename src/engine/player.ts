@@ -2272,6 +2272,10 @@ export class Player {
   // 公开方法: 立即执行重算(保持旧语义 — skills.js 等外部调用方
   // 仍可同步调用,无需帧末等待)。若此前有挂起的请求,本次执行已覆盖,
   // 一并清标记,避免帧末重复重算。
+  recalculateStats() {
+    this._recalculateStats();
+  }
+
   _recalculateStats() {
     this._recalcDirty = false;
     this._doRecalculateStats();
@@ -2339,8 +2343,9 @@ export class Player {
       s.armorPenetration = 0;
     }
 
-    // 基础吸血用于续航 — 始终在流派加成之上叠加全局基线
-    var baseLs = (__deps().config).BALANCE.PLAYER_BASE_LIFESTEAL || 0.05;
+    // v3.5 修复：修复 0 || 0.05 假值回退漏洞并大幅收紧全局默认吸血（上限 0.8%）
+    var _rawBaseLs = (__deps().config).BALANCE.PLAYER_BASE_LIFESTEAL;
+    var baseLs = (typeof _rawBaseLs === 'number') ? Math.min(_rawBaseLs, 0.008) : 0.006;
     s.lifesteal = (s.lifesteal || 0) + baseLs;
 
     // 碰撞使用 hitRadius(hitboxRadius 的别名)

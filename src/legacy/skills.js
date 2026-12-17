@@ -1902,16 +1902,17 @@ class SkillManager {
       this.onFusionAvailable(availableFusions);
     }
 
-    // 处理待处理升级(与 learnSkill 相同逻辑)
+    // v3.5 修复：优先走 _finishLevelUpFlow（无桩环境下安全降级），避免选武器时误吞玩家原有暂停状态
     this._pendingLevelUps--;
     if (this._pendingLevelUps > 0) {
       this._isChoosing = false;
       this._showLevelUpChoices();
+    } else if (typeof this._finishLevelUpFlow === 'function') {
+      this._finishLevelUpFlow();
     } else {
       this._isChoosing = false;
-      // 退出升级覆盖层：_isLevelingUp 由 SceneStack 投影（唯一权威）
       this._exitLevelUpScene();
-      if (window.game) window.game.resume();
+      if (window.game && this._wasPausedBeforeLevelUp !== true) window.game.resume();
     }
   }
 
@@ -2386,14 +2387,14 @@ class SkillManager {
     this.learnedSkills.set(recipe.result, 1);
     this._invalidateConditionalIndex();
 
-    // 应用融合技能的效果（v3.4 修复：被动融合技能立即生效并刷新玩家属性）
+    // 应用融合技能的效果（v3.5 修复：被动融合技能直接注入 effects 并调用 _recalculateStats）
     if (fusedSkill.type === 'active' && fusedSkill.cooldown) {
       this.activeCooldowns.set(recipe.result, 0);
+    } else if (fusedSkill.type === 'passive' && fusedSkill.effects && this.player && typeof this.player.applyStatModifiers === 'function') {
+      this.player.applyStatModifiers(fusedSkill.effects);
     }
-    if (window.game && window.game.player && typeof window.game.player.recalculateStats === 'function') {
-      window.game.player.recalculateStats();
-    } else if (window.playerEntity && typeof window.playerEntity.recalculateStats === 'function') {
-      window.playerEntity.recalculateStats();
+    if (this.player && typeof this.player._recalculateStats === 'function') {
+      this.player._recalculateStats();
     }
 
     // 显示 toast
@@ -2826,18 +2827,87 @@ class SkillManager {
 
     var player = this.player;
     var effects = skill.effects || [];
+    var stacks = Math.max(1, this.learnedSkills.get(skillId) || 1);
 
     for (var i = 0; i < effects.length; i++) {
       var fx = effects[i];
       if (fx.chance !== undefined) {
         if (Math.random() >= fx.chance) continue;
       }
-      this._applyEffect(fx, player.x, player.y, skill);
+      if (fx.action === 'empNova') {
+        this._castEmpNova(player, fx, stacks);
+      } else if (fx.action === 'cryoBarrage') {
+        this._castCryoBarrage(player, fx, stacks);
+      } else {
+        this._applyEffect(fx, player.x, player.y, skill);
+      }
     }
 
-    // 开火后重置冷却
+    if (window.CombatRecord && typeof window.CombatRecord.recordSkillCast === 'function') {
+      window.CombatRecord.recordSkillCast();
+    }
+
+    // v3.5 重构：主动技能冷却接入玩家冷却缩减与共鸣倍率（保底 0.45x 防无限刷屏）
     if (skill.cooldown) {
-      this.activeCooldowns.set(skillId, skill.cooldown);
+      var cdr = (player && player.stats && player.stats.skillCooldownReduction) || 0;
+      var synMult = (window._activeSynergyBonuses && window._activeSynergyBonuses.skillCooldownMult) || 1;
+      var finalMult = Math.max(0.45, (1 - Math.min(0.45, cdr)) * synMult);
+      this.activeCooldowns.set(skillId, Math.round(skill.cooldown * finalMult));
+    }
+  }
+
+  _castEmpNova(player, fx, stacks) {
+    var game = window.game;
+    if (!game || !player) return;
+    var radius = (fx.radius || 240) + (stacks - 1) * 25;
+    var baseAtk = (player.stats && player.stats.attack) || 24;
+    var dmg = Math.round(baseAtk * (fx.damageMult || 2.6) * (1 + (stacks - 1) * 0.3));
+    if (typeof window.__clearEnemyBulletsNear === 'function') {
+      window.__clearEnemyBulletsNear(player.x, player.y, radius);
+    }
+    if (game.enemies) {
+      var r2 = radius * radius;
+      for (var i = 0; i < game.enemies.length; i++) {
+        var e = game.enemies[i];
+        if (!e || !e.active) continue;
+        var dx = e.x - player.x, dy = e.y - player.y;
+        if (dx * dx + dy * dy <= r2) {
+          e._shockTimer = Math.max(e._shockTimer || 0, 2200);
+          var alive = e.takeDamage(dmg);
+          if (alive === false && typeof window.handleEnemyKilled === 'function') {
+            window.handleEnemyKilled(e, false, dmg);
+          }
+        }
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(player.x, player.y, { count: 16, speed: 190, life: 360, colors: ['#55eeff', '#ffff66', '#ffffff'], size: 3 });
+      window.ParticleSystem.screenFlash('rgba(80,220,255,0.16)', 140);
+    }
+  }
+
+  _castCryoBarrage(player, fx, stacks) {
+    var game = window.game;
+    if (!game || !player) return;
+    var count = (fx.count || 9) + (stacks - 1) * 2;
+    var baseAtk = (player.stats && player.stats.attack) || 24;
+    var dmg = Math.round(baseAtk * (fx.damageMult || 1.5) * (1 + (stacks - 1) * 0.25));
+    var spread = Math.PI * 0.52;
+    for (var i = 0; i < count; i++) {
+      var t = count > 1 ? (i / (count - 1) - 0.5) : 0;
+      var ang = -Math.PI / 2 + t * spread;
+      if (typeof window.createPlayerBullet === 'function') {
+        var b = window.createPlayerBullet({
+          x: player.x, y: player.y - 12,
+          vx: Math.cos(ang) * 520, vy: Math.sin(ang) * 520,
+          damage: dmg, color: '#77eeff', size: 6, pierce: 2,
+          slowChance: 1, freezeChance: 0.45,
+        });
+        if (b && game.addEntity) game.addEntity(b);
+      }
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(player.x, player.y - 10, { count: 10, speed: 120, life: 300, colors: ['#88eeff', '#ffffff'], size: 2.5 });
     }
   }
 
