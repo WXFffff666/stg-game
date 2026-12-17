@@ -205,3 +205,49 @@ export function computeSynergies(input: SynergyInput): SynergySnapshot {
     activeCount: active.length,
   };
 }
+
+export interface SynergyPreviewTag {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  currentCount: number;
+  nextCount: number;
+  targetThreshold: number;
+  willUnlockTier: 0 | 1 | 2;
+}
+
+/**
+ * 预览某个技能/武器 ID 所属的战术羁绊，以及选择它之后是否能立即激活 I/II 阶共鸣。
+ */
+export function previewItemSynergies(
+  itemId: string,
+  snapshot?: SynergySnapshot | null,
+): SynergyPreviewTag[] {
+  if (!itemId) return [];
+  const tags: SynergyPreviewTag[] = [];
+  const allList = snapshot && Array.isArray(snapshot.all) ? snapshot.all : [];
+
+  for (let i = 0; i < SYNERGY_DEFS.length; i++) {
+    const def = SYNERGY_DEFS[i];
+    if (!matchesAnyKeyword(itemId, def.keywords)) continue;
+    const cur = allList.find((e) => e.id === def.id);
+    const currentCount = cur ? cur.count : 0;
+    const nextCount = currentCount + 1;
+    const curTier: 0 | 1 | 2 = cur ? cur.tier : 0;
+    const nextTier: 0 | 1 | 2 = nextCount >= 4 ? 2 : nextCount >= 2 ? 1 : 0;
+    const willUnlockTier: 0 | 1 | 2 = nextTier > curTier ? nextTier : 0;
+    const targetThreshold = nextCount >= 2 ? 4 : 2;
+    tags.push({
+      id: def.id,
+      name: def.name,
+      icon: def.icon,
+      color: def.color,
+      currentCount,
+      nextCount,
+      targetThreshold,
+      willUnlockTier,
+    });
+  }
+  return tags;
+}

@@ -11,7 +11,7 @@ import { installV34Expansion } from './v34-expansion';
 import { installV35Expansion } from './v35-expansion';
 import { applyPerfExtension } from './perf-ext';
 import { createBountyController } from '../data/bounty';
-import { computeSynergies, SYNERGY_DEFS } from '../data/synergy';
+import { computeSynergies, previewItemSynergies, SYNERGY_DEFS } from '../data/synergy';
 import { createCombatRecordTracker, evaluateCombatRank } from '../data/combat-record';
 import { resolveProtocolForWave, TACTICAL_PROTOCOLS } from '../data/anomalies';
 import {
@@ -99,7 +99,7 @@ function installSynergyAndRecords(): void {
     TacticalAnomalies?: Record<string, unknown>;
   };
   if (!w.SynergySystem) {
-    w.SynergySystem = { computeSynergies, SYNERGY_DEFS };
+    w.SynergySystem = { computeSynergies, previewItemSynergies, SYNERGY_DEFS };
   }
   if (!w.CombatRecord) {
     w.CombatRecord = createCombatRecordTracker();

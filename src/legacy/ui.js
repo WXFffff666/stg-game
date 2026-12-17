@@ -2582,9 +2582,35 @@ class UIManager {
   //  升级覆盖层
   // ====================================================================
 
+  /**
+   * 安全转义描述文本并高亮核心数值（+15% / -20% / x1.5 / 3次 / 2.5秒），
+   * 让升级选卡与商店卡片可在 0.5 秒内一眼扫清增益。
+   */
+  _formatRichDesc(rawText) {
+    const safe = String(rawText || '')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+    return safe.replace(
+      /([+\-]\d+(?:\.\d+)?%?|[x×]\d+(?:\.\d+)?|\d+(?:\.\d+)?(?:%|秒|次|发|层|格))/g,
+      '<span class="stat-hl">$1</span>'
+    );
+  }
+
   showLevelUp(choices, onSelect) {
     const container = this.elSkillChoices;
     if (!container) return;
+
+    // 防止连续调用 showLevelUp 时残留旧的键盘监听器
+    if (this._levelUpKeyHandler) {
+      document.removeEventListener('keydown', this._levelUpKeyHandler);
+      this._levelUpKeyHandler = null;
+    }
+
+    // 暴露富文本高亮工具供商店卡片复用
+    if (!window._formatRichDesc) {
+      window._formatRichDesc = this._formatRichDesc.bind(this);
+    }
 
     // 构建选择卡片(技能与武器)
     container.innerHTML = '';
@@ -2603,7 +2629,7 @@ class UIManager {
         card.style.borderColor = data.bulletColor || '#fff';
       }
 
-      // 按键徽章(1/2/3)
+      // 按键徽章(1/2/3/...)
       const keyBadge = document.createElement('div');
       keyBadge.className = 'skill-key-badge';
       keyBadge.textContent = String(i + 1);
@@ -2632,16 +2658,16 @@ class UIManager {
         nameEl.textContent = data.name || data.id;
         // 为已学习技能显示堆叠指示
         if (item._stackCount > 0) {
-          nameEl.textContent += ' (Stack +1)';
+          nameEl.textContent += ' · 第' + (item._stackCount + 1) + '层';
         }
       }
       card.appendChild(nameEl);
 
-      // 描述
+      // 描述（数值高亮）
       const descEl = document.createElement('div');
       descEl.className = 'skill-desc';
       if (isWeapon) {
-        descEl.textContent = data.description || '';
+        descEl.innerHTML = this._formatRichDesc(data.description || '');
         // 为已拥有武器显示升级预览
         if (item._currentLevel > 0) {
           const upgradeCfg = GAME_CONFIG.WEAPON_UPGRADE;
@@ -2655,14 +2681,34 @@ class UIManager {
             const upgradeText = '伤害 x' + dmgNext.toFixed(2) + ' | 射速 x' + rateNext.toFixed(2);
             const upgradeEl = document.createElement('div');
             upgradeEl.className = 'weapon-upgrade-info';
-            upgradeEl.textContent = upgradeText;
+            upgradeEl.innerHTML = this._formatRichDesc(upgradeText);
             descEl.appendChild(upgradeEl);
           }
         }
       } else {
-        descEl.textContent = data.description || '';
+        descEl.innerHTML = this._formatRichDesc(data.description || '');
       }
       card.appendChild(descEl);
+
+      // v3.8 战术羁绊共鸣预览徽章（最多展示 2 条，即将激活时高亮提示）
+      if (window.SynergySystem && typeof window.SynergySystem.previewItemSynergies === 'function') {
+        const synTags = window.SynergySystem.previewItemSynergies(data.id || '', window._activeSynergySnapshot || null);
+        if (synTags && synTags.length > 0) {
+          const synWrap = document.createElement('div');
+          synWrap.className = 'synergy-pill-row';
+          for (let st = 0; st < Math.min(2, synTags.length); st++) {
+            const tag = synTags[st];
+            const pill = document.createElement('span');
+            pill.className = 'synergy-pill' + (tag.willUnlockTier > 0 ? ' will-unlock' : '');
+            pill.style.borderColor = tag.color;
+            pill.textContent = tag.willUnlockTier > 0
+              ? tag.icon + ' ' + tag.name + ' · ✨激活' + (tag.willUnlockTier === 2 ? 'II' : 'I') + '阶'
+              : tag.icon + ' ' + tag.name + ' (' + tag.currentCount + '/' + tag.targetThreshold + ')';
+            synWrap.appendChild(pill);
+          }
+          card.appendChild(synWrap);
+        }
+      }
 
       // 类型徽章(用于武器)
       if (isWeapon) {
@@ -2676,7 +2722,7 @@ class UIManager {
       if (!isWeapon && item._stackCount > 0) {
         const stackEl = document.createElement('div');
         stackEl.className = 'skill-type stack-badge';
-        stackEl.textContent = '📈 堆叠级' + (item._stackCount + 1);
+        stackEl.textContent = '📈 堆叠第' + (item._stackCount + 1) + '层';
         card.appendChild(stackEl);
       }
 
@@ -2703,11 +2749,11 @@ class UIManager {
       container.appendChild(card);
     }
 
-    // 键盘快捷键选择（1/2/3）和ESC阻止
-    var self = this;
+    // 键盘快捷键选择（1~N，支持 3/4 选卡）和 ESC 阻止
+    var maxKey = String(Math.min(9, choices.length));
     var keyHandler = function(e) {
-      if (e.key >= '1' && e.key <= '3') {
-        var idx = parseInt(e.key) - 1;
+      if (e.key >= '1' && e.key <= maxKey) {
+        var idx = parseInt(e.key, 10) - 1;
         var cards = container.querySelectorAll('.skill-card');
         if (cards[idx]) cards[idx].click();
       }

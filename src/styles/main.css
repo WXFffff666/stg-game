@@ -2986,6 +2986,38 @@ canvas {
   white-space: nowrap;
 }
 
+/* ============ v3.8 选卡/商店数值高亮与羁绊共鸣预览徽章 ============ */
+.stat-hl {
+  color: #66ffdd;
+  font-weight: 700;
+  text-shadow: 0 0 6px rgba(102, 255, 221, 0.35);
+}
+.synergy-pill-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  justify-content: center;
+  margin-top: 5px;
+}
+.synergy-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 6px;
+  font-size: 10px;
+  line-height: 1.25;
+  color: #e6f6ff;
+  background: rgba(10, 18, 34, 0.72);
+  border: 1px solid rgba(102, 221, 255, 0.45);
+  border-radius: 999px;
+  white-space: nowrap;
+}
+.synergy-pill.will-unlock {
+  color: #fff6cc;
+  background: rgba(255, 200, 60, 0.18);
+  box-shadow: 0 0 10px rgba(255, 220, 90, 0.42);
+  font-weight: 700;
+}
+
 /* ============ Responsive Adaptation — 三端适配 ============ */
 
 /* ---- 战前武器配置 (loadout) — T2 引用类契约 ---- */

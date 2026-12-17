@@ -1081,7 +1081,7 @@ let waveShopLastWave = 0;
             }
           }
         }
-        // 一次性道具快捷键 (Q/E/7/8/9) — 升级弹窗/波次商店/暂停已由上方守卫拦截
+        // 一次性道具快捷键 (Q=槽0, E=槽1, 7=槽2 与 HUD 键标完全一致；8/9 保留兼容)
         if ((e.key === 'q' || e.key === 'Q') && !game.isPaused) {
           e.preventDefault();
           _useActiveItemSlot(0);
@@ -1090,7 +1090,7 @@ let waveShopLastWave = 0;
           _useActiveItemSlot(1);
         } else if (e.key === '7' || e.key === '8' || e.key === '9') {
           e.preventDefault();
-          if (!game.isPaused) _useActiveItemSlot(e.key === '7' ? 0 : (e.key === '8' ? 1 : 2));
+          if (!game.isPaused) _useActiveItemSlot(e.key === '7' ? 2 : (e.key === '8' ? 1 : 2));
         }
       }
     });
@@ -2349,7 +2349,19 @@ let waveShopLastWave = 0;
         var ownedLvl = skillManager.weaponLevels.get(cfg.id) || 0;
         if (ownedLvl >= 1) name += ' (升级至' + (ownedLvl + 1) + '级)';
       }
-      var desc = cfg.description || cfg.desc || '';
+      var rawDesc = cfg.description || cfg.desc || '';
+      var desc = (typeof window._formatRichDesc === 'function') ? window._formatRichDesc(rawDesc) : rawDesc;
+      var synHtml = '';
+      if (item.type === 'weapon' && window.SynergySystem && typeof window.SynergySystem.previewItemSynergies === 'function') {
+        var sTags = window.SynergySystem.previewItemSynergies(cfg.id || '', window._activeSynergySnapshot || null);
+        if (sTags && sTags.length > 0) {
+          var st0 = sTags[0];
+          var sLabel = st0.willUnlockTier > 0
+            ? st0.icon + ' ' + st0.name + ' · ✨激活' + (st0.willUnlockTier === 2 ? 'II' : 'I') + '阶'
+            : st0.icon + ' ' + st0.name + ' (' + st0.currentCount + '/' + st0.targetThreshold + ')';
+          synHtml = '<div class="synergy-pill-row"><span class="synergy-pill' + (st0.willUnlockTier > 0 ? ' will-unlock' : '') + '" style="border-color:' + st0.color + '">' + sLabel + '</span></div>';
+        }
+      }
       var icon = cfg.icon || '📦';
 
       var lockIcon = item.locked ? '🔒' : '🔓';
@@ -2360,6 +2372,7 @@ let waveShopLastWave = 0;
         '<div class="shop-item-info">' +
           '<div class="shop-item-name">' + name + ' <span class="shop-item-type">' + typeLabel + '</span></div>' +
           '<div class="shop-item-desc">' + desc + '</div>' +
+          synHtml +
         '</div>' +
         '<div class="shop-item-actions">' +
           (!item.sold
@@ -2417,11 +2430,12 @@ let waveShopLastWave = 0;
       var isMax = level >= itemMax;
       var div = document.createElement('div');
       div.className = 'shop-item';
+      var upgDesc = (typeof window._formatRichDesc === 'function') ? window._formatRichDesc(shopItem.desc) : shopItem.desc;
       div.innerHTML =
         '<div class="shop-item-icon">' + shopItem.icon + '</div>' +
         '<div class="shop-item-info"><div class="shop-item-name">' + shopItem.name + ' <span class="shop-item-type">⬆️强化</span></div>' +
         '<div class="shop-item-level">' + formatShopLevelText(level, shopItem.maxLevel) + '</div>' +
-        '<div class="shop-item-desc">' + shopItem.desc + '</div></div>' +
+        '<div class="shop-item-desc">' + upgDesc + '</div></div>' +
         // T9: 价格统一黄色,按钮不再 disabled — 买不起点击时爆红提示
         '<button class="shop-item-btn shop-upgrade-btn">' +
         (isMax ? '已满级' : '💰 ' + cost) + '</button>';
