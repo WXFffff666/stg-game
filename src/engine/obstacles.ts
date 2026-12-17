@@ -29,7 +29,7 @@ import { stgWindow } from '../data/legacy-bridge';
 // ====================================================================
 
 /** 障碍物理/外观定义。 */
-export type ObstacleKind = 'asteroid' | 'crystal' | 'debris' | 'explosive' | 'ice' | 'barrier' | 'gravity';
+export type ObstacleKind = 'asteroid' | 'crystal' | 'debris' | 'explosive' | 'ice' | 'barrier' | 'gravity' | 'emp' | 'repair';
 
 export interface ObstacleDef {
   radius: number;
@@ -54,6 +54,9 @@ export const OBSTACLE_DEFS: Record<string, ObstacleDef> = {
   iceShard:       { radius: 24, hp: 140, speed: 18, blocksBullets: true,  color: '#bbf2ff', fill: '#3399cc', type: 'ice',       effectRadius: 135, effectPower: 0.45 },
   energyBarrier:  { radius: 26, hp: 260, speed: 10, blocksBullets: true,  color: '#44ffee', fill: '#116688', type: 'barrier',   effectRadius: 90,  effectPower: 15 },
   gravityCore:    { radius: 25, hp: 220, speed: 12, blocksBullets: false, color: '#cc88ff', fill: '#441177', type: 'gravity',   effectRadius: 125, effectPower: 95 },
+  // v3.3 战术补给与电磁信标障碍（全部可破坏）
+  empBeacon:      { radius: 23, hp: 160, speed: 13, blocksBullets: true,  color: '#ffee55', fill: '#665511', type: 'emp',       effectRadius: 185, effectPower: 70 },
+  repairPod:      { radius: 21, hp: 110, speed: 15, blocksBullets: false, color: '#55ff99', fill: '#115533', type: 'repair',    effectRadius: 0,   effectPower: 22 },
 };
 
 export const OBSTACLE_TYPE_IDS = Object.keys(OBSTACLE_DEFS);
@@ -95,6 +98,8 @@ export function obstacleWeights(waveNumber: number): ObstacleWeight[] {
     { type: 'iceShard', weight: w >= 3 ? Math.min(3, 1 + Math.floor((w - 3) / 5)) : 0 },
     { type: 'energyBarrier', weight: w >= 4 ? Math.min(3, 1 + Math.floor((w - 4) / 6)) : 0 },
     { type: 'gravityCore', weight: w >= 6 ? Math.min(2, 1 + Math.floor((w - 6) / 6)) : 0 },
+    { type: 'empBeacon', weight: w >= 3 ? Math.min(2, 1 + Math.floor((w - 3) / 7)) : 0 },
+    { type: 'repairPod', weight: w >= 2 ? 2 : 1 },
   ];
 }
 
@@ -480,12 +485,13 @@ export class Obstacle {
       const slow = this.effectPower || 0.45;
       const enemies = game._getNearbyInRadius(this.x, this.y, r, 'enemy', this._effectScanBuf);
       for (const raw of enemies) {
-        const e = raw as { active?: boolean; applySlow?: (a: number, d: number) => void; slowFactor?: number; slowTimer?: number };
+        const e = raw as { active?: boolean; applySlow?: (a: number, d: number) => void; slowFactor?: number; slowTimer?: number; frozenTimer?: number };
         if (!e || !e.active) continue;
-        if (typeof e.applySlow === 'function') e.applySlow(slow, 2500);
-        else { e.slowFactor = Math.min(e.slowFactor ?? 1, 1 - slow); e.slowTimer = Math.max(e.slowTimer ?? 0, 2500); }
+        e.frozenTimer = Math.max(e.frozenTimer ?? 0, 1800);
+        if (typeof e.applySlow === 'function') e.applySlow(slow, 2800);
+        else { e.slowFactor = Math.min(e.slowFactor ?? 1, 1 - slow); e.slowTimer = Math.max(e.slowTimer ?? 0, 2800); }
       }
-      ps?.damageNumber?.(this.x, this.y - 12, '❄️ 霜爆!', '#aaeeff');
+      ps?.damageNumber?.(this.x, this.y - 12, '❄️ 极寒冻结!', '#aaeeff');
     } else if (this.type === 'barrier' && game?.player && game.player.active) {
       const p = game.player as any;
       const gain = this.effectPower || 15;
@@ -498,6 +504,31 @@ export class Obstacle {
         w.grazeOverdrive.addEnergy(12);
       }
       ps?.damageNumber?.(this.x, this.y - 12, '💠 充能!', '#44ffee');
+    } else if (this.type === 'emp' && game && typeof game._getNearbyInRadius === 'function') {
+      const r = this.effectRadius || 185;
+      const dmg = this.effectPower || 70;
+      const enemies = game._getNearbyInRadius(this.x, this.y, r, 'enemy', this._effectScanBuf);
+      for (const raw of enemies) {
+        const e = raw as { active?: boolean; takeDamage?: (n: number) => void; _paralyzeTimer?: number };
+        if (!e || !e.active) continue;
+        e._paralyzeTimer = Math.max(e._paralyzeTimer ?? 0, 1400);
+        if (typeof e.takeDamage === 'function') e.takeDamage(dmg);
+      }
+      if (typeof w.__clearEnemyBulletsNear === 'function') {
+        w.__clearEnemyBulletsNear(this.x, this.y, r);
+      }
+      if (typeof game.addShake === 'function') game.addShake(4);
+      ps?.damageNumber?.(this.x, this.y - 12, '⚡ 脉冲清屏!', '#ffee55');
+    } else if (this.type === 'repair' && game?.player && game.player.active) {
+      const p = game.player as any;
+      const pct = (this.effectPower || 22) / 100;
+      const healAmt = Math.max(15, Math.round((p.maxHp || 100) * pct));
+      if (typeof p.heal === 'function') p.heal(healAmt);
+      if (p.maxShield > 0) p.shield = Math.min(p.maxShield, (p.shield || 0) + Math.round(p.maxShield * 0.25));
+      if (w.grazeOverdrive && typeof w.grazeOverdrive.addEnergy === 'function') {
+        w.grazeOverdrive.addEnergy(20);
+      }
+      ps?.damageNumber?.(this.x, this.y - 12, '💚 应急修复 +' + healAmt, '#55ff99');
     }
   }
 
@@ -637,6 +668,59 @@ export class Obstacle {
       ctx.arc(Math.cos(oa) * s * 0.52, Math.sin(oa) * s * 0.52, 2.5, 0, Math.PI * 2);
       ctx.arc(Math.cos(oa + Math.PI) * s * 0.52, Math.sin(oa + Math.PI) * s * 0.52, 2.5, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    } else if (this.type === 'emp') {
+      // 电磁脉冲信标（旋转线圈 + 闪烁闪电核心）
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      const s = this.radius;
+      ctx.strokeStyle = this.color;
+      ctx.globalAlpha = 0.3 + pulse * 0.3;
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      ctx.arc(0, 0, s * (1.22 + pulse * 0.14), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = flash ? '#ffffff' : this.fill;
+      ctx.strokeStyle = this.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 0.9);
+      ctx.lineTo(s * 0.78, -s * 0.35);
+      ctx.lineTo(s * 0.78, s * 0.35);
+      ctx.lineTo(0, s * 0.9);
+      ctx.lineTo(-s * 0.78, s * 0.35);
+      ctx.lineTo(-s * 0.78, -s * 0.35);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 闪电核心
+      ctx.fillStyle = '#ffee55';
+      ctx.beginPath();
+      ctx.moveTo(s * 0.08, -s * 0.48);
+      ctx.lineTo(-s * 0.25, s * 0.05);
+      ctx.lineTo(s * 0.02, s * 0.05);
+      ctx.lineTo(-s * 0.1, s * 0.48);
+      ctx.lineTo(s * 0.25, -s * 0.05);
+      ctx.lineTo(-s * 0.02, -s * 0.05);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    } else if (this.type === 'repair') {
+      // 应急修复舱（翠绿六边补给箱 + 脉动医疗十字）
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      const s = this.radius;
+      ctx.fillStyle = flash ? '#ddffee' : this.fill;
+      ctx.strokeStyle = this.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#66ffaa';
+      ctx.fillRect(-s * 0.16, -s * 0.48, s * 0.32, s * 0.96);
+      ctx.fillRect(-s * 0.48, -s * 0.16, s * 0.96, s * 0.32);
       ctx.restore();
     } else {
       // 小行星 / 碎片（抖动岩石多边形）

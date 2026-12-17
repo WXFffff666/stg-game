@@ -11097,22 +11097,41 @@ class TalentManager {
     if (!effect) return;
 
     if (effect.multi) {
-      // 多重效果: { stat, op, value } 数组
+      // 多重效果: { stat, op, value, condition?, cooldown? } 数组
       for (var m = 0; m < effect.multi.length; m++) {
-        mods.push({
-          stat: effect.multi[m].stat,
-          op: effect.multi[m].op || 'add',
-          value: effect.multi[m].value
-        });
+        var em = effect.multi[m];
+        var emStat = em.stat;
+        if (emStat === 'armorPen') emStat = 'armorPenetration';
+        if (emStat === 'revive') emStat = 'reviveCount';
+        var emMod = {
+          stat: emStat,
+          op: em.op || 'add',
+          value: em.value
+        };
+        if (em.condition) emMod.condition = em.condition;
+        if (em.cooldown) emMod.cooldown = em.cooldown;
+        mods.push(emMod);
       }
     } else if (effect.stat) {
       var statName = effect.stat;
       if (statName === 'armorPen') statName = 'armorPenetration';
-      mods.push({
+      if (statName === 'revive') statName = 'reviveCount';
+      var singleMod = {
         stat: statName,
         op: effect.op || 'add',
         value: effect.value
-      });
+      };
+      if (effect.condition) singleMod.condition = effect.condition;
+      if (effect.cooldown) singleMod.cooldown = effect.cooldown;
+      mods.push(singleMod);
+      // 终极冷却天赋同时并入全局 cooldownReduction，确保流派技能与冲刺统一受益
+      if (statName === 'factionCooldownReduction') {
+        mods.push({
+          stat: 'cooldownReduction',
+          op: 'add',
+          value: effect.value
+        });
+      }
     }
 
     if (mods.length > 0) {

@@ -363,8 +363,9 @@ let waveShopLastWave = 0;
       game.timeScale = rules.timeScale;
     }
     // 应用游戏级乘数
-    if (rules.enemyHpMultiplier !== undefined) {
-      game.hpMultiplier = (game.hpMultiplier || 1) * rules.enemyHpMultiplier;
+    var eHpMul = rules.enemyHpMultiplier !== undefined ? rules.enemyHpMultiplier : rules.enemyHpMult;
+    if (eHpMul !== undefined) {
+      game.hpMultiplier = (game.hpMultiplier || 1) * eHpMul;
     }
     if (rules.enemyCountMultiplier !== undefined) {
       game.__enemyCountMultiplier = rules.enemyCountMultiplier;
@@ -374,6 +375,9 @@ let waveShopLastWave = 0;
     }
     if (rules.overdriveChargeMult !== undefined) {
       game.__overdriveChargeMult = rules.overdriveChargeMult;
+    }
+    if (rules.bountyRewardMult !== undefined) {
+      game.__bountyRewardMult = rules.bountyRewardMult;
     }
     if (rules.dropRateMultiplier !== undefined) {
       game.dropMultiplier = (game.dropMultiplier || 1) * rules.dropRateMultiplier;
@@ -428,6 +432,8 @@ let waveShopLastWave = 0;
     var trait = playerEntity && playerEntity.characterTrait;
     var m = (trait && trait.grazeChargeMult) ? trait.grazeChargeMult : 1;
     if (game && game.__overdriveChargeMult) m *= game.__overdriveChargeMult;
+    // v3.3 超频天赋(utl_5b: overdrive) 加速过载充能 +25%
+    if (playerEntity && playerEntity.stats && playerEntity.stats.overdrive) m *= 1.25;
     return m;
   }
 
@@ -436,13 +442,16 @@ let waveShopLastWave = 0;
     if (game.scene !== cfg.SCENES.GAMEPLAY || game.isPaused) return false;
     var trait = playerEntity.characterTrait;
     var cdMult = (trait && trait.dashCooldownMult) ? trait.dashCooldownMult : 1;
+    // v3.3 瞬移冲刺天赋(utl_3a: dashAbility) 缩减冲刺冷却 30% 并延长突进距离
+    var hasDashTalent = !!(playerEntity.stats && playerEntity.stats.dashAbility);
+    if (hasDashTalent) cdMult *= 0.7;
     if (!window.grazeOverdrive.tryDash({ cooldownMult: cdMult })) return false;
 
     // 朝指针方向突进一段距离（若已贴近指针则向前突进）
     var dx = (game.mouseX || playerEntity.x) - playerEntity.x;
     var dy = (game.mouseY || playerEntity.y) - playerEntity.y;
     var dist = Math.sqrt(dx * dx + dy * dy);
-    var dashDist = 92;
+    var dashDist = hasDashTalent ? 130 : 92;
     var ux = dist > 6 ? dx / dist : 0;
     var uy = dist > 6 ? dy / dist : -1;
     var r = playerEntity.hitboxRadius || 8;
@@ -545,60 +554,144 @@ let waveShopLastWave = 0;
     console.log('STG Game initialized. Ready.');
   }
 
-  // ============ 背景星空 ============
+  // ============ 背景星空 (v3.3 三层视差星空 + 离线缓存星云 + 跃迁流光) ============
   function createStarfield() {
     backgroundStars = [];
     const colors = cfg.COLORS.backgroundStars;
-    for (let i = 0; i < 120; i++) {
+    const total = 150;
+    for (let i = 0; i < total; i++) {
+      // 三层视差: 0=远景星尘(75), 1=中景彩星(50), 2=近景亮星/跃迁流光(25)
+      const layer = i < 75 ? 0 : (i < 125 ? 1 : 2);
       backgroundStars.push({
         x: Math.random() * game.width,
         y: Math.random() * game.height,
-        size: Math.random() * 2 + 0.5,
-        speed: Math.random() * 30 + 10,
+        layer: layer,
+        size: layer === 0 ? (0.7 + Math.random() * 0.8) : (layer === 1 ? (1.2 + Math.random() * 1.1) : (1.8 + Math.random() * 1.2)),
+        speed: layer === 0 ? (10 + Math.random() * 12) : (layer === 1 ? (26 + Math.random() * 24) : (64 + Math.random() * 48)),
         color: colors[Math.floor(Math.random() * colors.length)],
         twinkle: Math.random() * Math.PI * 2,
-        twinkleSpeed: Math.random() * 2 + 0.5,
+        twinkleSpeed: 0.8 + Math.random() * 2.4,
+        hasGlint: layer === 2 && (i % 3 === 0),
       });
     }
   }
 
-  // 背景渐变与星星颜色按画布尺寸缓存: createLinearGradient 每帧重建会产生
-  // 持续 GC 压力(长局尤其明显), 尺寸不变时复用同一 CanvasGradient。
+  // 深空渐变缓存（尺寸不变时复用，满足 resize 失效契约）+ 离屏星云层缓存（渲染期零分配）
   let _bgGrad = null;
   let _bgGradH = -1;
+  let _bgLayerCanvas = null;
+  let _bgLayerW = -1;
+  let _bgLayerH = -1;
+  let _nebulaScrollY = 0;
 
   function _getBackgroundGradient(ctx) {
     const h = game.height;
     if (_bgGrad && _bgGradH === h) return _bgGrad;
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#050515');
-    grad.addColorStop(0.5, '#0a0a2a');
-    grad.addColorStop(1, '#0a0a1a');
+    grad.addColorStop(0, '#040516');
+    grad.addColorStop(0.45, '#090c29');
+    grad.addColorStop(1, '#07081a');
     _bgGrad = grad;
     _bgGradH = h;
     return grad;
   }
 
+  function _getBackgroundLayer() {
+    const w = game.width;
+    const h = game.height;
+    if (_bgLayerCanvas && _bgLayerW === w && _bgLayerH === h) return _bgLayerCanvas;
+    const off = document.createElement('canvas');
+    off.width = w;
+    off.height = h;
+    const octx = off.getContext('2d');
+    if (octx) {
+      // 柔和星云团（离屏一次性预绘，战斗热路径零渐变分配）
+      const clouds = [
+        { x: w * 0.22, y: h * 0.26, r: w * 0.42, c0: 'rgba(65, 38, 150, 0.24)', c1: 'rgba(65, 38, 150, 0)' },
+        { x: w * 0.78, y: h * 0.58, r: w * 0.48, c0: 'rgba(22, 110, 175, 0.20)', c1: 'rgba(22, 110, 175, 0)' },
+        { x: w * 0.45, y: h * 0.82, r: w * 0.40, c0: 'rgba(135, 35, 110, 0.16)', c1: 'rgba(135, 35, 110, 0)' },
+      ];
+      for (let i = 0; i < clouds.length; i++) {
+        const c = clouds[i];
+        const rg = octx.createRadialGradient(c.x, c.y, 4, c.x, c.y, c.r);
+        rg.addColorStop(0, c.c0);
+        rg.addColorStop(1, c.c1);
+        octx.fillStyle = rg;
+        octx.fillRect(0, 0, w, h);
+      }
+    }
+    _bgLayerCanvas = off;
+    _bgLayerW = w;
+    _bgLayerH = h;
+    return off;
+  }
+
   function drawBackground(ctx) {
-    // 渐变背景(缓存复用)
+    // 1. 缓存深空渐变 + 离屏星云底图（零每帧渐变分配）
     ctx.fillStyle = _getBackgroundGradient(ctx);
     ctx.fillRect(0, 0, game.width, game.height);
+    const bgLayer = _getBackgroundLayer();
+    ctx.drawImage(bgLayer, 0, 0);
 
-	    // 星星(感知暂停: 暂停时停止运动)
-	    for (const star of backgroundStars) {
-	      if (!game.isPaused) {
-	        star.y += star.speed * 0.016;
-	        if (star.y > game.height + 5) {
-	          star.y = -5;
-	          star.x = Math.random() * game.width;
-	        }
-	        star.twinkle += star.twinkleSpeed * 0.016;
-	      }
-	      const alpha = 0.3 + 0.7 * (0.5 + 0.5 * Math.sin(star.twinkle));
-	      ctx.fillStyle = star.color;
-	      ctx.globalAlpha = alpha;
-	      ctx.fillRect(star.x, star.y, star.size, star.size);
-	    }
+    // 2. 感知过载 / 相位冲刺跃迁速度倍率
+    let warpMult = 1;
+    let isWarp = false;
+    if (window.grazeOverdrive && typeof window.grazeOverdrive.effects === 'function') {
+      const fx = window.grazeOverdrive.effects();
+      if (fx.isOverdrive) { warpMult = 2.8; isWarp = true; }
+      else if (fx.isDashing) { warpMult = 3.4; isWarp = true; }
+    }
+
+    // 3. 微妙战术网格视差（低透明缓慢下滚，增强高速飞行纵深感）
+    if (!game.isPaused) {
+      _nebulaScrollY = (_nebulaScrollY + 18 * warpMult * 0.016) % 72;
+    }
+    ctx.strokeStyle = isWarp ? 'rgba(100, 225, 255, 0.065)' : 'rgba(110, 145, 235, 0.035)';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (let gy = _nebulaScrollY; gy < game.height; gy += 72) {
+      ctx.moveTo(0, gy);
+      ctx.lineTo(game.width, gy);
+    }
+    ctx.stroke();
+
+    // 4. Arena 场景氛围微染（仅在活跃事件时叠加极轻量色罩）
+    if (window.arena && typeof window.arena.getState === 'function') {
+      const aState = window.arena.getState();
+      if (aState && aState.activeId) {
+        const aTint = aState.activeId === 'solarFlare' ? 'rgba(255,110,20,0.06)'
+          : aState.activeId === 'quantumRift' ? 'rgba(150,70,255,0.06)'
+          : aState.activeId === 'mechSiege' ? 'rgba(255,55,70,0.05)'
+          : 'rgba(60,180,255,0.045)';
+        ctx.fillStyle = aTint;
+        ctx.fillRect(0, 0, game.width, game.height);
+      }
+    }
+
+    // 5. 三层视差星星（近景星在过载/冲刺时拉长成跃迁流光）
+    for (let i = 0; i < backgroundStars.length; i++) {
+      const star = backgroundStars[i];
+      if (!game.isPaused) {
+        star.y += star.speed * warpMult * 0.016;
+        if (star.y > game.height + 16) {
+          star.y = -10;
+          star.x = Math.random() * game.width;
+        }
+        star.twinkle += star.twinkleSpeed * 0.016;
+      }
+      const alpha = (star.layer === 0 ? 0.22 : 0.38) + 0.62 * (0.5 + 0.5 * Math.sin(star.twinkle));
+      ctx.fillStyle = star.color;
+      ctx.globalAlpha = alpha;
+      if (isWarp && star.layer === 2) {
+        ctx.fillRect(star.x, star.y - 12, star.size * 0.85, 16);
+      } else {
+        ctx.fillRect(star.x, star.y, star.size, star.size);
+        if (star.hasGlint && alpha > 0.72) {
+          ctx.fillRect(star.x - star.size, star.y + star.size * 0.25, star.size * 3, 0.9);
+          ctx.fillRect(star.x + star.size * 0.25, star.y - star.size, 0.9, star.size * 3);
+        }
+      }
+    }
     ctx.globalAlpha = 1;
   }
 
@@ -2908,6 +3001,7 @@ let waveShopLastWave = 0;
     game.__overdriveChargeMult = 1;
     _applyChallengeRules();
     if (window.grazeOverdrive) window.grazeOverdrive.reset();
+    if (window.bountyController) window.bountyController.reset();
     _overdriveAtkMod = null;
     _hudLastOdPct = -1;
     _hudLastOdState = '';
@@ -3510,20 +3604,22 @@ let waveShopLastWave = 0;
       try {
         window.grazeOverdrive.tick(dt * 1000);
         var _goFx = window.grazeOverdrive.effects();
-        // 过载攻击力动态乘算（进入挂载、结束卸载）
+        // 过载攻击力动态乘算（进入挂载、结束卸载；超频天赋 utl_5b 额外 +50% 过载攻击）
         if (_goFx.isOverdrive && !_overdriveAtkMod) {
-          _overdriveAtkMod = { stat: 'attack', op: 'multiply', value: _goFx.attackMultiplier - 1 };
+          var _odBonus = (_goFx.attackMultiplier - 1) + (playerEntity.stats && playerEntity.stats.overdrive ? 0.5 : 0);
+          _overdriveAtkMod = { stat: 'attack', op: 'multiply', value: _odBonus };
           playerEntity._addModifier(_overdriveAtkMod);
         } else if (!_goFx.isOverdrive && _overdriveAtkMod) {
           playerEntity._removeModifier(_overdriveAtkMod);
           _overdriveAtkMod = null;
         }
-        // 擦弹检测（仅在非无敌、每 2 帧扫描近身敌弹）
+        // 擦弹检测（仅在非无敌、每 2 帧扫描近身敌弹；战场视野天赋 utl_2d 扩大擦弹感知）
         _grazeScanTick++;
         if (_grazeScanTick >= 2 && typeof game._getNearbyInRadius === 'function') {
           _grazeScanTick = 0;
           var _pTrait = playerEntity.characterTrait;
-          var _gPad = window.grazeOverdrive.tuning.grazeRadiusPadding * ((_pTrait && _pTrait.grazeRadiusMult) || 1);
+          var _viewMult = 1 + ((playerEntity.stats && playerEntity.stats.viewRange) || 0);
+          var _gPad = window.grazeOverdrive.tuning.grazeRadiusPadding * ((_pTrait && _pTrait.grazeRadiusMult) || 1) * _viewMult;
           var _gRad = (playerEntity.hitboxRadius || 8) + _gPad;
           var _hitR = playerEntity.hitboxRadius || 8;
           var _nearB = game._getNearbyInRadius(playerEntity.x, playerEntity.y, _gRad, 'enemyBullet', _grazeScanBuf);
@@ -3546,6 +3642,13 @@ let waveShopLastWave = 0;
                 window.ParticleSystem.damageNumber(playerEntity.x, playerEntity.y - 36, '⚡ 过载就绪 [X]', '#66ffee');
               }
             }
+          }
+        }
+        // v3.3 战术悬赏目标推进
+        if (window.bountyController) {
+          var _newBounty = window.bountyController.tick(dt * 1000, game.enemies);
+          if (_newBounty && window.ParticleSystem) {
+            window.ParticleSystem.damageNumber(_newBounty.x, _newBounty.y - _newBounty.size - 16, '🎯 悬赏锁定!', '#ffdd44');
           }
         }
         // HUD 冲刺/过载按钮差量同步（值不变不写 DOM）
@@ -4071,12 +4174,38 @@ let waveShopLastWave = 0;
         damage = Math.floor(damage * (1 + _elBonus));
       }
     }
+    // v3.3 天赋伤害乘区：流派武器精通(fac_3a)、终极奥义增伤(fult_3a)、斩杀伤害(atk_4b)
+    if (playerEntity.stats.factionWeaponDamage) {
+      damage = Math.floor(damage * (1 + playerEntity.stats.factionWeaponDamage));
+    }
+    if (playerEntity.stats.ultimateDamageBonus) {
+      damage = Math.floor(damage * (1 + playerEntity.stats.ultimateDamageBonus));
+    }
+    if (playerEntity.stats.executeDmg && enemy.maxHp > 0 && (enemy.hp / enemy.maxHp) < 0.3) {
+      damage = Math.floor(damage * (1 + playerEntity.stats.executeDmg));
+    }
     let critRate = playerEntity.stats.critRate || 0;
     if (buffManager) critRate += buffManager.getModifier('critRate');
     if (bullet.factionCritBonus) critRate += bullet.factionCritBonus;
     const isCrit = Math.random() < critRate;
     if (isCrit) {
       damage *= playerEntity.stats.critMult || 1.5;
+      // v3.3 天赋：灭世暴击斩杀(atk_5c: critExecute) + 元素暴击(fac_3c: critElemental)
+      if (playerEntity.stats.critExecute && !enemy.isBoss && Math.random() < playerEntity.stats.critExecute) {
+        damage = Math.max(damage, enemy.hp + 999);
+        if (window.ParticleSystem) {
+          window.ParticleSystem.damageNumber(enemy.x, enemy.y - enemy.size - 16, '💀 灭世!', '#ff4488');
+        }
+      }
+      if (playerEntity.stats.critElemental) {
+        enemy.burnDamage = Math.max(enemy.burnDamage || 0, Math.max(6, Math.floor(damage * 0.18)));
+        enemy.burnTimer = Math.max(enemy.burnTimer || 0, 2200);
+        enemy.slowAmount = Math.max(enemy.slowAmount || 0, 0.35);
+        enemy.slowTimer = Math.max(enemy.slowTimer || 0, 2200);
+        if (Math.random() < 0.35) {
+          enemy.frozenTimer = Math.max(enemy.frozenTimer || 0, 1200);
+        }
+      }
       // C2: 暴击打磨 - 微震动、星形粒子、暴击音效、敌人闪烁
       game.addShake(2, 80);
       spawnCritParticles(enemy.x, enemy.y);
@@ -4413,8 +4542,30 @@ let waveShopLastWave = 0;
     game.score += scoreGain;
     game.kills++;
     game.combo++;
-    game.comboTimer = cfg.BALANCE.COMBO_TIMEOUT;
+    // v3.3 连击大师天赋(utl_3d: comboTimeout) 延长连击保持时间
+    game.comboTimer = cfg.BALANCE.COMBO_TIMEOUT * (1 + ((playerEntity.stats && playerEntity.stats.comboTimeout) || 0));
     if (game.combo > game.maxCombo) game.maxCombo = game.combo;
+
+    // v3.3 战术悬赏结算
+    if (window.bountyController) {
+      try {
+        var _bRes = window.bountyController.onEnemyKilled(enemy);
+        if (_bRes && _bRes.claimed) {
+          var _bMult = (game && game.__bountyRewardMult) || 1;
+          var _bGold = Math.round(_bRes.goldBonus * _bMult);
+          var _bXp = Math.round(_bRes.xpBonus * _bMult);
+          addInRunGold(_bGold);
+          if (skillManager) skillManager.addXp(_bXp);
+          if (window.grazeOverdrive && typeof window.grazeOverdrive.addEnergy === 'function') {
+            window.grazeOverdrive.addEnergy(_bRes.overdriveEnergyBonus * _bMult);
+          }
+          if (window.ParticleSystem) {
+            window.ParticleSystem.screenFlash('rgba(255,220,80,0.22)', 220);
+            window.ParticleSystem.damageNumber(enemy.x, enemy.y - enemy.size - 18, '🎯 悬赏 +' + _bGold + 'G!', '#ffdd44');
+          }
+        }
+      } catch (e) { /* ignore */ }
+    }
 
     // 杀潮蓄能 + 升档反馈（割草节奏层）
     // 只读 game.frenzy 的返回值，不反向改杀潮内部状态 —— 层次单向。
@@ -4519,7 +4670,9 @@ let waveShopLastWave = 0;
     // (两个系数常量见文件顶部,注释可调)
     var killWave = waveSpawner ? waveSpawner.waveNumber : 0;
     var baseGold = Math.floor(goldGain * KILL_GOLD_BASE_RATIO);
-    addInRunGold(Math.floor(baseGold * (1 + (killWave || 0) * KILL_GOLD_WAVE_GROWTH)));
+    // v3.3 寻宝者天赋(utl_4d: rareDropRate) 提升击杀金币收益
+    var _rareGoldMult = 1 + Math.min(1.0, ((playerEntity.stats && playerEntity.stats.rareDropRate) || 0) * 0.5);
+    addInRunGold(Math.floor(baseGold * (1 + (killWave || 0) * KILL_GOLD_WAVE_GROWTH) * _rareGoldMult));
 
     // 立即刷新金币/经验 HUD(尤其在升级暂停期间)
     if (ui && typeof ui.updateHUDResources === 'function') {
@@ -4556,6 +4709,24 @@ let waveShopLastWave = 0;
 
     // 击杀效果
     if (playerEntity.onKill) playerEntity.onKill(enemy.x, enemy.y);
+
+    // v3.3 天赋：元素新星(fac_3b: killNova) 击杀时对周围 110px 敌机造成范围爆发伤害
+    if (playerEntity.stats.killNova && !enemy._killNovaDone && typeof game._getNearbyInRadius === 'function') {
+      enemy._killNovaDone = true;
+      var _novaDmg = Math.max(12, Math.floor((playerEntity.stats.attack || 25) * playerEntity.stats.killNova));
+      game._getNearbyInRadius(enemy.x, enemy.y, 110, 'enemy', _frenzyBlastBuf);
+      for (var _ni = 0; _ni < _frenzyBlastBuf.length; _ni++) {
+        var _nt = _frenzyBlastBuf[_ni];
+        if (!_nt || !_nt.active || _nt === enemy || _nt._killNovaDone) continue;
+        var _nAlive = _nt.takeDamage(_novaDmg);
+        if (_nAlive === false) handleEnemyKilled(_nt, false, _novaDmg);
+      }
+      if (window.ParticleSystem) {
+        window.ParticleSystem.spawn(enemy.x, enemy.y, {
+          count: 8, speed: 165, life: 320, colors: ['#66eeff', '#ffdd55', '#ffffff'], size: 2.8
+        });
+      }
+    }
 
     // 条件: 击杀时爆炸(元素)
     if (playerEntity.stats.fireTrail) {

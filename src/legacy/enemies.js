@@ -587,7 +587,6 @@ class Enemy {
     const game = window.game;
     const cfg = GAME_CONFIG.BALANCE;
 
-    this.moveTimer += dt * 1000;
     if (this.flashTimer > 0) this.flashTimer -= dt * 1000;
     // Boss 阶段色调计时器(阶段切换后的视觉发光)
     if (this._phaseTintTimer > 0) {
@@ -596,28 +595,50 @@ class Enemy {
       if (this._phaseTintTimer <= 0) this._phaseTintTimer = 0;
     }
 
-    // --- 状态效果(在 AI 之前,使速度修正生效) ---
-    // 冰冻: 停止移动
+    // --- 状态效果(v3.3 真正冻结与硬控：彻底定身 + 停火 + 解冻碎冰特效) ---
+    var _wasFrozen = this.frozenTimer > 0;
     if (this.frozenTimer > 0) {
-      this.speed = 0;
       this.frozenTimer -= dt * 1000;
       if (this.frozenTimer <= 0) {
         this.frozenTimer = 0;
         this.speed = this.baseSpeed;
+        if (_wasFrozen && window.ParticleSystem) {
+          window.ParticleSystem.spawn(this.x, this.y, {
+            count: 6, speed: 70, life: 360, colors: ['#aaeeff', '#66ddff', '#ffffff'], size: 2.5, isSquare: true, gravity: 40
+          });
+        }
       }
     }
-    // 减速: 降低速度(仅未冰冻时)
-    else if (this.slowTimer > 0) {
+    // 睡眠状态计时器
+    if (this._sleepTimer > 0) {
+      this._sleepTimer -= dt * 1000;
+      if (this._sleepTimer <= 0) {
+        this._sleepTimer = 0;
+        this._sleeping = false;
+      }
+    }
+    // 判定是否处于硬控(冰冻 / 冻毒 / 麻痹 / 睡眠)
+    var _isHardFrozen = (this.frozenTimer > 0) || (this._venomFreezeTimer > 0) || (this._paralyzeTimer > 0) || (this._sleepTimer > 0);
+    if (_isHardFrozen) {
+      this._freezeAnimTime = (this._freezeAnimTime || 0) + dt;
+      if (this.isBoss) {
+        // Boss 受极寒侵蚀：大幅迟缓(移动20%/弹幕45%)，但不锁死阶段机制
+        this.speed = this.baseSpeed * 0.2;
+        this.moveTimer += dt * 250;
+      } else {
+        // 非 Boss 敌人完全冻结：停止位移、停止振荡计时、停止开火与词缀瞬移
+        this.speed = 0;
+      }
+    } else if (this.slowTimer > 0) {
       this.speed = this.baseSpeed * (1 - (this.slowAmount || 0.4));
+      this.moveTimer += dt * 1000 * Math.max(0.25, 1 - (this.slowAmount || 0.4));
       this.slowTimer -= dt * 1000;
       if (this.slowTimer <= 0) {
         this.slowTimer = 0;
         this.speed = this.baseSpeed;
       }
-    }
-    // 冻结剧毒(元素反应): 极寒凝结毒素,完全禁锢
-    if (this._venomFreezeTimer > 0) {
-      this.speed = 0;
+    } else {
+      this.moveTimer += dt * 1000;
     }
 
     // 冰雪花粒子：冻结或减速时生成冰蓝色雪花粒子
@@ -770,9 +791,12 @@ class Enemy {
       this.hp = Math.min(this.maxHp, this.hp + this._regenRate * _regenMult * dt);
     }
 
+    // 非 Boss 硬控期间：跳过词缀瞬移、治疗、AI 移动与开火（真正定身停火）
+    var _skipActionFrozen = _isHardFrozen && !this.isBoss;
+
     // --- 配置词缀运行逻辑 ---
-    // 传送词缀: 周期性随机瞬移
-    if (this._teleportInterval && this._teleportInterval > 0) {
+    // 传送词缀: 周期性随机瞬移(硬控期间禁止瞬移)
+    if (!_skipActionFrozen && this._teleportInterval && this._teleportInterval > 0) {
       this._teleportTimer = (this._teleportTimer || 0) + dt * 1000;
       if (this._teleportTimer >= this._teleportInterval) {
         this._teleportTimer = 0;
@@ -786,8 +810,8 @@ class Enemy {
       }
     }
 
-    // 治愈词缀: 周期性治疗附近友军(复用 healer 机制)
-    if (this._healInterval && this._healInterval > 0) {
+    // 治愈词缀: 周期性治疗附近友军(硬控期间暂停)
+    if (!_skipActionFrozen && this._healInterval && this._healInterval > 0) {
       this._healTimer = (this._healTimer || 0) + dt * 1000;
       if (this._healTimer >= this._healInterval) {
         this._healTimer = 0;
@@ -858,8 +882,10 @@ class Enemy {
       }
     }
 
-    // --- AI 行为 ---
-    this._executeAI(dt, game);
+    // --- AI 行为(非 Boss 硬控期间完全静止，Boss 冰冻时降速) ---
+    if (!_skipActionFrozen) {
+      this._executeAI(_isHardFrozen ? dt * 0.25 : dt, game);
+    }
 
     // --- 屏幕外超时回收(兜底) ---
     // 普通敌人若在屏幕外停留超过 3 秒(如振荡 AI 以屏外出生点为圆心回弹,
@@ -898,20 +924,22 @@ class Enemy {
       }
     }
 
-    // --- 开火 ---
-    this.fireTimer += dt * 1000;
-    var effectiveFireRate = this.fireRate;
-    if (this.burstFire && this.fireRate > 0) {
-      if (this._burstShotsLeft > 0) {
-        effectiveFireRate = Math.max(90, this.fireRate * 0.22);
-        this._burstShotsLeft--;
-      } else if (Math.random() < 0.018 * dt * 60) {
-        this._burstShotsLeft = 3 + Math.floor(Math.random() * 5);
+    // --- 开火(非 Boss 硬控期间完全停火，Boss 冰冻时射速降至 45%) ---
+    if (!_skipActionFrozen) {
+      this.fireTimer += dt * 1000 * (_isHardFrozen ? 0.45 : 1);
+      var effectiveFireRate = this.fireRate;
+      if (this.burstFire && this.fireRate > 0) {
+        if (this._burstShotsLeft > 0) {
+          effectiveFireRate = Math.max(90, this.fireRate * 0.22);
+          this._burstShotsLeft--;
+        } else if (Math.random() < 0.018 * dt * 60) {
+          this._burstShotsLeft = 3 + Math.floor(Math.random() * 5);
+        }
       }
-    }
-    if (this.fireTimer >= effectiveFireRate && this.fireRate > 0) {
-      this.fireTimer = 0;
-      this._fire(game);
+      if (this.fireTimer >= effectiveFireRate && this.fireRate > 0) {
+        this.fireTimer = 0;
+        this._fire(game);
+      }
     }
 
     // --- Boss 阶段切换 ---
@@ -929,7 +957,7 @@ class Enemy {
 
     // --- 特殊攻击调度(BOSS,阶段配置 specialAttack) ---
     if (this.isBoss && this._specialAttackName) {
-      this._runSpecialAttack(game, dt);
+      this._runSpecialAttack(game, _isHardFrozen ? dt * 0.4 : dt);
     }
 
     // --- BOSS 危险区域/裂隙/黑洞 tick(不生成实体,避免干扰碰撞与波次系统) ---
@@ -3394,6 +3422,12 @@ class Enemy {
       }
     }
 
+    // v3.3 碎冰易伤：被冰冻的目标受到 +25% 额外伤害
+    var _isFrozenHit = (this.frozenTimer > 0 || this._venomFreezeTimer > 0);
+    if (_isFrozenHit && amount > 0) {
+      amount = Math.ceil(amount * 1.25);
+    }
+
     this.hp -= amount;
     // Boss 受击专属音效(节流 150ms,避免多武器连射瞬间刷屏)
     if ((this.isBoss || this.isMidBoss) && window.audio && window.audio.playBossHit) {
@@ -3408,6 +3442,13 @@ class Enemy {
 
     if (this.hp <= 0) {
       this.hp = 0;
+      // 冰冻状态下被击杀触发晶体碎冰爆裂动效
+      if (_isFrozenHit && window.ParticleSystem) {
+        window.ParticleSystem.spawn(this.x, this.y, {
+          count: 14, speed: 150, life: 480, colors: ['#ffffff', '#aaeeff', '#44ccff', '#88ffff'], size: 3.2, isSquare: true, gravity: 60
+        });
+        window.ParticleSystem.damageNumber(this.x, this.y - this.size - 10, '❄️ 碎冰!', '#88eeff');
+      }
       this._onDeath();
       return false; // Dead
     }
@@ -3753,6 +3794,7 @@ class Enemy {
       case 'boss_timeLord': this._drawBossTimeLord(ctx, color); break;
       case 'boss_ironTitan': this._drawBossIronTitan(ctx, color); break;
       case 'boss_valkyrieMech': this._drawBossValkyrieMech(ctx, color); break;
+      case 'boss_cryoEmpress': this._drawBossCryoEmpress(ctx, color); break;
       // v3.2 星域机兵军团（纯矢量零分配轮廓）
       case 'mechTrooper':   this._drawMechUnit(ctx, color, 'trooper'); break;
       case 'mechAegis':     this._drawMechUnit(ctx, color, 'aegis'); break;
@@ -3760,6 +3802,11 @@ class Enemy {
       case 'mechSniper':    this._drawMechUnit(ctx, color, 'sniper'); break;
       case 'mechCarrier':   this._drawMechUnit(ctx, color, 'carrier'); break;
       case 'mechBerserker': this._drawMechUnit(ctx, color, 'berserker'); break;
+      // v3.3 战术特种敌机
+      case 'cryoDrone':     this._drawV33Unit(ctx, color, 'cryo'); break;
+      case 'plasmaBomber':  this._drawV33Unit(ctx, color, 'plasma'); break;
+      case 'warpAssassin':  this._drawV33Unit(ctx, color, 'warp'); break;
+      case 'shieldSupport': this._drawV33Unit(ctx, color, 'support'); break;
       // 30种新敌人绘制
       case 'fireElement':   this._drawElement(ctx, color, '#ff6600'); break;
       case 'iceElement':    this._drawElement(ctx, color, '#88ddff'); break;
@@ -3819,67 +3866,165 @@ class Enemy {
       default:            this._drawFighter(ctx, color, false); break;
     }
 
-    // 状态效果视觉覆盖
-    if (this.frozenTimer > 0) {
-      ctx.fillStyle = 'rgba(100, 200, 255, 0.4)';
+    // --- 状态效果动效覆盖 (v3.3 零分配晶体/火焰/毒雾/电笼/悬赏瞄准镜) ---
+    var _fxNow = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+    var _fxT = _fxNow * 0.001;
+    var _fxR = this.size;
+
+    // 1. 冰冻 / 冻毒：六棱冰晶囚笼 + 扫光高光 + 雪花顶饰 + 解冻微震
+    if (this.frozenTimer > 0 || this._venomFreezeTimer > 0) {
+      var _thawJitter = (this.frozenTimer > 0 && this.frozenTimer < 380) ? Math.sin(_fxT * 65) * 1.6 : 0;
+      var _iceR = _fxR * 1.24;
+      var _icePulse = 0.36 + 0.1 * Math.sin(_fxT * 5.5);
+      ctx.save();
+      ctx.translate(_thawJitter, 0);
+      // 外层寒霜光环
+      ctx.strokeStyle = this._venomFreezeTimer > 0 ? 'rgba(120, 255, 180, 0.75)' : 'rgba(140, 235, 255, 0.75)';
+      ctx.lineWidth = 1.6;
       ctx.beginPath();
-      ctx.arc(0, 0, this.size * 1.1, 0, Math.PI * 2);
+      ctx.arc(0, 0, _iceR * 1.12, 0, Math.PI * 2);
+      ctx.stroke();
+      // 六边形冰晶外壳
+      ctx.fillStyle = this._venomFreezeTimer > 0 ? 'rgba(90, 220, 175, ' + _icePulse + ')' : 'rgba(110, 215, 255, ' + _icePulse + ')';
+      ctx.strokeStyle = 'rgba(220, 250, 255, 0.92)';
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      for (var _hi = 0; _hi < 6; _hi++) {
+        var _ha = (_hi / 6) * Math.PI * 2 - Math.PI / 2;
+        var _hx = Math.cos(_ha) * _iceR;
+        var _hy = Math.sin(_ha) * _iceR;
+        if (_hi === 0) ctx.moveTo(_hx, _hy);
+        else ctx.lineTo(_hx, _hy);
+      }
+      ctx.closePath();
       ctx.fill();
-      ctx.strokeStyle = 'rgba(200, 240, 255, 0.6)';
+      ctx.stroke();
+      // 内部冰棱裂面与斜向扫光
+      var _glint = ((_fxT * 1.4) % 1) * 2 - 1;
+      ctx.strokeStyle = 'rgba(255, 255, 255, 0.72)';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.moveTo(_glint * _iceR * 0.5 - _iceR * 0.45, -_iceR * 0.55);
+      ctx.lineTo(_glint * _iceR * 0.5 + _iceR * 0.45, _iceR * 0.55);
+      ctx.stroke();
+      // 6 瓣冰晶放射纹
+      ctx.strokeStyle = 'rgba(210, 248, 255, 0.65)';
       ctx.lineWidth = 1;
-      for (var ci = 0; ci < 4; ci++) {
-        var ca = ci * Math.PI / 2;
+      for (var _ci = 0; _ci < 6; _ci++) {
+        var _ca = _ci * Math.PI / 3;
         ctx.beginPath();
         ctx.moveTo(0, 0);
-        ctx.lineTo(Math.cos(ca) * this.size * 0.8, Math.sin(ca) * this.size * 0.8);
+        ctx.lineTo(Math.cos(_ca) * _iceR * 0.82, Math.sin(_ca) * _iceR * 0.82);
         ctx.stroke();
       }
-    }
-    else if (this.slowTimer > 0) {
-      ctx.fillStyle = 'rgba(100, 150, 255, 0.25)';
+      ctx.restore();
+    } else if (this.slowTimer > 0) {
+      // 减速：旋转霜环 + 4 枚环绕冰屑
+      ctx.strokeStyle = 'rgba(120, 195, 255, 0.68)';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(0, 0, this.size * 1.05, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(0, 0, _fxR * 1.15, _fxT * 2.2, _fxT * 2.2 + Math.PI * 1.4);
+      ctx.stroke();
+      ctx.fillStyle = '#c8f4ff';
+      for (var _sli = 0; _sli < 4; _sli++) {
+        var _sla = _fxT * 2.5 + _sli * Math.PI * 0.5;
+        ctx.fillRect(Math.cos(_sla) * _fxR * 1.15 - 1.5, Math.sin(_sla) * _fxR * 1.15 - 1.5, 3, 3);
+      }
     }
+    // 2. 中毒：毒雾环 + 4 颗上升脉冲毒泡
     if (this.poisonTimer > 0) {
-      ctx.fillStyle = 'rgba(80, 200, 60, 0.3)';
+      ctx.strokeStyle = 'rgba(90, 235, 80, 0.58)';
+      ctx.lineWidth = 1.4;
       ctx.beginPath();
-      ctx.arc(0, 0, this.size * 1.05, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(0, 0, _fxR * 1.08, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(120, 255, 95, 0.78)';
+      for (var _pi = 0; _pi < 4; _pi++) {
+        var _phase = (_fxT * 1.6 + _pi * 0.25) % 1;
+        var _px = Math.sin(_fxT * 3 + _pi * 1.7) * _fxR * 0.65;
+        var _py = _fxR * 0.6 - _phase * _fxR * 1.6;
+        ctx.beginPath();
+        ctx.arc(_px, _py, 2.2 + (1 - _phase) * 1.6, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+    // 3. 灼烧：跃动多舌火冠
     if (this.burnTimer > 0) {
-      ctx.fillStyle = 'rgba(255, 100, 20, 0.35)';
+      for (var _fi = 0; _fi < 5; _fi++) {
+        var _fa = -Math.PI + (_fi / 4) * Math.PI;
+        var _fl = _fxR * (0.45 + 0.28 * Math.sin(_fxT * 14 + _fi * 1.9));
+        var _bx = Math.cos(_fa) * _fxR * 0.75;
+        var _by = Math.sin(_fa) * _fxR * 0.45;
+        ctx.fillStyle = _fi % 2 === 0 ? 'rgba(255, 90, 20, 0.78)' : 'rgba(255, 205, 45, 0.85)';
+        ctx.beginPath();
+        ctx.moveTo(_bx - 3.5, _by);
+        ctx.lineTo(_bx, _by - _fl);
+        ctx.lineTo(_bx + 3.5, _by);
+        ctx.closePath();
+        ctx.fill();
+      }
+    }
+    // 4. 睡眠：紫色休眠光环 + 漂浮 Z
+    if (this._sleepTimer > 0) {
+      ctx.strokeStyle = 'rgba(190, 150, 255, 0.7)';
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(0, 0, this.size * 1.05, 0, Math.PI * 2);
-      ctx.fill();
+      ctx.arc(0, 0, _fxR * 1.12, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.fillStyle = '#e5ccff';
+      ctx.font = 'bold 11px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('Z', _fxR * 0.55, -_fxR * 0.7 - Math.sin(_fxT * 4) * 3);
     }
 
     // --- 元素反应覆盖 ---
-    // 电击(闪电): 黄色电火花
-    if (this._shockedTimer > 0) {
-      ctx.strokeStyle = 'rgba(255, 255, 0, 0.6)';
-      ctx.lineWidth = 1.5;
-      var shockTime = Date.now() * 0.01;
+    // 电击(闪电): 黄色跃动电弧
+    if (this._shockedTimer > 0 || this._shockTimer > 0) {
+      ctx.strokeStyle = 'rgba(255, 245, 70, 0.85)';
+      ctx.lineWidth = 1.6;
+      var shockTime = _fxT * 12;
       for (var si = 0; si < 3; si++) {
         var sa = shockTime + si * 2.1;
         ctx.beginPath();
-        ctx.moveTo(Math.cos(sa) * this.size * 0.3, Math.sin(sa) * this.size * 0.3);
-        ctx.lineTo(Math.cos(sa + 0.5) * this.size * 0.8, Math.sin(sa + 0.5) * this.size * 0.8);
-        ctx.lineTo(Math.cos(sa + 1) * this.size * 0.4, Math.sin(sa + 1) * this.size * 0.4);
+        ctx.moveTo(Math.cos(sa) * _fxR * 0.35, Math.sin(sa) * _fxR * 0.35);
+        ctx.lineTo(Math.cos(sa + 0.45) * _fxR * 1.05, Math.sin(sa + 0.45) * _fxR * 1.05);
+        ctx.lineTo(Math.cos(sa + 0.95) * _fxR * 0.55, Math.sin(sa + 0.95) * _fxR * 0.55);
         ctx.stroke();
       }
     }
-    // 麻痹: 绿黄色电笼
+    // 麻痹: 绿黄色动态电笼
     if (this._paralyzeTimer > 0) {
-      ctx.fillStyle = 'rgba(170, 255, 0, 0.3)';
+      ctx.strokeStyle = 'rgba(185, 255, 40, 0.85)';
+      ctx.lineWidth = 1.8;
       ctx.beginPath();
-      ctx.arc(0, 0, this.size * 1.15, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(170, 255, 0, 0.7)';
+      ctx.arc(0, 0, _fxR * 1.18, 0, Math.PI * 2);
+      ctx.stroke();
+      for (var _pz = 0; _pz < 4; _pz++) {
+        var _pa = _fxT * 9 + _pz * Math.PI * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(_pa) * _fxR * 0.4, Math.sin(_pa) * _fxR * 0.4);
+        ctx.lineTo(Math.cos(_pa + 0.3) * _fxR * 1.18, Math.sin(_pa + 0.3) * _fxR * 1.18);
+        ctx.stroke();
+      }
+    }
+    // v3.3 战术悬赏目标：脉冲金色准星
+    if (this._isBountyTarget) {
+      var _bR = _fxR * (1.38 + 0.1 * Math.sin(_fxT * 7));
+      ctx.save();
+      ctx.rotate(_fxT * 1.4);
+      ctx.strokeStyle = '#ffdd44';
       ctx.lineWidth = 2;
       ctx.beginPath();
-      ctx.arc(0, 0, this.size * 1.15, 0, Math.PI * 2);
+      ctx.arc(0, 0, _bR, 0, Math.PI * 2);
       ctx.stroke();
+      for (var _bi = 0; _bi < 4; _bi++) {
+        var _ba = _bi * Math.PI * 0.5;
+        ctx.beginPath();
+        ctx.moveTo(Math.cos(_ba) * (_bR - 5), Math.sin(_ba) * (_bR - 5));
+        ctx.lineTo(Math.cos(_ba) * (_bR + 5), Math.sin(_ba) * (_bR + 5));
+        ctx.stroke();
+      }
+      ctx.restore();
     }
     // 致盲(蒸汽): 白色雾气覆盖
     if (this._blindTimer > 0) {
@@ -6339,6 +6484,113 @@ class Enemy {
     ctx.lineTo(-r * 0.2, 0);
     ctx.closePath();
     ctx.fill();
+  }
+
+  // v3.3 极寒女皇首领（纯矢量零分配冰晶皇冠战舰）
+  _drawBossCryoEmpress(ctx, color) {
+    const r = this.size;
+    const t = this.moveTimer * 0.0022;
+    // 外圈 6 瓣旋转冰棱翼
+    ctx.save();
+    ctx.rotate(t);
+    ctx.fillStyle = 'rgba(120, 230, 255, 0.35)';
+    ctx.strokeStyle = '#c8f8ff';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      ctx.save();
+      ctx.rotate((i / 6) * Math.PI * 2);
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.12);
+      ctx.lineTo(r * 0.22, -r * 0.52);
+      ctx.lineTo(0, -r * 0.32);
+      ctx.lineTo(-r * 0.22, -r * 0.52);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+    // 主体六棱冰晶舰体
+    ctx.fillStyle = color || '#44ccff';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i < 6; i++) {
+      const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+      const x = Math.cos(a) * r * 0.68;
+      const y = Math.sin(a) * r * 0.68;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // 绝对零度核心
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.24, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // v3.3 战术特种敌机零分配轮廓
+  _drawV33Unit(ctx, color, style) {
+    const r = this.size;
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.4;
+    if (style === 'cryo') {
+      // 霜寒无人机：菱形冰晶双翼
+      ctx.beginPath();
+      ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.85, 0);
+      ctx.lineTo(0, r * 0.85);
+      ctx.lineTo(-r * 0.85, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#e0fbff';
+      ctx.beginPath(); ctx.arc(0, 0, r * 0.3, 0, Math.PI * 2); ctx.fill();
+    } else if (style === 'plasma') {
+      // 等离子轰炸机：宽体双反应堆
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 0.85);
+      ctx.lineTo(r, r * 0.35);
+      ctx.lineTo(r * 0.45, r * 0.9);
+      ctx.lineTo(-r * 0.45, r * 0.9);
+      ctx.lineTo(-r, r * 0.35);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffee55';
+      ctx.fillRect(-r * 0.48, 0, r * 0.26, r * 0.45);
+      ctx.fillRect(r * 0.22, 0, r * 0.26, r * 0.45);
+    } else if (style === 'warp') {
+      // 跃迁刺客：前掠双刃镰翼
+      ctx.beginPath();
+      ctx.moveTo(0, r * 0.9);
+      ctx.lineTo(r * 0.95, -r * 0.7);
+      ctx.lineTo(r * 0.28, -r * 0.15);
+      ctx.lineTo(0, -r * 0.8);
+      ctx.lineTo(-r * 0.28, -r * 0.15);
+      ctx.lineTo(-r * 0.95, -r * 0.7);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      // 护盾支援机：六边十字力场核心
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const x = Math.cos(a) * r * 0.88;
+        const y = Math.sin(a) * r * 0.88;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(-r * 0.14, -r * 0.45, r * 0.28, r * 0.9);
+      ctx.fillRect(-r * 0.45, -r * 0.14, r * 0.9, r * 0.28);
+    }
   }
 
   _drawTurret(ctx, color) {

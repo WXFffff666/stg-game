@@ -6,7 +6,9 @@ import { applyContentExtension } from './content-ext';
 import { registerI18n } from './i18n';
 import { applyMassContentExtension } from './mass-content-ext';
 import { applyV32Expansion } from './v32-expansion';
+import { applyV33Expansion } from './v33-expansion';
 import { applyPerfExtension } from './perf-ext';
+import { createBountyController } from '../data/bounty';
 import { computeDifficulty, tuningFromBalance } from '../data/difficulty';
 import { computePower } from '../data/power-score';
 import { SceneStack } from '../data/scene-stack';
@@ -57,6 +59,7 @@ export function bootstrapEngine(): void {
   applyContentExtension();
   applyMassContentExtension();
   applyV32Expansion();
+  applyV33Expansion();
   applyPerfExtension();
   patchVisibilityReset();
   patchWeaponMissileCap();
@@ -67,6 +70,13 @@ export function bootstrapEngine(): void {
   installSceneStack();
   installArena();
   installGrazeOverdrive();
+  installBounty();
+}
+
+function installBounty(): void {
+  const w = window as StgWindow & { bountyController?: ReturnType<typeof createBountyController> };
+  if (w.bountyController) return;
+  w.bountyController = createBountyController();
 }
 
 /**

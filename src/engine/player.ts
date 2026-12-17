@@ -1758,6 +1758,15 @@ export class Player {
         this.invincibleTimer = 0;
       }
     }
+    // v3.3 天赋冷却：圣盾护体(lethalBlock) 冷却计时 + 韧性抗控(ccReduction)
+    if (this._lethalBlockCd && this._lethalBlockCd > 0) {
+      this._lethalBlockCd = Math.max(0, this._lethalBlockCd - dt * 1000);
+    }
+    if (this.stats && this.stats.ccReduction && this.stats.ccReduction > 0) {
+      var _ccAccel = Math.min(0.8, this.stats.ccReduction);
+      if (this.slowTimer && this.slowTimer > 0) this.slowTimer = Math.max(0, this.slowTimer - dt * 1000 * _ccAccel);
+      if (this.freezeTimer && this.freezeTimer > 0) this.freezeTimer = Math.max(0, this.freezeTimer - dt * 1000 * _ccAccel);
+    }
 
     // --- 每秒吸血上限追踪 (C8) ---
     this._lifestealSecondTimer += dt;
@@ -2225,6 +2234,17 @@ export class Player {
   _conditionMet(condition: any, hpRatio: any) {
     if (condition === 'lowHp') return hpRatio < 0.3;
     if (condition === 'highHp') return hpRatio >= 0.7;
+    if (condition === 'hpBelow50') return hpRatio < 0.5;
+    if (condition === 'hpBelow25') return hpRatio < 0.25;
+    if (condition === 'threeExclusive') {
+      var sm = this._skillManager;
+      if (!sm || !sm.acquiredSkills) return false;
+      var excCount = 0;
+      for (var k in sm.acquiredSkills) {
+        if (sm.acquiredSkills[k] && sm.acquiredSkills[k] > 0) excCount++;
+      }
+      return excCount >= 3;
+    }
     return true;
   }
 
@@ -2284,6 +2304,13 @@ export class Player {
           multSum += mod.value;
         } else if (mod.op === 'add') {
           addSum += mod.value;
+        } else if (mod.op === 'conditional') {
+          // 条件天赋(如狂怒攻击+25%、绝境护甲+40%)按属性语义并入乘区或加区
+          if (stat === 'attack' || stat === 'speed' || stat === 'hp' || stat === 'attackSpeed') {
+            multSum += mod.value;
+          } else {
+            addSum += mod.value;
+          }
         } else if (mod.op === 'set') {
           // 'set' 替换基础值;最后一个生效
           setVal = mod.value;
@@ -2387,6 +2414,16 @@ export class Player {
     var afterCap = amount;
     var afterShield = amount;
 
+    // v3.3 格挡天赋(def_2d: blockChance) — 概率完全格挡本次伤害
+    if (this.stats.blockChance && this.stats.blockChance > 0 && Math.random() < Math.min(0.6, this.stats.blockChance)) {
+      this.invincibleTimer = Math.max(this.invincibleTimer || 0, 350);
+      if ((__deps().particles)) {
+        (__deps().particles).damageNumber(this.x, this.y - 24, '🛡️ 格挡!', '#66ddff');
+        (__deps().particles).spark(this.x, this.y);
+      }
+      return true;
+    }
+
     // 反击流派: 防御减伤
     if (this.stats.defense && this.stats.defense > 0) {
       amount = Math.floor(amount * (1 - Math.min(this.stats.defense, 0.8))); // 上限 80%
@@ -2439,10 +2476,23 @@ export class Player {
     }
     afterShield = amount;
 
-    // 剩余伤害作用于 HP（若致命且过载已满 100%，自动触发过载保命）
+    // 剩余伤害作用于 HP（致命判定依次检查：金刚免死 lethalDodge → 圣盾护体 lethalBlock → 过载保命）
     if (amount > 0) {
       var _go = typeof window !== 'undefined' ? (window as any).grazeOverdrive : null;
-      if (this.hp - amount <= 0 && _go && typeof _go.effects === 'function' && _go.effects().ready) {
+      if (this.hp - amount <= 0 && this.stats.lethalDodge && Math.random() < Math.min(0.5, this.stats.lethalDodge)) {
+        this.invincibleTimer = Math.max(this.invincibleTimer || 0, 1000);
+        (__deps().particles).damageNumber(this.x, this.y - 26, '💎 金刚免死!', '#88ffff');
+        (__deps().particles).screenFlash('rgba(130,255,255,0.22)', 180);
+      } else if (this.hp - amount <= 0 && this.stats.lethalBlock && (!this._lethalBlockCd || this._lethalBlockCd <= 0)) {
+        this._lethalBlockCd = 60000;
+        this.hp = Math.max(1, Math.floor(this.maxHp * 0.15));
+        this.invincibleTimer = Math.max(this.invincibleTimer || 0, 1500);
+        (__deps().particles).damageNumber(this.x, this.y - 28, '✨ 圣盾护体!', '#ffee66');
+        (__deps().particles).screenFlash('rgba(255,235,120,0.28)', 220);
+        if (typeof (window as any).__clearEnemyBulletsNear === 'function') {
+          (window as any).__clearEnemyBulletsNear(this.x, this.y, 220);
+        }
+      } else if (this.hp - amount <= 0 && _go && typeof _go.effects === 'function' && _go.effects().ready) {
         var durMult = (this.characterTrait && this.characterTrait.overdriveDurationMult) || 1;
         if (_go.tryOverdrive({ durationMult: durMult })) {
           this.hp = 1;

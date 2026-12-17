@@ -82,8 +82,8 @@ const {
 // ==================================================================
 {
   assert(!!OBSTACLE_DEFS && typeof OBSTACLE_DEFS === 'object', 'OBSTACLE_DEFS 已导出');
-  assert(Array.isArray(OBSTACLE_TYPE_IDS) && OBSTACLE_TYPE_IDS.length === 9,
-    `障碍类型 9 种（got ${OBSTACLE_TYPE_IDS && OBSTACLE_TYPE_IDS.length}）`);
+  assert(Array.isArray(OBSTACLE_TYPE_IDS) && OBSTACLE_TYPE_IDS.length === 11,
+    `障碍类型 11 种（got ${OBSTACLE_TYPE_IDS && OBSTACLE_TYPE_IDS.length}）`);
   assert(MAX_ACTIVE_OBSTACLES === 20, '场上上限 20');
   assert(REPOSITION_EVERY_WAVES === 5, '每 5 波重刷');
   assert(PLAYER_SPAWN_ZONE_Y === 750, '玩家出生区留白 y=750');
@@ -99,7 +99,7 @@ const {
     if (!Number.isFinite(d.hp)) problems.push(`${id}.hp 非有限（应全部可破坏）`);
     if (!(d.speed >= 0)) problems.push(`${id}.speed 为负`);
     if (typeof d.blocksBullets !== 'boolean') problems.push(`${id}.blocksBullets 非布尔`);
-    if (!['asteroid', 'crystal', 'debris', 'explosive', 'ice', 'barrier', 'gravity'].includes(d.type)) problems.push(`${id}.type 非法`);
+    if (!['asteroid', 'crystal', 'debris', 'explosive', 'ice', 'barrier', 'gravity', 'emp', 'repair'].includes(d.type)) problems.push(`${id}.type 非法`);
   }
   assert(problems.length === 0, `全部障碍定义字段完整且合法${problems.length ? '：' + problems.join(', ') : ''}`);
 
