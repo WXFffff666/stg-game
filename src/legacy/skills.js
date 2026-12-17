@@ -2386,9 +2386,14 @@ class SkillManager {
     this.learnedSkills.set(recipe.result, 1);
     this._invalidateConditionalIndex();
 
-    // 应用融合技能的效果
+    // 应用融合技能的效果（v3.4 修复：被动融合技能立即生效并刷新玩家属性）
     if (fusedSkill.type === 'active' && fusedSkill.cooldown) {
       this.activeCooldowns.set(recipe.result, 0);
+    }
+    if (window.game && window.game.player && typeof window.game.player.recalculateStats === 'function') {
+      window.game.player.recalculateStats();
+    } else if (window.playerEntity && typeof window.playerEntity.recalculateStats === 'function') {
+      window.playerEntity.recalculateStats();
     }
 
     // 显示 toast

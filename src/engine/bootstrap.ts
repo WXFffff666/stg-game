@@ -7,8 +7,18 @@ import { registerI18n } from './i18n';
 import { applyMassContentExtension } from './mass-content-ext';
 import { applyV32Expansion } from './v32-expansion';
 import { applyV33Expansion } from './v33-expansion';
+import { installV34Expansion } from './v34-expansion';
 import { applyPerfExtension } from './perf-ext';
 import { createBountyController } from '../data/bounty';
+import {
+  applyBossHitCap,
+  applyDamageSoftCap,
+  computeEnemyEvolution,
+  computeEnemyWaveArmor,
+  DAMAGE_TIERS,
+  getMultiBossCount,
+  sanitizeCombatNumber,
+} from '../data/combat-scaling';
 import { computeDifficulty, tuningFromBalance } from '../data/difficulty';
 import { computePower } from '../data/power-score';
 import { SceneStack } from '../data/scene-stack';
@@ -60,6 +70,7 @@ export function bootstrapEngine(): void {
   applyMassContentExtension();
   applyV32Expansion();
   applyV33Expansion();
+  installV34Expansion();
   applyPerfExtension();
   patchVisibilityReset();
   patchWeaponMissileCap();
@@ -71,6 +82,21 @@ export function bootstrapEngine(): void {
   installArena();
   installGrazeOverdrive();
   installBounty();
+  installCombatScaling();
+}
+
+function installCombatScaling(): void {
+  const w = window as StgWindow & { CombatScaling?: Record<string, unknown> };
+  if (w.CombatScaling) return;
+  w.CombatScaling = {
+    DAMAGE_TIERS,
+    applyDamageSoftCap,
+    applyBossHitCap,
+    computeEnemyWaveArmor,
+    computeEnemyEvolution,
+    getMultiBossCount,
+    sanitizeCombatNumber,
+  };
 }
 
 function installBounty(): void {

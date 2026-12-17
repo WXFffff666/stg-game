@@ -910,6 +910,10 @@ ActiveItemManager.prototype = {
     this._dispatch(cfg, player);
     this.slots[slotIndex] = null; // 一次性:使用后消耗
     this._cooldownUntil[slotIndex] = performance.now() + (cfg.cooldownMs || 20000);
+    var w = window as unknown as Record<string, any>;
+    if (w.ui && typeof w.ui.showToast === 'function') {
+      w.ui.showToast((cfg.icon || '⚡') + ' 已使用: ' + (cfg.name || cfg.id), 1600, '#66eeff');
+    }
     return true;
   },
 
@@ -1137,7 +1141,8 @@ ActiveItemManager.prototype = {
       }
     }
 
-    // 全屏伤害
+    // 全屏伤害（v3.4 修复：击杀正确触发击杀结算与掉落）
+    var wBomb = window as unknown as Record<string, any>;
     if (game.enemies) {
       var enemies = game.enemies.slice();
       for (var j = 0; j < enemies.length; j++) {
@@ -1145,7 +1150,10 @@ ActiveItemManager.prototype = {
         if (!e || !e.active) continue;
         if (typeof e.takeDamage !== 'function') continue;
         var dmg = Math.floor((e.maxHp || 300) * 0.3) + 100;
-        e.takeDamage(dmg);
+        var alive = e.takeDamage(dmg);
+        if (alive === false && typeof wBomb.handleEnemyKilled === 'function') {
+          wBomb.handleEnemyKilled(e, false, dmg);
+        }
       }
     }
 

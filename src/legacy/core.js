@@ -343,8 +343,18 @@ class Game {
    */
   _syncPauseOverlay() {
     var overlay = document.getElementById('pause-overlay');
-    var show = !!this.isPaused && this.scene === GAME_CONFIG.SCENES.GAMEPLAY &&
-      !window._isLevelingUp && !window._isWaveShopOpen;
+    var modalOpen = !!(window._isLevelingUp || window._isWaveShopOpen);
+    if (!modalOpen && typeof document !== 'undefined' && document.getElementById) {
+      var modalIds = ['level-up', 'in-run-shop', 'fusion-screen', 'backpack-screen'];
+      for (var mi = 0; mi < modalIds.length; mi++) {
+        var mel = document.getElementById(modalIds[mi]);
+        if (mel && mel.style && mel.style.display && mel.style.display !== 'none') {
+          modalOpen = true;
+          break;
+        }
+      }
+    }
+    var show = !!this.isPaused && this.scene === GAME_CONFIG.SCENES.GAMEPLAY && !modalOpen;
     if (overlay) overlay.style.display = show ? 'flex' : 'none';
     if (window.sceneStack) {
       try {

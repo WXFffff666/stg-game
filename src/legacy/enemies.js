@@ -435,6 +435,33 @@ class Enemy {
     this._auraDamageMult = 0;
     this._auraFireMult = 0;
     this._auraTimer = 0;
+
+    // v3.4 敌机进化等级 + 主动技能 + Boss 强力技能状态（对象池复用必须全清零）
+    var _evoWave = (window.game && window.game._waveSpawner && window.game._waveSpawner.waveNumber) || 1;
+    var _evo = (window.CombatScaling && typeof window.CombatScaling.computeEnemyEvolution === 'function')
+      ? window.CombatScaling.computeEnemyEvolution(_evoWave)
+      : { rank: 1, label: 'Lv.1', hpBonus: 1, dmgBonus: 1, skillUnlock: false, skillCooldownMs: 9000, badgeColor: '#cccccc' };
+    this.evoRank = this.isBoss ? Math.max(3, _evo.rank) : _evo.rank;
+    this.evoBadgeColor = _evo.badgeColor || '#cccccc';
+    if (!this.isBoss && !this._isMeteor && this.evoRank >= 2) {
+      this.maxHp = Math.floor(this.maxHp * _evo.hpBonus);
+      this.hp = this.maxHp;
+      this.damage = Math.floor(this.damage * _evo.dmgBonus);
+      if (this.bulletConfig && this.bulletConfig.damage) {
+        this.bulletConfig.damage = Math.floor(this.bulletConfig.damage * _evo.dmgBonus);
+      }
+    }
+    var _skillPool = ['shieldPulse', 'aimedBurst', 'tacticalBlink', 'allyHeal'];
+    this._enemySkillType = template.enemySkill || ((this.evoRank >= 2 && !this.isBoss && !this._isMeteor) ? _skillPool[(Math.floor(Math.abs((this.x || 0) + _evoWave)) % _skillPool.length)] : null);
+    this._enemySkillCooldown = _evo.skillCooldownMs || 7500;
+    this._enemySkillTimer = 1800 + Math.random() * 2400;
+    this._enemyTelegraphTimer = 0;
+    this._bossSkillSet = template.bossSkillSet || ['crossLaser', 'novaRing', 'gravityPull', 'homingSalvo'];
+    this._bossSpecialTimer = 3200;
+    this._bossSkillIdx = 0;
+    this._bossLaserTelegraph = 0;
+    this._bossLaserAngle = 0;
+    this._bossGravityTimer = 0;
   }
 
   // ---------------------------------------------------------------------------
@@ -865,6 +892,15 @@ class Enemy {
             count: 2, speed: 20, life: 400, colors: ['#ff66ff', '#ff88ff'], size: 2, gravity: 0
           });
         }
+      }
+    }
+
+    // v3.4 敌机进化主动技能 & Boss 强力演出技能（非硬控期间触发）
+    if (!_skipActionFrozen && this._isInVisibleArea()) {
+      if (this.isBoss && !this.isMidBoss) {
+        this._updateBossSpecialSkills(dt, game);
+      } else if (this._enemySkillType && this.evoRank >= 2) {
+        this._updateEnemyActiveSkill(dt, game);
       }
     }
 
@@ -2868,6 +2904,173 @@ class Enemy {
   }
 
   // ---------------------------------------------------------------------------
+  // v3.4 进化敌机主动技能（Lv.2+ 解锁）
+  // ---------------------------------------------------------------------------
+  _updateEnemyActiveSkill(dt, game) {
+    if (this._enemyTelegraphTimer > 0) {
+      this._enemyTelegraphTimer -= dt * 1000;
+      if (this._enemyTelegraphTimer <= 0) {
+        this._enemyTelegraphTimer = 0;
+        this._executeEnemyActiveSkill(game);
+      }
+      return;
+    }
+    this._enemySkillTimer -= dt * 1000;
+    if (this._enemySkillTimer <= 0) {
+      this._enemySkillTimer = this._enemySkillCooldown || 7500;
+      this._enemyTelegraphTimer = 380;
+    }
+  }
+
+  _executeEnemyActiveSkill(game) {
+    if (!game || !this.active) return;
+    const W = GAME_CONFIG.BALANCE.CANVAS_WIDTH;
+    const player = game.player;
+    const dmg = Math.max(8, (this.bulletConfig && this.bulletConfig.damage) || this.damage || 12);
+    switch (this._enemySkillType) {
+      case 'shieldPulse': {
+        const gain = Math.max(30, Math.floor(this.maxHp * 0.22));
+        this.shieldMaxHp = Math.max(this.shieldMaxHp || 0, gain);
+        this.shieldHp = Math.min(this.shieldMaxHp, (this.shieldHp || 0) + gain);
+        this.shieldDepleted = false;
+        if (game.enemies) {
+          let buffed = 0;
+          for (let i = 0; i < game.enemies.length && buffed < 3; i++) {
+            const ally = game.enemies[i];
+            if (!ally || !ally.active || ally === this || ally.isBoss) continue;
+            const dx = ally.x - this.x, dy = ally.y - this.y;
+            if (dx * dx + dy * dy <= 160 * 160) {
+              const aGain = Math.max(20, Math.floor(ally.maxHp * 0.16));
+              ally.shieldMaxHp = Math.max(ally.shieldMaxHp || 0, aGain);
+              ally.shieldHp = Math.min(ally.shieldMaxHp, (ally.shieldHp || 0) + aGain);
+              ally.shieldDepleted = false;
+              buffed++;
+            }
+          }
+        }
+        if (window.ParticleSystem) {
+          window.ParticleSystem.spawn(this.x, this.y, { count: 8, speed: 55, life: 360, colors: ['#44ddff', '#aaf0ff'], size: 3 });
+        }
+        break;
+      }
+      case 'aimedBurst': {
+        if (player && player.active && window.BulletPatterns) {
+          window.BulletPatterns.aimed(this.x, this.y + this.size * 0.6, 3, player.x, player.y, Math.max(240, (this.bulletConfig && this.bulletConfig.speed) || 240) * 1.15, dmg, '#ff6644', 18, { sourceCategory: 'elite' });
+        }
+        break;
+      }
+      case 'tacticalBlink': {
+        const prevX = this.x, prevY = this.y;
+        const dir = (this.x < W * 0.5) ? 1 : -1;
+        this.x = Math.max(36, Math.min(W - 36, this.x + dir * (90 + Math.random() * 70)));
+        if (window.ParticleSystem) {
+          window.ParticleSystem.spawn(prevX, prevY, { count: 6, speed: 40, life: 280, colors: ['#ff66dd', '#cc88ff'], size: 2.5 });
+          window.ParticleSystem.spawn(this.x, this.y, { count: 6, speed: 40, life: 280, colors: ['#ff66dd', '#ffffff'], size: 2.5 });
+        }
+        if (player && player.active && window.BulletPatterns) {
+          window.BulletPatterns.aimed(this.x, this.y + this.size * 0.5, 2, player.x, player.y, 280, dmg, '#ff66dd', 14, { sourceCategory: 'elite' });
+        }
+        break;
+      }
+      case 'allyHeal': {
+        if (game.enemies) {
+          let healed = 0;
+          for (let i = 0; i < game.enemies.length && healed < 3; i++) {
+            const ally = game.enemies[i];
+            if (!ally || !ally.active || ally.isBoss || ally.hp >= ally.maxHp) continue;
+            const dx = ally.x - this.x, dy = ally.y - this.y;
+            if (dx * dx + dy * dy <= 180 * 180) {
+              const hAmt = Math.max(15, Math.floor(ally.maxHp * 0.12));
+              ally.hp = Math.min(ally.maxHp, ally.hp + hAmt);
+              healed++;
+              if (window.ParticleSystem) {
+                window.ParticleSystem.spawn(ally.x, ally.y, { count: 4, speed: 28, life: 360, colors: ['#44ff88', '#aaffcc'], size: 2.5 });
+              }
+            }
+          }
+        }
+        break;
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // v3.4 Boss 强力演出技能（带清晰预警与多阶段节奏）
+  // ---------------------------------------------------------------------------
+  _updateBossSpecialSkills(dt, game) {
+    const player = game && game.player;
+    const isPhase2 = this.maxHp > 0 && (this.hp / this.maxHp) <= 0.5;
+    const dmg = Math.max(14, (this.bulletConfig && this.bulletConfig.damage) || this.damage || 18);
+
+    if (this._bossLaserTelegraph > 0) {
+      this._bossLaserTelegraph -= dt * 1000;
+      if (this._bossLaserTelegraph <= 0) {
+        this._bossLaserTelegraph = 0;
+        if (window.BulletPatterns) {
+          const arms = isPhase2 ? 6 : 4;
+          for (let a = 0; a < arms; a++) {
+            const ang = this._bossLaserAngle + (a / arms) * Math.PI * 2;
+            const tx = this.x + Math.cos(ang) * 200;
+            const ty = this.y + Math.sin(ang) * 200;
+            window.BulletPatterns.aimed(this.x, this.y, 3, tx, ty, 330, Math.round(dmg * 1.15), '#ff3366', 4, { sourceCategory: 'boss' });
+          }
+        }
+        if (game.addShake) game.addShake(4, 160);
+      }
+    }
+
+    if (this._bossGravityTimer > 0) {
+      this._bossGravityTimer -= dt * 1000;
+      if (player && player.active) {
+        const dx = this.x - player.x;
+        const dy = this.y - player.y;
+        const dist = Math.sqrt(dx * dx + dy * dy) || 1;
+        if (dist > 70 && dist < 440) {
+          const pull = (isPhase2 ? 125 : 95) * dt;
+          player.x += (dx / dist) * pull;
+          player.y += (dy / dist) * pull;
+        }
+      }
+      if (this._bossGravityTimer <= 0) this._bossGravityTimer = 0;
+    }
+
+    this._bossSpecialTimer -= dt * 1000;
+    if (this._bossSpecialTimer > 0) return;
+    this._bossSpecialTimer = isPhase2 ? 4200 : 5600;
+
+    const skillList = (this._bossSkillSet && this._bossSkillSet.length) ? this._bossSkillSet : ['crossLaser', 'novaRing', 'gravityPull', 'homingSalvo'];
+    const skill = skillList[this._bossSkillIdx % skillList.length];
+    this._bossSkillIdx++;
+
+    if (skill === 'crossLaser') {
+      this._bossLaserTelegraph = 850;
+      this._bossLaserAngle = (player && player.active) ? Math.atan2(player.y - this.y, player.x - this.x) : Math.PI * 0.5;
+      if (game.addMessage) game.addMessage('⚡ ' + (this.bossName || 'Boss') + ' 正在蓄力【十字激光网】！', '#ff5588');
+    } else if (skill === 'novaRing') {
+      if (window.BulletPatterns) {
+        const count = isPhase2 ? 18 : 14;
+        window.BulletPatterns.circle(this.x, this.y, count, 220, dmg, '#ffaa33', { sourceCategory: 'boss' });
+        window.BulletPatterns.circle(this.x, this.y, Math.floor(count * 0.75), 165, dmg, '#55eeff', { sourceCategory: 'boss' });
+      }
+      if (window.ParticleSystem) {
+        window.ParticleSystem.spawn(this.x, this.y, { count: 14, speed: 90, life: 450, colors: ['#ffaa33', '#ffffff'], size: 3.5 });
+      }
+    } else if (skill === 'gravityPull') {
+      this._bossGravityTimer = 1650;
+      if (window.BulletPatterns) {
+        window.BulletPatterns.circle(this.x, this.y, isPhase2 ? 14 : 10, 190, dmg, '#bb55ff', { sourceCategory: 'boss' });
+      }
+      if (game.addMessage) game.addMessage('🌌 ' + (this.bossName || 'Boss') + ' 展开【虚空奇点牵引】！', '#cc66ff');
+    } else if (skill === 'homingSalvo') {
+      if (player && player.active && window.BulletPatterns) {
+        window.BulletPatterns.aimed(this.x, this.y + this.size * 0.6, isPhase2 ? 7 : 5, player.x, player.y, 265, dmg, '#ffdd44', 42, { sourceCategory: 'boss' });
+        window.BulletPatterns.aimed(this.x - this.size * 0.5, this.y, 2, player.x, player.y, 225, dmg, '#ff6644', 18, { sourceCategory: 'boss' });
+        window.BulletPatterns.aimed(this.x + this.size * 0.5, this.y, 2, player.x, player.y, 225, dmg, '#ff6644', 18, { sourceCategory: 'boss' });
+      }
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // 特殊攻击: 虚空领域(voidZone / toxicFog)
   // 实现为 BOSS 身上的 hazard 数组(静态区域),不生成实体,避免被碰撞/波次系统误处理。
   // ---------------------------------------------------------------------------
@@ -3428,6 +3631,17 @@ class Enemy {
       amount = Math.ceil(amount * 1.25);
     }
 
+    // v3.4 Boss 单次受击伤害上限与数值稳定性守卫（防止 1 帧蒸发 Boss）
+    if (window.CombatScaling) {
+      amount = window.CombatScaling.sanitizeCombatNumber(amount, 1, 250000);
+      if (this.isBoss && typeof window.CombatScaling.applyBossHitCap === 'function') {
+        var _pStats = window.game && window.game.player && window.game.player.stats;
+        amount = window.CombatScaling.applyBossHitCap(amount, this.maxHp, {
+          bonusCapRatio: (_pStats && _pStats.bossCapBonus) || 0,
+        });
+      }
+    }
+
     this.hp -= amount;
     // Boss 受击专属音效(节流 150ms,避免多武器连射瞬间刷屏)
     if ((this.isBoss || this.isMidBoss) && window.audio && window.audio.playBossHit) {
@@ -3795,6 +4009,8 @@ class Enemy {
       case 'boss_ironTitan': this._drawBossIronTitan(ctx, color); break;
       case 'boss_valkyrieMech': this._drawBossValkyrieMech(ctx, color); break;
       case 'boss_cryoEmpress': this._drawBossCryoEmpress(ctx, color); break;
+      case 'boss_voidEmperor': this._drawBossVoidEmperor(ctx, color); break;
+      case 'boss_solarSeraph': this._drawBossSolarSeraph(ctx, color); break;
       // v3.2 星域机兵军团（纯矢量零分配轮廓）
       case 'mechTrooper':   this._drawMechUnit(ctx, color, 'trooper'); break;
       case 'mechAegis':     this._drawMechUnit(ctx, color, 'aegis'); break;
@@ -3807,6 +4023,10 @@ class Enemy {
       case 'plasmaBomber':  this._drawV33Unit(ctx, color, 'plasma'); break;
       case 'warpAssassin':  this._drawV33Unit(ctx, color, 'warp'); break;
       case 'shieldSupport': this._drawV33Unit(ctx, color, 'support'); break;
+      // v3.4 进化战术敌机
+      case 'aegisCommander': this._drawV34Unit(ctx, color, 'aegis'); break;
+      case 'prismLancer':    this._drawV34Unit(ctx, color, 'prism'); break;
+      case 'novaWeaver':     this._drawV34Unit(ctx, color, 'nova'); break;
       // 30种新敌人绘制
       case 'fireElement':   this._drawElement(ctx, color, '#ff6600'); break;
       case 'iceElement':    this._drawElement(ctx, color, '#88ddff'); break;
@@ -3866,10 +4086,55 @@ class Enemy {
       default:            this._drawFighter(ctx, color, false); break;
     }
 
-    // --- 状态效果动效覆盖 (v3.3 零分配晶体/火焰/毒雾/电笼/悬赏瞄准镜) ---
+    // --- 状态效果动效覆盖 (v3.3/v3.4 零分配晶体/火焰/进化徽章/Boss技能预警) ---
     var _fxNow = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
     var _fxT = _fxNow * 0.001;
     var _fxR = this.size;
+
+    // v3.4 敌机进化徽章 & 技能蓄力前摇环
+    if (!this.isBoss && this.evoRank >= 2) {
+      ctx.save();
+      ctx.fillStyle = this.evoBadgeColor || '#ffdd55';
+      ctx.font = 'bold 9px monospace';
+      ctx.textAlign = 'center';
+      ctx.fillText('Lv.' + this.evoRank, 0, -_fxR - 11);
+      if (this._enemyTelegraphTimer > 0) {
+        ctx.strokeStyle = 'rgba(255, 90, 90, 0.85)';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(0, 0, _fxR * (1.2 + 0.25 * Math.sin(_fxT * 30)), 0, Math.PI * 2);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    // v3.4 Boss 十字激光预警线 & 奇点引力漩涡
+    if (this.isBoss && this._bossLaserTelegraph > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 60, 120, ' + (0.45 + 0.4 * Math.sin(_fxT * 36)) + ')';
+      ctx.lineWidth = 2.2;
+      ctx.setLineDash([8, 6]);
+      var _lArms = (this.hp / this.maxHp <= 0.5) ? 6 : 4;
+      for (var _la = 0; _la < _lArms; _la++) {
+        var _lang = (this._bossLaserAngle || 0) + (_la / _lArms) * Math.PI * 2;
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(Math.cos(_lang) * 460, Math.sin(_lang) * 460);
+        ctx.stroke();
+      }
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
+    if (this.isBoss && this._bossGravityTimer > 0) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(185, 90, 255, 0.65)';
+      ctx.lineWidth = 2;
+      var _gR = _fxR * (1.5 + 0.5 * ((_fxT * 2) % 1));
+      ctx.beginPath();
+      ctx.arc(0, 0, _gR, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
 
     // 1. 冰冻 / 冻毒：六棱冰晶囚笼 + 扫光高光 + 雪花顶饰 + 解冻微震
     if (this.frozenTimer > 0 || this._venomFreezeTimer > 0) {
@@ -6531,6 +6796,125 @@ class Enemy {
     ctx.fill();
   }
 
+  // v3.4 虚空帝皇 Boss 零分配轮廓
+  _drawBossVoidEmperor(ctx, color) {
+    const r = this.size;
+    const t = this.moveTimer * 0.0028;
+    ctx.save();
+    ctx.rotate(-t);
+    ctx.strokeStyle = '#ff55dd';
+    ctx.lineWidth = 2.4;
+    ctx.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2;
+      const rad = i % 2 === 0 ? r * 1.08 : r * 0.56;
+      const x = Math.cos(a) * rad, y = Math.sin(a) * rad;
+      if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+    }
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(140, 40, 255, 0.35)';
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+    ctx.fillStyle = color || '#9933ff';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.52, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#120024';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#ff66ee';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+  }
+
+  // v3.4 炽阳炽天使 Boss 零分配轮廓
+  _drawBossSolarSeraph(ctx, color) {
+    const r = this.size;
+    const t = this.moveTimer * 0.0024;
+    ctx.save();
+    ctx.rotate(t);
+    ctx.fillStyle = 'rgba(255, 200, 60, 0.38)';
+    ctx.strokeStyle = '#ffee88';
+    ctx.lineWidth = 2;
+    for (let i = 0; i < 6; i++) {
+      ctx.save();
+      ctx.rotate((i / 6) * Math.PI * 2);
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.15);
+      ctx.lineTo(r * 0.25, -r * 0.45);
+      ctx.lineTo(0, -r * 0.25);
+      ctx.lineTo(-r * 0.25, -r * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+    ctx.fillStyle = color || '#ffaa22';
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.68);
+    ctx.lineTo(r * 0.62, 0);
+    ctx.lineTo(0, r * 0.68);
+    ctx.lineTo(-r * 0.62, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(0, 0, r * 0.22, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // v3.4 进化战术敌机零分配轮廓
+  _drawV34Unit(ctx, color, style) {
+    const r = this.size;
+    ctx.fillStyle = color;
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 1.6;
+    if (style === 'aegis') {
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2 - Math.PI / 2;
+        const x = Math.cos(a) * r * 0.92, y = Math.sin(a) * r * 0.92;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.strokeStyle = '#88eeff';
+      ctx.beginPath();
+      ctx.arc(0, 0, r * 0.5, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (style === 'prism') {
+      ctx.beginPath();
+      ctx.moveTo(0, -r * 1.05);
+      ctx.lineTo(r * 0.75, r * 0.45);
+      ctx.lineTo(0, r * 0.2);
+      ctx.lineTo(-r * 0.75, r * 0.45);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (i / 8) * Math.PI * 2;
+        const rad = i % 2 === 0 ? r * 0.95 : r * 0.48;
+        const x = Math.cos(a) * rad, y = Math.sin(a) * rad;
+        if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+
   // v3.3 战术特种敌机零分配轮廓
   _drawV33Unit(ctx, color, style) {
     const r = this.size;
@@ -8003,8 +8387,9 @@ class WaveSpawner {
       this.waveEnemiesTotal = Math.floor(this.waveEnemiesTotal * 0.5);
     }
 
-    // 限制在合理上限
-    if (this.waveEnemiesTotal > 60) this.waveEnemiesTotal = 60;
+    // v3.4 后期波次出怪量平滑提升（上限由 60 渐进至 95，仍受 ENTITY_LIMITS.enemies 约束）
+    var _lateWaveCap = Math.min(95, 60 + Math.floor(Math.max(0, this.waveNumber - 8) * 2.5));
+    if (this.waveEnemiesTotal > _lateWaveCap) this.waveEnemiesTotal = _lateWaveCap;
     if (this.waveEnemiesTotal < 5) this.waveEnemiesTotal = 5;
 
     // 限时特殊波: 敌人只增不减,持续生成直至倒计时结束
@@ -8561,50 +8946,57 @@ class WaveSpawner {
     if (this._bossWarningTimer < 2000) return;
     this._bossWarningShown = false;
 
-    // 最终 Boss 波覆盖轮换
-    var bossType;
-    var finalMap = GAME_CONFIG.FINAL_BOSS_WAVES;
-    if (finalMap && finalMap[this.waveNumber]) {
-      bossType = finalMap[this.waveNumber];
-    } else {
-      const rotation = (GAME_CONFIG.WAVE_BOSS_ROTATION && GAME_CONFIG.WAVE_BOSS_ROTATION.length)
-        ? GAME_CONFIG.WAVE_BOSS_ROTATION
-        : this.waveBossTypes;
-      const bossIdx = (Math.floor(this.waveNumber / 10) - 1) % rotation.length;
-      bossType = rotation[bossIdx];
-    }
-    const template = GAME_CONFIG.ENEMIES[bossType];
-    if (!template) return;
+    // v3.4 多 Boss 波次支持（Wave 10=1只，Wave 20+=2只协同，Wave 40+=3只终局）
+    const rotation = (GAME_CONFIG.WAVE_BOSS_ROTATION && GAME_CONFIG.WAVE_BOSS_ROTATION.length)
+      ? GAME_CONFIG.WAVE_BOSS_ROTATION
+      : this.waveBossTypes;
+    const bossCount = (window.CombatScaling && typeof window.CombatScaling.getMultiBossCount === 'function')
+      ? window.CombatScaling.getMultiBossCount(this.waveNumber)
+      : (this.waveNumber >= 20 ? 2 : 1);
+    const finalMap = GAME_CONFIG.FINAL_BOSS_WAVES;
+    const baseBossIdx = Math.max(0, Math.floor(this.waveNumber / 10) - 1);
+    const W = GAME_CONFIG.BALANCE.CANVAS_WIDTH;
+    const xRatios = bossCount === 1 ? [0.5] : (bossCount === 2 ? [0.30, 0.70] : [0.22, 0.50, 0.78]);
+    const multiHpFactor = bossCount === 1 ? 1.0 : (bossCount === 2 ? 0.78 : 0.65);
+    const spawnedNames = [];
 
-    // 按波次缩放 Boss HP: HP = base × (1 + wave × 0.06)²
-    const scaledTemplate = Object.assign({}, template);
-    var bossHpScale = Math.pow(1 + this.waveNumber * 0.06, 2);
-    if (template.isFinalBoss) bossHpScale *= 1.35;
-    // Boss难度递增：第一个Boss简单，后续逐渐变强
-    if (window.game && window.game.bossHpMultiplier) bossHpScale *= window.game.bossHpMultiplier;
-    scaledTemplate.hp = Math.floor(template.hp * bossHpScale);
-    // 缩放 Boss 伤害: damage = base × (1 + wave × 0.04)
-    const waveDmgScale = 1 + this.waveNumber * 0.04;
-    scaledTemplate.damage = Math.floor(template.damage * waveDmgScale);
-    scaledTemplate.bulletDamage = Math.floor((template.bulletDamage || template.damage) * waveDmgScale);
-    scaledTemplate.bossName = template.name;
-
-    const opts = {
-      x: GAME_CONFIG.BALANCE.CANVAS_WIDTH / 2,
-      y: -100,
-    };
-    const enemy = new Enemy(opts, scaledTemplate, difficulty);
-    enemy.bossName = template.name;
-    // Boss 实际生成时播放入场专属音效(按 Boss 类型区分)
-    if (window.audio) window.audio.playBossEntrance(bossType);
-    game.addEntity(enemy);
-
-    if (game.addMessage) {
-      if (template.isFinalBoss) {
-        game.addMessage(`☄️ 最终Boss「${template.name}」降临！`, '#ff00ff');
-        if (game.addShake) game.addShake(12);
+    for (let bi = 0; bi < bossCount; bi++) {
+      let bossType;
+      if (bi === 0 && finalMap && finalMap[this.waveNumber]) {
+        bossType = finalMap[this.waveNumber];
       } else {
-        game.addMessage(`👹 ${template.name} 出现了！`, '#ff4444');
+        bossType = rotation[(baseBossIdx + bi) % rotation.length];
+      }
+      const template = GAME_CONFIG.ENEMIES[bossType];
+      if (!template) continue;
+
+      const scaledTemplate = Object.assign({}, template);
+      var bossHpScale = Math.pow(1 + this.waveNumber * 0.06, 2) * multiHpFactor;
+      if (template.isFinalBoss) bossHpScale *= 1.35;
+      if (window.game && window.game.bossHpMultiplier) bossHpScale *= window.game.bossHpMultiplier;
+      scaledTemplate.hp = Math.floor(template.hp * bossHpScale);
+      const waveDmgScale = 1 + this.waveNumber * 0.04;
+      scaledTemplate.damage = Math.floor(template.damage * waveDmgScale);
+      scaledTemplate.bulletDamage = Math.floor((template.bulletDamage || template.damage) * waveDmgScale);
+      scaledTemplate.bossName = template.name;
+
+      const opts = {
+        x: Math.round(W * xRatios[bi]),
+        y: -100 - bi * 35,
+      };
+      const enemy = new Enemy(opts, scaledTemplate, difficulty);
+      enemy.bossName = template.name;
+      if (bi === 0 && window.audio) window.audio.playBossEntrance(bossType);
+      game.addEntity(enemy);
+      spawnedNames.push(template.name);
+    }
+
+    if (game.addMessage && spawnedNames.length > 0) {
+      if (spawnedNames.length > 1) {
+        game.addMessage(`🔥 多重Boss降临：${spawnedNames.join(' ＋ ')}！`, '#ff33aa');
+        if (game.addShake) game.addShake(10);
+      } else {
+        game.addMessage(`👹 ${spawnedNames[0]} 出现了！`, '#ff4444');
       }
     }
   }

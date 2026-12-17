@@ -1808,41 +1808,32 @@ let waveShopLastWave = 0;
       newItems = _generateShopItems();
     }
 
-    // A6: 合并锁定物品 — 保留上一状态的锁定物品
-    if (state.lockedIndices.length > 0) {
+    // A6/v3.4: 合并锁定物品 — 跨刷新与跨波次商店保留未售出的锁定物品
+    if (state.lockedIndices.length > 0 && state.items && state.items.length > 0) {
       var mergedItems = [];
-      // 将锁定物品放在相同索引处
+      var targetLen = Math.max(state.items.length, newItems.length);
       for (var li = 0; li < state.items.length; li++) {
         if (state.items[li] && state.items[li].locked && !state.items[li].sold) {
           mergedItems[li] = state.items[li];
         }
       }
-      // 用新物品填充空槽 — 槽位数 = 原商店物品数(state.items.length),
-      // 不能用 mergedItems.length(稀疏数组长度=最高锁定索引+1,锁定低位索引时后续槽位将永远无法填充)
       var newIdx = 0;
-      for (var mi = 0; mi < state.items.length; mi++) {
+      for (var mi = 0; mi < targetLen; mi++) {
         if (!mergedItems[mi]) {
           if (newIdx < newItems.length) {
             mergedItems[mi] = newItems[newIdx];
             newIdx++;
-          } else {
-            // 用随机新物品填充剩余槽位
-            var extra = _generateShopItems();
-            if (newIdx - newItems.length < extra.length) {
-              mergedItems[mi] = extra[newIdx - newItems.length];
-              newIdx++;
-            }
           }
         }
       }
       state.items = mergedItems.filter(function(x) { return !!x; });
-      // 更新 lockedIndices
       state.lockedIndices = [];
       for (var li2 = 0; li2 < state.items.length; li2++) {
-        if (state.items[li2].locked) state.lockedIndices.push(li2);
+        if (state.items[li2].locked && !state.items[li2].sold) state.lockedIndices.push(li2);
       }
     } else {
       state.items = newItems;
+      state.lockedIndices = [];
     }
   }
 
@@ -1942,13 +1933,19 @@ let waveShopLastWave = 0;
     _renderShopItems();
   }
 
-  // A4: 波次商店继续
+  // A4/v3.4: 波次商店继续（保留未购买的锁定商品到下一波商店，仅在开新局或购买后清除）
   function _waveShopContinue() {
     window._closeInRunShop();
-    // A6: 新波次商店开始时才重置锁定状态(锁定状态跨商店会话保留)
     var st = window._shopState;
-    st.lockedIndices = [];
-    st.lockSlots = [false, false, false, false, false, false];
+    if (st && st.items) {
+      var keptLocked = [];
+      for (var kl = 0; kl < st.items.length; kl++) {
+        if (st.items[kl] && st.items[kl].locked && !st.items[kl].sold) {
+          keptLocked.push(kl);
+        }
+      }
+      st.lockedIndices = keptLocked;
+    }
     if (waveSpawner) {
       // 强制波次进入下一波
       waveSpawner.wavePauseTimer = waveSpawner.wavePauseDuration;
@@ -1990,13 +1987,12 @@ let waveShopLastWave = 0;
 
     if (success) {
       inRunGold -= price;
-      // 无限购买项(永久强化·可叠, IN_RUN 内建升级 + 带叠加 effect 的 PASSIVES 等): 不标记 sold — 购买后立即可再买,价格按已购等级几何递增;普通商品(武器/技能/消耗品/一次性)仍每波一次
-      var isUnlimitedUpgrade = item.type === 'upgrade' && item.config && _isUnlimitedUpgradeConfig(item.config);
-      if (isUnlimitedUpgrade) {
-        item.sold = false;
-        item.price = applyInflation(_getUnlimitedUpgradeCost(item.config));
-      } else {
-        item.sold = true;
+      // v3.4 修复：主商店货架所有商品单次限购（防止重复点击刷属性膨胀），已锁商品购买后自动解锁
+      item.sold = true;
+      if (item.locked) {
+        item.locked = false;
+        var boughtLockIdx = state.lockedIndices.indexOf(itemIndex);
+        if (boughtLockIdx >= 0) state.lockedIndices.splice(boughtLockIdx, 1);
       }
       if (window.audio) window.audio.playPickup();
       _renderShopItems();
@@ -4331,16 +4327,32 @@ let waveShopLastWave = 0;
       }
     }
 
+    // v3.4 伤害阶梯软上限 + 波次护甲 + 猎王加成 + 数值稳定性守卫
+    if (window.CombatScaling && typeof window.CombatScaling.applyDamageSoftCap === 'function') {
+      var _curWave = (waveSpawner && waveSpawner.waveNumber) ? waveSpawner.waveNumber : 1;
+      var _waveArmor = window.CombatScaling.computeEnemyWaveArmor(_curWave);
+      var _armorPen = (playerEntity.stats && playerEntity.stats.armorPen) || 0;
+      var _bossBonus = (enemy.isBoss || enemy.isElite || enemy.isMidBoss)
+        ? (1 + ((playerEntity.stats && playerEntity.stats.bossDamageBonus) || 0))
+        : 1;
+      damage = window.CombatScaling.applyDamageSoftCap(damage, {
+        isCrit: isCrit,
+        targetArmor: _waveArmor,
+        armorPen: _armorPen,
+        bossBonusMult: _bossBonus,
+      });
+    }
+
     // 应用伤害
     const alive = enemy.takeDamage(damage);
 
-    // C8: 命中吸血(治疗造成伤害的 %,上限 20% 最大 HP/秒)
+    // C8/v3.4: 命中吸血(收紧每秒上限至 6% 最大 HP/秒，防止站桩无脑回满)
     var bulletLs = bullet.lifesteal || 0;
     var totalLs = (playerEntity.stats.lifesteal || 0) + bulletLs;
     if (totalLs > 0) {
       var actualHitDamage = Math.min(damage, preDamageHp); // don't lifesteal overkill
       var lsHeal = Math.floor(actualHitDamage * totalLs);
-      var lsCapPerSec = Math.floor(playerEntity.maxHp * 0.2);
+      var lsCapPerSec = Math.max(4, Math.floor(playerEntity.maxHp * 0.06));
       var lsAvailable = lsCapPerSec - playerEntity._lifestealThisSecond;
       if (lsHeal > 0 && lsAvailable > 0) {
         lsHeal = Math.min(lsHeal, lsAvailable);
@@ -4697,13 +4709,13 @@ let waveShopLastWave = 0;
       playerEntity.heal(playerEntity.stats.healOnKill);
     }
 
-    // 默认击杀回血2%（所有流派）
+    // v3.4 默认击杀微弱回血（削减至 0.2% 且带 2.5s 冷却，彻底杜绝站桩割草无敌）
     if (playerEntity && playerEntity.active) {
-      var healAmount = Math.floor(playerEntity.maxHp * 0.02);
-      playerEntity.heal(healAmount);
-      // 显示回血飘字
-      if (window.ParticleSystem) {
-        window.ParticleSystem.damageNumber(playerEntity.x, playerEntity.y - 20, '+' + healAmount, '#44ff44');
+      var _nowHeal = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
+      if (!playerEntity._lastDefaultKillHealAt || _nowHeal - playerEntity._lastDefaultKillHealAt >= 2500) {
+        playerEntity._lastDefaultKillHealAt = _nowHeal;
+        var healAmount = Math.max(1, Math.floor(playerEntity.maxHp * 0.002));
+        playerEntity.heal(healAmount);
       }
     }
 

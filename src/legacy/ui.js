@@ -3290,9 +3290,20 @@ class UIManager {
   //  暂停覆盖层
   // ====================================================================
 
+  _isModalPauseSuppressed() {
+    if (window._isLevelingUp || window._isWaveShopOpen) return true;
+    var ids = ['level-up', 'in-run-shop', 'fusion-screen', 'backpack-screen'];
+    for (var i = 0; i < ids.length; i++) {
+      var el = document.getElementById(ids[i]);
+      if (el && el.style && el.style.display && el.style.display !== 'none') return true;
+    }
+    return false;
+  }
+
   updatePause() {
     if (!this.elPauseOverlay) return;
-    if (game && game.isPaused) {
+    var inGameplay = !game || !window.GAME_CONFIG || game.scene === window.GAME_CONFIG.SCENES.GAMEPLAY;
+    if (game && game.isPaused && inGameplay && !this._isModalPauseSuppressed()) {
       this.elPauseOverlay.style.display = 'flex';
     } else {
       this.elPauseOverlay.style.display = 'none';
@@ -3300,7 +3311,9 @@ class UIManager {
   }
 
   showPause() {
-    if (this.elPauseOverlay) this.elPauseOverlay.style.display = 'flex';
+    if (this.elPauseOverlay && !this._isModalPauseSuppressed()) {
+      this.elPauseOverlay.style.display = 'flex';
+    }
   }
 
   hidePause() {
@@ -4279,7 +4292,9 @@ class UIManager {
       this.closeFusionPanel();
       return;
     }
-    if (window.game) window.game.pause();
+    this._fusionWasPaused = !!(window.game && window.game.isPaused);
+    if (window.game && !window.game.isPaused) window.game.pause();
+    if (this.elPauseOverlay) this.elPauseOverlay.style.display = 'none';
     var toolbar = document.getElementById('hud-toolbar');
     if (toolbar) toolbar.style.display = 'none';
     this._renderFusionScreen();
@@ -4296,7 +4311,9 @@ class UIManager {
   closeFusionPanel() {
     var screen = document.getElementById('fusion-screen');
     if (screen) screen.style.display = 'none';
-    if (window.game && window.game.isPaused) window.game.resume();
+    var wePaused = this._fusionWasPaused === false;
+    this._fusionWasPaused = undefined;
+    if (wePaused && window.game && window.game.isPaused) window.game.resume();
     var toolbar = document.getElementById('hud-toolbar');
     if (toolbar) toolbar.style.display = 'flex';
     if (this._fusionEscHandler) {
