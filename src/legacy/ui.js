@@ -515,6 +515,16 @@ class UIManager {
       card.appendChild(name);
       card.appendChild(desc);
 
+      // v3.2 战机专属特性徽章
+      if (char.passiveTag) {
+        const tag = document.createElement('div');
+        tag.className = 'char-trait-badge';
+        tag.style.borderColor = char.color || 'rgba(255,255,255,0.25)';
+        tag.style.color = char.color || '#aaddff';
+        tag.textContent = char.passiveTag;
+        card.appendChild(tag);
+      }
+
       if (!isUnlocked) {
         const unlockText = document.createElement('div');
         unlockText.className = 'char-unlock';

@@ -29,6 +29,8 @@ import { stgWindow } from '../data/legacy-bridge';
 // ====================================================================
 
 /** 障碍物理/外观定义。 */
+export type ObstacleKind = 'asteroid' | 'crystal' | 'debris' | 'explosive' | 'ice' | 'barrier' | 'gravity';
+
 export interface ObstacleDef {
   radius: number;
   hp: number;
@@ -36,7 +38,9 @@ export interface ObstacleDef {
   blocksBullets: boolean;
   color: string;
   fill: string;
-  type: 'asteroid' | 'crystal' | 'debris';
+  type: ObstacleKind;
+  effectRadius?: number;
+  effectPower?: number;
 }
 
 export const OBSTACLE_DEFS: Record<string, ObstacleDef> = {
@@ -45,6 +49,11 @@ export const OBSTACLE_DEFS: Record<string, ObstacleDef> = {
   asteroidLarge:  { radius: 55, hp: 400, speed: 12, blocksBullets: true,  color: '#6d6d6d', fill: '#454545', type: 'asteroid' },
   crystal:        { radius: 24, hp: 800, speed: 20, blocksBullets: true,  color: '#aaddff', fill: '#4488ff', type: 'crystal' },
   debris:         { radius: 15, hp: 50,  speed: 18, blocksBullets: false, color: '#a08a6a', fill: '#7a6a52', type: 'debris' },
+  // v3.2 战术交互型障碍物（全部可破坏）
+  mineBarrel:     { radius: 22, hp: 90,  speed: 14, blocksBullets: true,  color: '#ffaa44', fill: '#cc3322', type: 'explosive', effectRadius: 115, effectPower: 85 },
+  iceShard:       { radius: 24, hp: 140, speed: 18, blocksBullets: true,  color: '#bbf2ff', fill: '#3399cc', type: 'ice',       effectRadius: 135, effectPower: 0.45 },
+  energyBarrier:  { radius: 26, hp: 260, speed: 10, blocksBullets: true,  color: '#44ffee', fill: '#116688', type: 'barrier',   effectRadius: 90,  effectPower: 15 },
+  gravityCore:    { radius: 25, hp: 220, speed: 12, blocksBullets: false, color: '#cc88ff', fill: '#441177', type: 'gravity',   effectRadius: 125, effectPower: 95 },
 };
 
 export const OBSTACLE_TYPE_IDS = Object.keys(OBSTACLE_DEFS);
@@ -82,6 +91,10 @@ export function obstacleWeights(waveNumber: number): ObstacleWeight[] {
     { type: 'asteroidLarge', weight: w >= 8 ? Math.min(3, 1 + Math.floor((w - 8) / 5)) : 0 },
     { type: 'crystal', weight: 2 + Math.floor(w / 8) },
     { type: 'debris', weight: 2 },
+    { type: 'mineBarrel', weight: 2 + Math.floor(w / 6) },
+    { type: 'iceShard', weight: w >= 3 ? Math.min(3, 1 + Math.floor((w - 3) / 5)) : 0 },
+    { type: 'energyBarrier', weight: w >= 4 ? Math.min(3, 1 + Math.floor((w - 4) / 6)) : 0 },
+    { type: 'gravityCore', weight: w >= 6 ? Math.min(2, 1 + Math.floor((w - 6) / 6)) : 0 },
   ];
 }
 
@@ -232,7 +245,7 @@ interface GameLike {
 }
 
 export class Obstacle {
-  type: 'asteroid' | 'crystal' | 'debris';
+  type: ObstacleKind;
   subType: string;
   x: number;
   y: number;
@@ -246,6 +259,8 @@ export class Obstacle {
   touchCooldownMs: number;
   color: string;
   fill: string;
+  effectRadius: number;
+  effectPower: number;
 
   // 实体通用协议
   active = true;
@@ -264,6 +279,9 @@ export class Obstacle {
   private _touchCooldown = 0;
   private _bulletScanTimer = 0;
   private _bulletScanBuf: unknown[] = [];
+  private _effectScanBuf: unknown[] = [];
+  private _gravityPulseTimer = 0;
+  private _animPhase = Math.random() * Math.PI * 2;
   private _driftX: number;
   private _driftY: number;
   private _shape: ShapePoint[] = [];
@@ -294,6 +312,8 @@ export class Obstacle {
     this.touchCooldownMs = o.touchCooldownMs !== undefined ? o.touchCooldownMs : 1000;
     this.color = o.color ?? def.color;
     this.fill = o.fill ?? def.fill;
+    this.effectRadius = def.effectRadius ?? 0;
+    this.effectPower = def.effectPower ?? 0;
 
     this.hitRadius = this.radius;
 
@@ -333,6 +353,28 @@ export class Obstacle {
     }
 
     if (this._hitFlash > 0) this._hitFlash -= dt;
+    this._animPhase += dt * 3.0;
+
+    // --- 引力畸变核：每 4 帧牵引周围敌人向中心聚拢（零分配复用缓冲）---
+    if (this.type === 'gravity' && this.effectRadius > 0 && typeof game._getNearbyInRadius === 'function') {
+      this._gravityPulseTimer++;
+      if (this._gravityPulseTimer >= 4) {
+        this._gravityPulseTimer = 0;
+        const nearbyEnemies = game._getNearbyInRadius(this.x, this.y, this.effectRadius, 'enemy', this._effectScanBuf);
+        for (const raw of nearbyEnemies) {
+          const e = raw as { x: number; y: number; active?: boolean; isBoss?: boolean };
+          if (!e || !e.active || e.isBoss) continue;
+          const gx = this.x - e.x;
+          const gy = this.y - e.y;
+          const d2 = gx * gx + gy * gy;
+          if (d2 > 144) {
+            const inv = 1 / Math.sqrt(d2);
+            e.x += gx * inv * 1.4;
+            e.y += gy * inv * 1.4;
+          }
+        }
+      }
+    }
 
     // --- 漂移（场地内反弹）---
     if (this.speed > 0) {
@@ -409,15 +451,60 @@ export class Obstacle {
 
   private _onDestroy(): void {
     this.active = false;
-    const ps = stgWindow().__particleSystem as { explosion?: (x: number, y: number, size?: string) => void } | undefined;
+    const w = stgWindow() as Record<string, any>;
+    const ps = (w.__particleSystem || w.ParticleSystem) as {
+      explosion?: (x: number, y: number, size?: string) => void;
+      damageNumber?: (x: number, y: number, text: string | number, color?: string) => void;
+    } | undefined;
+    const game = this.game() as (GameLike & { addShake?: (n: number) => void }) | undefined;
+
     if (ps && typeof ps.explosion === 'function') {
-      ps.explosion(this.x, this.y, 'small');
+      ps.explosion(this.x, this.y, this.type === 'explosive' || this.type === 'gravity' ? 'large' : 'small');
+    }
+
+    // 战术障碍物击破连锁效果
+    if ((this.type === 'explosive' || this.type === 'gravity') && game && typeof game._getNearbyInRadius === 'function') {
+      const r = this.effectRadius || 115;
+      const dmg = this.effectPower || 85;
+      const enemies = game._getNearbyInRadius(this.x, this.y, r, 'enemy', this._effectScanBuf);
+      for (const raw of enemies) {
+        const e = raw as { active?: boolean; takeDamage?: (n: number) => void };
+        if (e && e.active && typeof e.takeDamage === 'function') {
+          e.takeDamage(dmg);
+        }
+      }
+      if (typeof game.addShake === 'function') game.addShake(4);
+      ps?.damageNumber?.(this.x, this.y - 12, this.type === 'explosive' ? '💥 爆破!' : '🌀 坍缩!', this.color);
+    } else if (this.type === 'ice' && game && typeof game._getNearbyInRadius === 'function') {
+      const r = this.effectRadius || 135;
+      const slow = this.effectPower || 0.45;
+      const enemies = game._getNearbyInRadius(this.x, this.y, r, 'enemy', this._effectScanBuf);
+      for (const raw of enemies) {
+        const e = raw as { active?: boolean; applySlow?: (a: number, d: number) => void; slowFactor?: number; slowTimer?: number };
+        if (!e || !e.active) continue;
+        if (typeof e.applySlow === 'function') e.applySlow(slow, 2500);
+        else { e.slowFactor = Math.min(e.slowFactor ?? 1, 1 - slow); e.slowTimer = Math.max(e.slowTimer ?? 0, 2500); }
+      }
+      ps?.damageNumber?.(this.x, this.y - 12, '❄️ 霜爆!', '#aaeeff');
+    } else if (this.type === 'barrier' && game?.player && game.player.active) {
+      const p = game.player as any;
+      const gain = this.effectPower || 15;
+      if (p.maxShield > 0) {
+        p.shield = Math.min(p.maxShield, (p.shield || 0) + gain);
+      } else if (typeof p.heal === 'function') {
+        p.heal(Math.round(gain * 0.7));
+      }
+      if (w.grazeOverdrive && typeof w.grazeOverdrive.addEnergy === 'function') {
+        w.grazeOverdrive.addEnergy(12);
+      }
+      ps?.damageNumber?.(this.x, this.y - 12, '💠 充能!', '#44ffee');
     }
   }
 
   draw(ctx: CanvasRenderingContext2D): void {
     if (!this.active) return;
     const flash = this._hitFlash > 0;
+    const pulse = 0.5 + 0.5 * Math.sin(this._animPhase);
 
     if (this.type === 'crystal') {
       // 阻挡型水晶（菱形）
@@ -438,6 +525,117 @@ export class Obstacle {
       ctx.fillStyle = 'rgba(255,255,255,0.3)';
       ctx.beginPath();
       ctx.arc(0, -s * 0.15, s * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (this.type === 'explosive') {
+      // 高爆能量桶（八角柱体 + 脉动警示核）
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      const s = this.radius;
+      ctx.fillStyle = flash ? '#ffeecc' : this.fill;
+      ctx.strokeStyle = this.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 8; i++) {
+        const a = (Math.PI * 2 / 8) * i + Math.PI / 8;
+        const px = Math.cos(a) * s;
+        const py = Math.sin(a) * s;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      // 警示条纹与脉动核心
+      ctx.fillStyle = '#221111';
+      ctx.fillRect(-s * 0.55, -s * 0.16, s * 1.1, s * 0.32);
+      ctx.fillStyle = pulse > 0.5 ? '#ffdd44' : '#ff5522';
+      ctx.beginPath();
+      ctx.arc(0, 0, s * (0.28 + pulse * 0.12), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (this.type === 'ice') {
+      // 寒冰晶簇（六芒冰棱）
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      ctx.rotate(this._animPhase * 0.12);
+      const s = this.radius;
+      ctx.fillStyle = flash ? '#ffffff' : this.fill;
+      ctx.strokeStyle = this.color;
+      ctx.lineWidth = 1.8;
+      ctx.beginPath();
+      for (let i = 0; i < 12; i++) {
+        const a = (Math.PI * 2 / 12) * i;
+        const r = i % 2 === 0 ? s : s * 0.48;
+        const px = Math.cos(a) * r;
+        const py = Math.sin(a) * r;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,255,255,0.45)';
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 0.25, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (this.type === 'barrier') {
+      // 脉冲力场柱（六边形能量塔 + 呼吸护盾环）
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      const s = this.radius;
+      ctx.strokeStyle = this.color;
+      ctx.globalAlpha = 0.25 + pulse * 0.25;
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.arc(0, 0, s * (1.15 + pulse * 0.1), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = flash ? '#ccffff' : this.fill;
+      ctx.strokeStyle = this.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      for (let i = 0; i < 6; i++) {
+        const a = (Math.PI * 2 / 6) * i;
+        const px = Math.cos(a) * s * 0.88;
+        const py = Math.sin(a) * s * 0.88;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = '#aaffff';
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 0.28, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    } else if (this.type === 'gravity') {
+      // 引力畸变核（深紫旋涡 + 双轨道环）
+      ctx.save();
+      ctx.translate(this.x, this.y);
+      const s = this.radius;
+      ctx.strokeStyle = this.color;
+      ctx.globalAlpha = 0.22 + pulse * 0.2;
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, 0, s * (1.35 - pulse * 0.18), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+      ctx.fillStyle = flash ? '#eeccff' : this.fill;
+      ctx.strokeStyle = this.color;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(0, 0, s * 0.78, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      // 旋转轨道点
+      const oa = this._animPhase * 1.4;
+      ctx.fillStyle = '#ffffff';
+      ctx.beginPath();
+      ctx.arc(Math.cos(oa) * s * 0.52, Math.sin(oa) * s * 0.52, 2.5, 0, Math.PI * 2);
+      ctx.arc(Math.cos(oa + Math.PI) * s * 0.52, Math.sin(oa + Math.PI) * s * 0.52, 2.5, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     } else {

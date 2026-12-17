@@ -3751,6 +3751,15 @@ class Enemy {
       case 'boss_elementLord': this._drawBossElementLord(ctx, color); break;
       case 'boss_hiveMother': this._drawBossHiveMother(ctx, color); break;
       case 'boss_timeLord': this._drawBossTimeLord(ctx, color); break;
+      case 'boss_ironTitan': this._drawBossIronTitan(ctx, color); break;
+      case 'boss_valkyrieMech': this._drawBossValkyrieMech(ctx, color); break;
+      // v3.2 星域机兵军团（纯矢量零分配轮廓）
+      case 'mechTrooper':   this._drawMechUnit(ctx, color, 'trooper'); break;
+      case 'mechAegis':     this._drawMechUnit(ctx, color, 'aegis'); break;
+      case 'mechStriker':   this._drawMechUnit(ctx, color, 'striker'); break;
+      case 'mechSniper':    this._drawMechUnit(ctx, color, 'sniper'); break;
+      case 'mechCarrier':   this._drawMechUnit(ctx, color, 'carrier'); break;
+      case 'mechBerserker': this._drawMechUnit(ctx, color, 'berserker'); break;
       // 30种新敌人绘制
       case 'fireElement':   this._drawElement(ctx, color, '#ff6600'); break;
       case 'iceElement':    this._drawElement(ctx, color, '#88ddff'); break;
@@ -6185,6 +6194,151 @@ class Enemy {
     ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(phase) * r * 0.38, Math.sin(phase) * r * 0.38);
     ctx.moveTo(0, 0); ctx.lineTo(Math.cos(-phase * 0.5) * r * 0.24, Math.sin(-phase * 0.5) * r * 0.24); ctx.stroke();
     ctx.fillStyle = '#fff0a8'; ctx.beginPath(); ctx.arc(0, 0, r * 0.1, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // v3.2 机甲敌人专属轮廓（双肩甲 + 发光目镜 + 机械躯干，纯矢量零分配）
+  _drawMechUnit(ctx, color, style) {
+    const r = this.size;
+    const pulse = 0.5 + 0.5 * Math.sin((this.moveTimer || 0) * 0.008);
+    // 主装甲躯干（八边形机甲胸甲）
+    ctx.fillStyle = '#242b38';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.45, -r * 0.78);
+    ctx.lineTo(r * 0.45, -r * 0.78);
+    ctx.lineTo(r * 0.76, -r * 0.2);
+    ctx.lineTo(r * 0.52, r * 0.78);
+    ctx.lineTo(-r * 0.52, r * 0.78);
+    ctx.lineTo(-r * 0.76, -r * 0.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+
+    // 双肩炮舱 / 护肩甲
+    ctx.fillStyle = color;
+    if (style === 'aegis') {
+      // 重盾机人：前置弧形能量护盾
+      ctx.strokeStyle = '#88eeff';
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(0, r * 0.12, r * 1.02, Math.PI * 0.18, Math.PI * 0.82);
+      ctx.stroke();
+      ctx.fillRect(-r * 0.92, -r * 0.45, r * 0.32, r * 0.75);
+      ctx.fillRect(r * 0.60, -r * 0.45, r * 0.32, r * 0.75);
+    } else if (style === 'sniper') {
+      // 磁轨狙击机：长轨炮管 + 瞄准环
+      ctx.fillRect(-r * 0.14, 0, r * 0.28, r * 1.25);
+      ctx.strokeStyle = '#ff99ff';
+      ctx.lineWidth = 1.2;
+      ctx.beginPath();
+      ctx.arc(0, r * 1.1, r * 0.24, 0, Math.PI * 2);
+      ctx.stroke();
+    } else if (style === 'striker') {
+      // 突袭机甲：前掠利刃翼
+      ctx.beginPath();
+      ctx.moveTo(-r * 0.65, -r * 0.3); ctx.lineTo(-r * 1.15, r * 0.55); ctx.lineTo(-r * 0.55, r * 0.35); ctx.closePath(); ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(r * 0.65, -r * 0.3); ctx.lineTo(r * 1.15, r * 0.55); ctx.lineTo(r * 0.55, r * 0.35); ctx.closePath(); ctx.fill();
+    } else if (style === 'carrier') {
+      // 蜂巢机母：两侧无人机停机坪
+      ctx.fillRect(-r * 1.05, -r * 0.35, r * 0.34, r * 0.85);
+      ctx.fillRect(r * 0.71, -r * 0.35, r * 0.34, r * 0.85);
+      ctx.fillStyle = '#aaffee';
+      ctx.fillRect(-r * 0.96, -r * 0.1, r * 0.16, r * 0.35);
+      ctx.fillRect(r * 0.80, -r * 0.1, r * 0.16, r * 0.35);
+    } else if (style === 'berserker') {
+      // 狂暴熔炉机：双熔炉肩罐 + 过热核心
+      ctx.fillStyle = pulse > 0.5 ? '#ffaa33' : '#ff3322';
+      ctx.beginPath(); ctx.arc(-r * 0.78, -r * 0.1, r * 0.32, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(r * 0.78, -r * 0.1, r * 0.32, 0, Math.PI * 2); ctx.fill();
+    } else {
+      // 脉冲机兵：标准双脉冲臂
+      ctx.fillRect(-r * 0.92, -r * 0.22, r * 0.25, r * 0.82);
+      ctx.fillRect(r * 0.67, -r * 0.22, r * 0.25, r * 0.82);
+    }
+
+    // 发光机械目镜 + 胸口反应堆
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(-r * 0.34, -r * 0.42, r * 0.68, r * 0.16);
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(0, r * 0.18, r * (0.2 + pulse * 0.07), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // v3.2 机甲首领：钢铁泰坦·零式（双肩巨炮 + 重装胸甲 + 反应堆核心）
+  _drawBossIronTitan(ctx, color) {
+    const r = this.size;
+    const pulse = 0.5 + 0.5 * Math.sin((this.moveTimer || 0) * 0.006);
+    // 双肩巨炮台
+    ctx.fillStyle = '#333b48';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(2, r * 0.06);
+    ctx.fillRect(-r * 1.06, -r * 0.55, r * 0.4, r * 1.15);
+    ctx.strokeRect(-r * 1.06, -r * 0.55, r * 0.4, r * 1.15);
+    ctx.fillRect(r * 0.66, -r * 0.55, r * 0.4, r * 1.15);
+    ctx.strokeRect(r * 0.66, -r * 0.55, r * 0.4, r * 1.15);
+    // 主机甲重装躯干
+    ctx.fillStyle = '#1f2530';
+    ctx.beginPath();
+    ctx.moveTo(-r * 0.55, -r * 0.88);
+    ctx.lineTo(r * 0.55, -r * 0.88);
+    ctx.lineTo(r * 0.78, -r * 0.1);
+    ctx.lineTo(r * 0.48, r * 0.88);
+    ctx.lineTo(-r * 0.48, r * 0.88);
+    ctx.lineTo(-r * 0.78, -r * 0.1);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // 红色目镜条与脉动熔炉核
+    ctx.fillStyle = '#ffdd66';
+    ctx.fillRect(-r * 0.42, -r * 0.52, r * 0.84, r * 0.16);
+    ctx.fillStyle = pulse > 0.5 ? '#ffaa33' : '#ff5522';
+    ctx.beginPath();
+    ctx.arc(0, r * 0.14, r * (0.24 + pulse * 0.06), 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // v3.2 机甲首领：炽天使机神（展开能量光翼 + 菱形装甲核）
+  _drawBossValkyrieMech(ctx, color) {
+    const r = this.size;
+    const wing = Math.sin((this.moveTimer || 0) * 0.005) * r * 0.12;
+    // 两侧展开能量光翼（三羽片）
+    ctx.fillStyle = 'rgba(238,85,255,0.34)';
+    ctx.strokeStyle = color;
+    ctx.lineWidth = Math.max(1.8, r * 0.05);
+    for (let side = -1; side <= 1; side += 2) {
+      ctx.beginPath();
+      ctx.moveTo(side * r * 0.4, -r * 0.35);
+      ctx.lineTo(side * r * 1.25, -r * 0.75 + wing);
+      ctx.lineTo(side * r * 1.05, r * 0.25 + wing * 0.5);
+      ctx.lineTo(side * r * 0.42, r * 0.35);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+    }
+    // 流线型机神主干
+    ctx.fillStyle = '#251a36';
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.98);
+    ctx.lineTo(r * 0.55, -r * 0.2);
+    ctx.lineTo(r * 0.38, r * 0.88);
+    ctx.lineTo(0, r * 0.62);
+    ctx.lineTo(-r * 0.38, r * 0.88);
+    ctx.lineTo(-r * 0.55, -r * 0.2);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    // 冠冕目镜 + 核心菱晶
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(0, -r * 0.28);
+    ctx.lineTo(r * 0.2, 0);
+    ctx.lineTo(0, r * 0.28);
+    ctx.lineTo(-r * 0.2, 0);
+    ctx.closePath();
+    ctx.fill();
   }
 
   _drawTurret(ctx, color) {

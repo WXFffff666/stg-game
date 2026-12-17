@@ -23,7 +23,10 @@ export type ArenaId =
   | 'ionStorm'
   | 'gravityWell'
   | 'salvageField'
-  | 'blackout';
+  | 'blackout'
+  | 'solarFlare'
+  | 'quantumRift'
+  | 'mechSiege';
 
 /** 一个 Arena 场景的完整声明。 */
 export interface ArenaSpec {
@@ -171,6 +174,57 @@ export const ARENA_SPECS: Record<ArenaId, ArenaSpec> = {
     durationMs: 18_000,
     weight: 2,
     minElapsedMs: 300_000,
+  },
+  solarFlare: {
+    id: 'solarFlare',
+    label: '☀️ 太阳耀斑',
+    description: '高能辐射加快节奏，敌人变脆但攻势更猛，掉落大增',
+    color: '#ffaa33',
+    backgroundTint: 'rgba(180,80,20,0.24)',
+    enemyHpMultiplier: 0.85,
+    spawnRateMultiplier: 1.35,
+    enemyBulletSpeedMultiplier: 1.2,
+    dropMultiplier: 1.8,
+    xpMultiplier: 1.5,
+    timeScale: 1.12,
+    playerDamageMultiplier: 1.35,
+    durationMs: 20_000,
+    weight: 3,
+    minElapsedMs: 90_000,
+  },
+  quantumRift: {
+    id: 'quantumRift',
+    label: '🌀 量子裂隙',
+    description: '敌弹减速便于擦弹充能，敌潮加密且经验暴涨',
+    color: '#33ffee',
+    backgroundTint: 'rgba(20,110,140,0.24)',
+    enemyHpMultiplier: 1.1,
+    spawnRateMultiplier: 1.5,
+    enemyBulletSpeedMultiplier: 0.72,
+    dropMultiplier: 1.3,
+    xpMultiplier: 2.2,
+    timeScale: 0.92,
+    playerDamageMultiplier: 1.0,
+    durationMs: 22_000,
+    weight: 3,
+    minElapsedMs: 150_000,
+  },
+  mechSiege: {
+    id: 'mechSiege',
+    label: '🤖 机甲围城',
+    description: '重装机兵集群压境，生命厚重但金币收益极高',
+    color: '#ff6644',
+    backgroundTint: 'rgba(120,35,35,0.25)',
+    enemyHpMultiplier: 1.55,
+    spawnRateMultiplier: 1.25,
+    enemyBulletSpeedMultiplier: 1.1,
+    dropMultiplier: 2.4,
+    xpMultiplier: 1.7,
+    timeScale: 1.0,
+    playerDamageMultiplier: 1.15,
+    durationMs: 24_000,
+    weight: 3,
+    minElapsedMs: 210_000,
   },
 };
 

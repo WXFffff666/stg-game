@@ -161,6 +161,16 @@
       <div class="hud-weapon-grid" id="weapon-grid"></div>
       <div class="hud-weapon-passive-row" id="weapon-passive-row"></div>
     </div>
+    <!-- v3.2 相位冲刺 & 过载爆发操作条 -->
+    <div class="hud-tactical-bar" id="hud-tactical-bar">
+      <button type="button" class="hud-tactical-btn hud-dash-btn" id="hud-dash-btn" title="相位冲刺 (Space / Shift)">
+        <span id="hud-dash-label">💨 冲刺 [Space]</span>
+      </button>
+      <button type="button" class="hud-tactical-btn hud-overdrive-btn" id="hud-overdrive-btn" title="过载爆发 (X)">
+        <span class="hud-overdrive-fill" id="hud-overdrive-fill"></span>
+        <span class="hud-overdrive-label" id="hud-overdrive-label">过载 0%</span>
+      </button>
+    </div>
   </div>
 
   <!-- Toast -->
@@ -236,7 +246,7 @@
     <button class="menu-btn" id="btn-howto">操作说明</button>
     <div class="menu-footer">
       <div id="menu-version-info"></div>
-      <div class="menu-hint">💡 P/ESC 暂停 · F11 全屏 · F 融合 · I 背包 · 1-6 聚焦武器</div>
+      <div class="menu-hint">💡 Space 冲刺 · X 过载 · P/ESC 暂停 · F 融合 · 1-6 聚焦武器</div>
     </div>
   </div>
 
@@ -251,8 +261,8 @@
   <!-- Character Select (角色选择) -->
   <div class="menu-screen" id="character-select-screen" style="display:none">
     <h1>选择战机</h1>
-    <div class="subtitle">选择角色</div>
-    <div id="character-select" style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;max-width:440px;padding:20px"></div>
+    <div class="subtitle">9 架星域战机 · 专属特性与属性加成</div>
+    <div id="character-select" style="display:flex;flex-wrap:wrap;gap:12px;justify-content:center;max-width:680px;max-height:62vh;overflow-y:auto;padding:16px"></div>
     <button class="menu-btn" id="btn-back-from-char" style="margin-top:16px">返回</button>
   </div>
 

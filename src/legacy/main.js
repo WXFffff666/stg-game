@@ -327,27 +327,35 @@ let waveShopLastWave = 0;
   function _applyChallengeRules() {
     if (!selectedChallenge || !selectedChallenge.rules) return;
     var rules = selectedChallenge.rules;
-    // 应用武器槽限制
-    if (rules.weaponSlots !== undefined && weaponManager) {
-      weaponManager.maxWeaponSlots = Math.min(weaponManager.maxWeaponSlots, rules.weaponSlots);
-    }
-    // 应用属性乘数
+    // 应用属性乘数（修复 v3.2：兼容全部挑战规则键，且通过 modifier/baseStats 写入防止 recalculateStats 覆盖）
     if (playerEntity) {
-      if (rules.hpMultiplier !== undefined) {
-        playerEntity.maxHp = Math.floor(playerEntity.maxHp * rules.hpMultiplier);
-        playerEntity.hp = playerEntity.maxHp;
+      var hpMul = rules.hpMultiplier !== undefined ? rules.hpMultiplier : rules.hpMult;
+      if (hpMul !== undefined && hpMul > 0 && hpMul !== 1) {
+        playerEntity.applyStatModifiers([{ stat: 'hp', op: 'multiply', value: hpMul - 1 }]);
       }
-      if (rules.attackMultiplier !== undefined) {
-        playerEntity.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: rules.attackMultiplier - 1 }]);
+      var atkMul = rules.attackMultiplier !== undefined ? rules.attackMultiplier : rules.damageMult;
+      if (atkMul !== undefined && atkMul !== 1) {
+        playerEntity.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: atkMul - 1 }]);
       }
-      if (rules.speedMultiplier !== undefined) {
-        playerEntity.applyStatModifiers([{ stat: 'speed', op: 'multiply', value: rules.speedMultiplier - 1 }]);
+      var spdMul = rules.speedMultiplier !== undefined ? rules.speedMultiplier : rules.playerSpeedMult;
+      if (spdMul !== undefined && spdMul !== 1) {
+        playerEntity.applyStatModifiers([{ stat: 'speed', op: 'multiply', value: spdMul - 1 }]);
       }
       if (rules.defense !== undefined) {
-        playerEntity.stats.defense = rules.defense;
+        playerEntity.applyStatModifiers([{ stat: 'defense', op: 'set', value: rules.defense }]);
       }
       if (rules.regenPerSec !== undefined) {
         playerEntity._challengeRegen = rules.regenPerSec;
+      }
+      if (rules.passiveDamageBonus !== undefined) {
+        playerEntity.applyStatModifiers([{ stat: 'attack', op: 'multiply', value: rules.passiveDamageBonus - 1 }]);
+      }
+      if (rules.skillEffectBonus !== undefined) {
+        playerEntity._challengeSkillBonus = rules.skillEffectBonus;
+      }
+      if (typeof playerEntity._recalculateStats === 'function') {
+        playerEntity._recalculateStats();
+        playerEntity.hp = playerEntity.maxHp;
       }
     }
     // 应用时间缩放
@@ -361,6 +369,12 @@ let waveShopLastWave = 0;
     if (rules.enemyCountMultiplier !== undefined) {
       game.__enemyCountMultiplier = rules.enemyCountMultiplier;
     }
+    if (rules.enemyBulletMult !== undefined) {
+      game.__enemyBulletMult = rules.enemyBulletMult;
+    }
+    if (rules.overdriveChargeMult !== undefined) {
+      game.__overdriveChargeMult = rules.overdriveChargeMult;
+    }
     if (rules.dropRateMultiplier !== undefined) {
       game.dropMultiplier = (game.dropMultiplier || 1) * rules.dropRateMultiplier;
     }
@@ -368,6 +382,108 @@ let waveShopLastWave = 0;
       game.xpMultiplier = (game.xpMultiplier || 1) * rules.xpMultiplier;
     }
   }
+
+  // 修复 v3.2：武器槽限制必须在 weaponManager 创建之后调用，避免写入旧实例
+  function _applyChallengeWeaponRules() {
+    if (!selectedChallenge || !selectedChallenge.rules || !weaponManager) return;
+    var rules = selectedChallenge.rules;
+    var slotCap = rules.weaponSlots !== undefined ? rules.weaponSlots : rules.maxWeaponSlots;
+    if (rules.noWeapons) slotCap = 0;
+    if (slotCap !== undefined) {
+      weaponManager.maxWeaponSlots = Math.min(weaponManager.maxWeaponSlots, slotCap);
+      if (slotCap === 0 && Array.isArray(weaponManager.slots)) {
+        weaponManager.slots.length = 0;
+      }
+    }
+  }
+
+  // v3.2 擦弹/冲刺/过载运行时辅助（零每帧分配缓冲）
+  var _grazeScanBuf = [];
+  var _clearBulletBuf = [];
+  var _grazeScanTick = 0;
+  var _hudLastOdPct = -1;
+  var _hudLastOdState = '';
+  var _hudLastDashState = '';
+  var _overdriveAtkMod = null;
+
+  function _clearEnemyBulletsNear(cx, cy, radius) {
+    if (!game || typeof game._getNearbyInRadius !== 'function') return 0;
+    var cleared = 0;
+    var list = game._getNearbyInRadius(cx, cy, radius, 'enemyBullet', _clearBulletBuf);
+    for (var i = 0; i < list.length; i++) {
+      var b = list[i];
+      if (!b || !b.active) continue;
+      if (typeof b._deactivate === 'function') b._deactivate();
+      else {
+        b.active = false;
+        if (typeof game.removeEntity === 'function') game.removeEntity(b);
+      }
+      cleared++;
+    }
+    return cleared;
+  }
+  window.__clearEnemyBulletsNear = _clearEnemyBulletsNear;
+
+  function _getOverdriveChargeMult() {
+    var trait = playerEntity && playerEntity.characterTrait;
+    var m = (trait && trait.grazeChargeMult) ? trait.grazeChargeMult : 1;
+    if (game && game.__overdriveChargeMult) m *= game.__overdriveChargeMult;
+    return m;
+  }
+
+  function triggerPhaseDash() {
+    if (!window.grazeOverdrive || !playerEntity || !playerEntity.active) return false;
+    if (game.scene !== cfg.SCENES.GAMEPLAY || game.isPaused) return false;
+    var trait = playerEntity.characterTrait;
+    var cdMult = (trait && trait.dashCooldownMult) ? trait.dashCooldownMult : 1;
+    if (!window.grazeOverdrive.tryDash({ cooldownMult: cdMult })) return false;
+
+    // 朝指针方向突进一段距离（若已贴近指针则向前突进）
+    var dx = (game.mouseX || playerEntity.x) - playerEntity.x;
+    var dy = (game.mouseY || playerEntity.y) - playerEntity.y;
+    var dist = Math.sqrt(dx * dx + dy * dy);
+    var dashDist = 92;
+    var ux = dist > 6 ? dx / dist : 0;
+    var uy = dist > 6 ? dy / dist : -1;
+    var r = playerEntity.hitboxRadius || 8;
+    playerEntity.x = Math.max(r, Math.min(game.width - r, playerEntity.x + ux * dashDist));
+    playerEntity.y = Math.max(r, Math.min(game.height - r, playerEntity.y + uy * dashDist));
+    playerEntity.invincibleTimer = Math.max(playerEntity.invincibleTimer || 0, 320);
+
+    var cleared = _clearEnemyBulletsNear(playerEntity.x, playerEntity.y, window.grazeOverdrive.tuning.dashClearRadius);
+    if (cleared > 0) {
+      window.grazeOverdrive.onDashClear(cleared, { chargeMult: _getOverdriveChargeMult() });
+    }
+    if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(playerEntity.x, playerEntity.y, {
+        count: 10, speed: 180, life: 240,
+        colors: [playerEntity.characterColor || '#44ddff', '#ffffff'], size: 2.5,
+      });
+    }
+    if (window.audio && typeof window.audio.playPickup === 'function') window.audio.playPickup();
+    return true;
+  }
+
+  function triggerOverdriveBurst() {
+    if (!window.grazeOverdrive || !playerEntity || !playerEntity.active) return false;
+    if (game.scene !== cfg.SCENES.GAMEPLAY || game.isPaused) return false;
+    var trait = playerEntity.characterTrait;
+    var durMult = (trait && trait.overdriveDurationMult) ? trait.overdriveDurationMult : 1;
+    if (!window.grazeOverdrive.tryOverdrive({ durationMult: durMult })) return false;
+
+    playerEntity.invincibleTimer = Math.max(playerEntity.invincibleTimer || 0, 750);
+    _clearEnemyBulletsNear(playerEntity.x, playerEntity.y, window.grazeOverdrive.tuning.overdriveClearRadius);
+    if (window.ParticleSystem) {
+      window.ParticleSystem.screenFlash('rgba(255,220,90,0.26)', 260);
+      window.ParticleSystem.damageNumber(playerEntity.x, playerEntity.y - 44, '⚡ 过载爆发!', '#ffdd55');
+      window.ParticleSystem.explosion(playerEntity.x, playerEntity.y, 'large');
+    }
+    if (typeof game.addShake === 'function') game.addShake(6);
+    if (window.audio && typeof window.audio.playLevelUp === 'function') window.audio.playLevelUp();
+    return true;
+  }
+  window.__triggerPhaseDash = triggerPhaseDash;
+  window.__triggerOverdriveBurst = triggerOverdriveBurst;
 
   // ============ 初始化 ============
   function init() {
@@ -827,15 +943,29 @@ let waveShopLastWave = 0;
       }
     });
 
-    // T39: F2 快捷键切换性能面板(独立于上方对局内按键,任何场景可用)
+    // T39: F2 快捷键切换性能面板 + v3.2 Space/Shift 相位冲刺 & X 过载爆发
     document.addEventListener('keydown', (e) => {
       if (e.key === 'F2') {
         e.preventDefault();
         if (typeof window._setPerfPanelVisible === 'function') {
           window._setPerfPanelVisible(!window._perfPanelOn);
         }
+      } else if (e.code === 'Space' || e.key === 'Shift') {
+        if (game && game.scene === cfg.SCENES.GAMEPLAY && !game.isPaused) {
+          e.preventDefault();
+          triggerPhaseDash();
+        }
+      } else if (e.key === 'x' || e.key === 'X') {
+        if (game && game.scene === cfg.SCENES.GAMEPLAY && !game.isPaused) {
+          e.preventDefault();
+          triggerOverdriveBurst();
+        }
       }
     });
+    var dashBtn = document.getElementById('hud-dash-btn');
+    if (dashBtn) dashBtn.addEventListener('click', function () { triggerPhaseDash(); });
+    var odBtn = document.getElementById('hud-overdrive-btn');
+    if (odBtn) odBtn.addEventListener('click', function () { triggerOverdriveBurst(); });
   }
 
   // ============ 局内商店 UI ============
@@ -2774,7 +2904,14 @@ let waveShopLastWave = 0;
     _applyShopPermanentUpgrades(playerEntity);
 
     // G5: 应用挑战模式规则
+    game.__enemyBulletMult = 1;
+    game.__overdriveChargeMult = 1;
     _applyChallengeRules();
+    if (window.grazeOverdrive) window.grazeOverdrive.reset();
+    _overdriveAtkMod = null;
+    _hudLastOdPct = -1;
+    _hudLastOdState = '';
+    _hudLastDashState = '';
 
     // 重置本局的击败 Boss 标志
     bossDefeatedThisRun = false;
@@ -2793,13 +2930,16 @@ let waveShopLastWave = 0;
     skillManager._isChoosing = false;
     weaponManager = new window.WeaponManager(playerEntity);
     window.weaponManager = weaponManager;
-    // 装备配置武器(首把武器通过 setWeapon,其余通过 addWeaponToSlot)
-    var loadoutWeapons = (typeof loadoutWeaponIds !== 'undefined' && loadoutWeaponIds.length > 0)
-      ? loadoutWeaponIds : ['normal'];
-    weaponManager.setWeapon(loadoutWeapons[0]);
-    for (var wi = 1; wi < loadoutWeapons.length; wi++) {
-      var emptyIdx = weaponManager._findEmptySlot();
-      if (emptyIdx >= 0) weaponManager.addWeaponToSlot(loadoutWeapons[wi], emptyIdx);
+    _applyChallengeWeaponRules();
+    // 装备配置武器(若挑战规则禁止武器则跳过)
+    if (weaponManager.maxWeaponSlots > 0) {
+      var loadoutWeapons = (typeof loadoutWeaponIds !== 'undefined' && loadoutWeaponIds.length > 0)
+        ? loadoutWeaponIds : ['normal'];
+      weaponManager.setWeapon(loadoutWeapons[0]);
+      for (var wi = 1; wi < loadoutWeapons.length && wi < weaponManager.maxWeaponSlots; wi++) {
+        var emptyIdx = weaponManager._findEmptySlot();
+        if (emptyIdx >= 0) weaponManager.addWeaponToSlot(loadoutWeapons[wi], emptyIdx);
+      }
     }
     // 图鉴: 发现初始武器
     if (window.CodexProgressManager) {
@@ -3363,6 +3503,76 @@ let waveShopLastWave = 0;
     // 击杀处调用 onKill 蓄能，这里负责衰减 —— 断手后压力自然回到基线。
     if (window.frenzy) {
       try { window.frenzy.tick(dt * 1000); } catch (e) { /* 手感层异常不得影响战斗 */ }
+    }
+
+    // v3.2 擦弹与过载冲刺推进 + 空间网格擦弹判定（每 2 帧节流、零分配）
+    if (window.grazeOverdrive && playerEntity && playerEntity.active) {
+      try {
+        window.grazeOverdrive.tick(dt * 1000);
+        var _goFx = window.grazeOverdrive.effects();
+        // 过载攻击力动态乘算（进入挂载、结束卸载）
+        if (_goFx.isOverdrive && !_overdriveAtkMod) {
+          _overdriveAtkMod = { stat: 'attack', op: 'multiply', value: _goFx.attackMultiplier - 1 };
+          playerEntity._addModifier(_overdriveAtkMod);
+        } else if (!_goFx.isOverdrive && _overdriveAtkMod) {
+          playerEntity._removeModifier(_overdriveAtkMod);
+          _overdriveAtkMod = null;
+        }
+        // 擦弹检测（仅在非无敌、每 2 帧扫描近身敌弹）
+        _grazeScanTick++;
+        if (_grazeScanTick >= 2 && typeof game._getNearbyInRadius === 'function') {
+          _grazeScanTick = 0;
+          var _pTrait = playerEntity.characterTrait;
+          var _gPad = window.grazeOverdrive.tuning.grazeRadiusPadding * ((_pTrait && _pTrait.grazeRadiusMult) || 1);
+          var _gRad = (playerEntity.hitboxRadius || 8) + _gPad;
+          var _hitR = playerEntity.hitboxRadius || 8;
+          var _nearB = game._getNearbyInRadius(playerEntity.x, playerEntity.y, _gRad, 'enemyBullet', _grazeScanBuf);
+          for (var _gi = 0; _gi < _nearB.length; _gi++) {
+            var _eb = _nearB[_gi];
+            if (!_eb || !_eb.active || _eb._grazed) continue;
+            var _gdx = _eb.x - playerEntity.x;
+            var _gdy = _eb.y - playerEntity.y;
+            var _gd2 = _gdx * _gdx + _gdy * _gdy;
+            var _minR = _hitR + (_eb.hitRadius || 4);
+            if (_gd2 >= _minR * _minR && _gd2 <= _gRad * _gRad) {
+              _eb._grazed = true;
+              var _gr = window.grazeOverdrive.onGraze({ chargeMult: _getOverdriveChargeMult() });
+              playerEntity._grazeFlashTimer = 0.22;
+              game.score = (game.score || 0) + 15;
+              if (_pTrait && _pTrait.grazeShieldGain && playerEntity.maxShield > 0) {
+                playerEntity.shield = Math.min(playerEntity.maxShield, playerEntity.shield + _pTrait.grazeShieldGain);
+              }
+              if (_gr.readyNow && window.ParticleSystem) {
+                window.ParticleSystem.damageNumber(playerEntity.x, playerEntity.y - 36, '⚡ 过载就绪 [X]', '#66ffee');
+              }
+            }
+          }
+        }
+        // HUD 冲刺/过载按钮差量同步（值不变不写 DOM）
+        var _odPct = Math.round(_goFx.meterRatio * 100);
+        var _odSt = _goFx.isOverdrive ? 'active' : (_goFx.ready ? 'ready' : 'charge');
+        if (_odPct !== _hudLastOdPct || _odSt !== _hudLastOdState) {
+          _hudLastOdPct = _odPct;
+          _hudLastOdState = _odSt;
+          var _odBtn = document.getElementById('hud-overdrive-btn');
+          var _odFill = document.getElementById('hud-overdrive-fill');
+          var _odLbl = document.getElementById('hud-overdrive-label');
+          if (_odFill) _odFill.style.width = (_goFx.isOverdrive ? 100 : _odPct) + '%';
+          if (_odLbl) _odLbl.textContent = _goFx.isOverdrive ? '⚡ 过载中' : (_goFx.ready ? '⚡ 爆发 [X]' : ('过载 ' + _odPct + '%'));
+          if (_odBtn) {
+            _odBtn.classList.toggle('is-ready', _goFx.ready);
+            _odBtn.classList.toggle('is-active', _goFx.isOverdrive);
+          }
+        }
+        var _dashSt = _goFx.dashCooldownRatio <= 0 ? 'ready' : String(Math.ceil(window.grazeOverdrive.getState().dashCooldownMs / 100));
+        if (_dashSt !== _hudLastDashState) {
+          _hudLastDashState = _dashSt;
+          var _dBtn = document.getElementById('hud-dash-btn');
+          var _dLbl = document.getElementById('hud-dash-label');
+          if (_dBtn) _dBtn.classList.toggle('is-cooling', _dashSt !== 'ready');
+          if (_dLbl) _dLbl.textContent = _dashSt === 'ready' ? '💨 冲刺 [Space]' : ('冲刺 ' + (Number(_dashSt) / 10).toFixed(1) + 's');
+        }
+      } catch (e) { /* 擦弹/过载异常不得影响主循环 */ }
     }
 
     // Arena（局内多场景交互）：纯函数在 src/data/arena.ts。
@@ -4208,6 +4418,12 @@ let waveShopLastWave = 0;
 
     // 杀潮蓄能 + 升档反馈（割草节奏层）
     // 只读 game.frenzy 的返回值，不反向改杀潮内部状态 —— 层次单向。
+    if (window.grazeOverdrive) {
+      try {
+        var _gk = enemy.isBoss ? 'boss' : (enemy.isElite || enemy.isMidBoss ? 'elite' : 'normal');
+        window.grazeOverdrive.onKill(_gk, { chargeMult: _getOverdriveChargeMult() });
+      } catch (e) { /* ignore */ }
+    }
     if (window.frenzy) {
       try {
         var _fk = enemy.isBoss ? 'boss' : (enemy.isElite || enemy.isMidBoss ? 'elite' : 'normal');

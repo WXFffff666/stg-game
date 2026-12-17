@@ -5,10 +5,24 @@ import { applyBalancePatch } from './balance';
 import { applyContentExtension } from './content-ext';
 import { registerI18n } from './i18n';
 import { applyMassContentExtension } from './mass-content-ext';
+import { applyV32Expansion } from './v32-expansion';
 import { applyPerfExtension } from './perf-ext';
 import { computeDifficulty, tuningFromBalance } from '../data/difficulty';
 import { computePower } from '../data/power-score';
 import { SceneStack } from '../data/scene-stack';
+import {
+  applyDashBulletClear,
+  applyGraze,
+  applyOverdriveKill,
+  createGrazeOverdriveState,
+  DEFAULT_GRAZE_OVERDRIVE_TUNING,
+  grazeOverdriveEffects,
+  tickGrazeOverdrive,
+  tryActivateOverdrive,
+  tryPhaseDash,
+  type GrazeOverdriveEffects,
+  type GrazeOverdriveState,
+} from '../data/graze-overdrive';
 import {
   arenaEffects,
   createArenaState,
@@ -42,6 +56,7 @@ export function bootstrapEngine(): void {
   applyBalancePatch();
   applyContentExtension();
   applyMassContentExtension();
+  applyV32Expansion();
   applyPerfExtension();
   patchVisibilityReset();
   patchWeaponMissileCap();
@@ -51,6 +66,75 @@ export function bootstrapEngine(): void {
   installFrenzyCurve();
   installSceneStack();
   installArena();
+  installGrazeOverdrive();
+}
+
+/**
+ * 把擦弹与过载冲刺系统挂到 window，供 legacy main.js 与 player.ts 调用。
+ */
+function installGrazeOverdrive(): void {
+  const w = window as StgWindow & {
+    grazeOverdrive?: {
+      onGraze: (opts?: { chargeMult?: number }) => { energyGain: number; readyNow: boolean; state: GrazeOverdriveState };
+      onKill: (kind?: 'normal' | 'elite' | 'boss', opts?: { chargeMult?: number }) => { readyNow: boolean };
+      onDashClear: (count: number, opts?: { chargeMult?: number }) => { readyNow: boolean };
+      addEnergy: (amount: number) => { readyNow: boolean };
+      tryDash: (opts?: { cooldownMult?: number }) => boolean;
+      tryOverdrive: (opts?: { durationMult?: number; force?: boolean }) => boolean;
+      tick: (dtMs: number) => { endedOverdrive: boolean; dashReadyNow: boolean };
+      getState: () => GrazeOverdriveState;
+      effects: () => GrazeOverdriveEffects;
+      tuning: typeof DEFAULT_GRAZE_OVERDRIVE_TUNING;
+      reset: () => void;
+    };
+  };
+  if (w.grazeOverdrive) return;
+
+  let state = createGrazeOverdriveState();
+  w.grazeOverdrive = {
+    onGraze(opts) {
+      const res = applyGraze(state, opts);
+      state = res.state;
+      return { energyGain: res.energyGain, readyNow: res.readyNow, state };
+    },
+    onKill(kind = 'normal', opts) {
+      const res = applyOverdriveKill(state, kind, opts);
+      state = res.state;
+      return { readyNow: res.readyNow };
+    },
+    onDashClear(count, opts) {
+      const res = applyDashBulletClear(state, count, opts);
+      state = res.state;
+      return { readyNow: res.readyNow };
+    },
+    addEnergy(amount) {
+      const add = Math.max(0, Number(amount) || 0);
+      if (add <= 0 || state.overdriveActiveMs > 0) return { readyNow: false };
+      const wasReady = state.meter >= DEFAULT_GRAZE_OVERDRIVE_TUNING.maxMeter;
+      const meter = Math.min(DEFAULT_GRAZE_OVERDRIVE_TUNING.maxMeter, state.meter + add);
+      state = { ...state, meter };
+      return { readyNow: !wasReady && meter >= DEFAULT_GRAZE_OVERDRIVE_TUNING.maxMeter };
+    },
+    tryDash(opts) {
+      const res = tryPhaseDash(state, opts);
+      state = res.state;
+      return res.dashed;
+    },
+    tryOverdrive(opts) {
+      const res = tryActivateOverdrive(state, opts);
+      state = res.state;
+      return res.activated;
+    },
+    tick(dtMs) {
+      const res = tickGrazeOverdrive(state, dtMs);
+      state = res.state;
+      return { endedOverdrive: res.endedOverdrive, dashReadyNow: res.dashReadyNow };
+    },
+    getState() { return state; },
+    effects() { return grazeOverdriveEffects(state); },
+    tuning: DEFAULT_GRAZE_OVERDRIVE_TUNING,
+    reset() { state = createGrazeOverdriveState(); },
+  };
 }
 
 /**

@@ -30,6 +30,7 @@ function __deps(): {
   particles: any;
   factionMods: any;
   frenzy: any;
+  grazeOverdrive: any;
   skillManager: any;
   layerBinding: any;
   tryExpandWeaponSlots: any;
@@ -44,6 +45,7 @@ function __deps(): {
     particles: w.ParticleSystem,
     factionMods: w.FACTION_BULLET_MODS,
     frenzy: w.frenzy,
+    grazeOverdrive: w.grazeOverdrive,
     skillManager: w._skillManagerRef,
     layerBinding: w.__layerBinding,
     tryExpandWeaponSlots: w.tryExpandWeaponSlots,
@@ -869,6 +871,15 @@ export class WeaponManager {
       // 最多 +45%，且断手后自动衰减 —— 放大已有 build，不替代 build。
       if ((__deps().frenzy)) {
         try { effectiveFireRate /= (__deps().frenzy).fireRateMul(); } catch (e) { /* ignore */ }
+      }
+      // v3.2 过载爆发：激活期间射速 +35%
+      if ((__deps().grazeOverdrive)) {
+        try {
+          var _goFx = (__deps().grazeOverdrive).effects();
+          if (_goFx && _goFx.fireRateMultiplier > 1) {
+            effectiveFireRate /= _goFx.fireRateMultiplier;
+          }
+        } catch (e) { /* ignore */ }
       }
       // Focus fire trades some coverage for stronger single-target pressure.
       if (this.focusedSlot === i) effectiveFireRate /= 1.3;

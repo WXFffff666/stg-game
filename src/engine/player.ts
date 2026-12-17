@@ -1640,13 +1640,27 @@ export class Player {
     // 吸血光环 on-kill 治疗百分比
     this.characterId = null;
     this.characterColor = null;
+    this.characterTrailColor = null;
+    this.characterTrait = null;
 
     // 引擎拖尾计时器
     this._engineTrailTimer = 0;
     this._engineTrailInterval = 0.14; // 拖尾粒子的间隔秒数
 
-    // 飞船动画的视觉时间累加器
+    // 飞船动画的视觉时间累加器与倾侧角（零分配）
     this._visualTime = 0;
+    this._bankAngle = 0;
+    this._grazeFlashTimer = 0;
+    this._afterimageTimer = 0;
+    this._afterimageCursor = 0;
+    this._afterimages = [
+      { x: 0, y: 0, alpha: 0, bank: 0 },
+      { x: 0, y: 0, alpha: 0, bank: 0 },
+      { x: 0, y: 0, alpha: 0, bank: 0 },
+      { x: 0, y: 0, alpha: 0, bank: 0 },
+      { x: 0, y: 0, alpha: 0, bank: 0 },
+      { x: 0, y: 0, alpha: 0, bank: 0 },
+    ];
 
     // SkillManager 引用(通过 linkSkillManager 设置)
     this._skillManager = null;
@@ -1695,9 +1709,34 @@ export class Player {
       this.y = Math.max(r, Math.min((__deps().game).height - r, this.y));
     }
 
-    // --- 引擎拖尾粒子(移动时生成) ---
+    // --- 引擎拖尾粒子与机身倾侧动效(零分配) ---
     var dx = this.x - prevX;
     var dy = this.y - prevY;
+    var targetBank = Math.max(-0.24, Math.min(0.24, dx * 0.025));
+    this._bankAngle += (targetBank - this._bankAngle) * Math.min(1, dt * 14);
+    if (this._grazeFlashTimer > 0) this._grazeFlashTimer = Math.max(0, this._grazeFlashTimer - dt);
+
+    // 衰减相位冲刺残影，并在冲刺期间写入环形缓冲
+    for (var ai = 0; ai < this._afterimages.length; ai++) {
+      if (this._afterimages[ai].alpha > 0) {
+        this._afterimages[ai].alpha = Math.max(0, this._afterimages[ai].alpha - dt * 3.2);
+      }
+    }
+    var _goCtrl = typeof window !== 'undefined' ? (window as any).grazeOverdrive : null;
+    var _goFx = _goCtrl && typeof _goCtrl.effects === 'function' ? _goCtrl.effects() : null;
+    if (_goFx && _goFx.isDashing) {
+      this._afterimageTimer += dt;
+      if (this._afterimageTimer >= 0.038) {
+        this._afterimageTimer = 0;
+        var slot = this._afterimages[this._afterimageCursor];
+        slot.x = this.x;
+        slot.y = this.y;
+        slot.alpha = 0.55;
+        slot.bank = this._bankAngle;
+        this._afterimageCursor = (this._afterimageCursor + 1) % this._afterimages.length;
+      }
+    }
+
     var moved = Math.sqrt(dx * dx + dy * dy);
     if (moved > 3) {
       this._engineTrailTimer += dt;
@@ -1706,7 +1745,7 @@ export class Player {
         // 在飞船后方生成拖尾(与运动方向相反)
         var trailX = this.x - dx * 0.5 + (Math.random() - 0.5) * 6;
         var trailY = this.y - dy * 0.5 + (Math.random() - 0.5) * 6;
-        (__deps().particles).engineTrail(trailX, trailY, this.factionColor);
+        (__deps().particles).engineTrail(trailX, trailY, this.characterTrailColor || this.factionColor);
       }
     } else {
       this._engineTrailTimer = 0;
@@ -1834,6 +1873,28 @@ export class Player {
   // ====================================================================
 
   draw(ctx: any) {
+    // --- 相位冲刺残影（世界坐标，先于机身绘制）---
+    for (var gi = 0; gi < this._afterimages.length; gi++) {
+      var g = this._afterimages[gi];
+      if (g.alpha <= 0.02) continue;
+      ctx.save();
+      ctx.translate(g.x, g.y);
+      ctx.rotate(g.bank);
+      ctx.globalAlpha = g.alpha * 0.5;
+      ctx.fillStyle = this.characterColor || this.factionColor || '#44ddff';
+      ctx.beginPath();
+      ctx.moveTo(0, -13);
+      ctx.lineTo(-9, 10);
+      ctx.lineTo(0, 6);
+      ctx.lineTo(9, 10);
+      ctx.closePath();
+      ctx.fill();
+      ctx.restore();
+    }
+
+    var _goCtrl = typeof window !== 'undefined' ? (window as any).grazeOverdrive : null;
+    var _goFx = _goCtrl && typeof _goCtrl.effects === 'function' ? _goCtrl.effects() : null;
+
     // 受击无敌：半透明闪烁，不再整架消失
     var invAlpha = 1;
     if (this.invincibleTimer > 0) {
@@ -1843,6 +1904,41 @@ export class Player {
     ctx.save();
     ctx.translate(this.x, this.y);
     ctx.globalAlpha = invAlpha;
+
+    // --- 过载光环 / 过载就绪脉动环 ---
+    if (_goFx && _goFx.isOverdrive) {
+      var odAngle = this._visualTime * 5.2;
+      ctx.strokeStyle = '#ffdd55';
+      ctx.lineWidth = 2.2;
+      ctx.globalAlpha = 0.65;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.hitboxRadius + 16, odAngle, odAngle + Math.PI * 0.75);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, this.hitboxRadius + 16, odAngle + Math.PI, odAngle + Math.PI * 1.75);
+      ctx.stroke();
+      ctx.globalAlpha = invAlpha;
+    } else if (_goFx && _goFx.ready) {
+      var readyPulse = 0.25 + 0.2 * Math.sin(this._visualTime * 7);
+      ctx.strokeStyle = '#66ffee';
+      ctx.lineWidth = 1.5;
+      ctx.globalAlpha = readyPulse;
+      ctx.beginPath();
+      ctx.arc(0, 0, this.hitboxRadius + 13 + Math.sin(this._visualTime * 7) * 2, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = invAlpha;
+    }
+
+    // --- 擦弹电弧瞬闪 ---
+    if (this._grazeFlashTimer > 0) {
+      ctx.strokeStyle = '#88ffff';
+      ctx.lineWidth = 2;
+      ctx.globalAlpha = Math.min(0.85, this._grazeFlashTimer * 4);
+      ctx.beginPath();
+      ctx.arc(0, 0, this.hitboxRadius + 18 * (1 - this._grazeFlashTimer * 3), 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.globalAlpha = invAlpha;
+    }
 
     // --- 暗影隐身视觉(隐身时半透明) ---
     if (this._stealthActive) {
@@ -1880,7 +1976,31 @@ export class Player {
         ctx.stroke();
       }
 
-      ctx.globalAlpha = 1;
+      ctx.globalAlpha = invAlpha;
+    }
+
+    // --- 机身倾侧 + 推进器尾焰 ---
+    ctx.save();
+    if (this._bankAngle) ctx.rotate(this._bankAngle);
+    {
+      var flameLen = 8 + Math.sin(this._visualTime * 28) * 3 + (_goFx && (_goFx.isDashing || _goFx.isOverdrive) ? 7 : 0);
+      ctx.fillStyle = (_goFx && _goFx.isOverdrive) ? '#ffdd55' : (this.characterTrailColor || this.factionColor || '#44ddff');
+      ctx.globalAlpha = 0.72 * invAlpha;
+      ctx.beginPath();
+      ctx.moveTo(-4, 9);
+      ctx.lineTo(0, 10 + flameLen);
+      ctx.lineTo(4, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.8 * invAlpha;
+      ctx.beginPath();
+      ctx.moveTo(-2, 9);
+      ctx.lineTo(0, 9 + flameLen * 0.55);
+      ctx.lineTo(2, 9);
+      ctx.closePath();
+      ctx.fill();
+      ctx.globalAlpha = invAlpha;
     }
 
     // --- 绘制飞船设计 ---
@@ -1898,7 +2018,16 @@ export class Player {
         ctx.closePath();
         ctx.fill();
       }
+      // 战机专属翼尖标识色点
+      if (this.characterColor) {
+        ctx.fillStyle = this.characterColor;
+        ctx.beginPath();
+        ctx.arc(-s * 0.62, s * 0.45, 2.2, 0, Math.PI * 2);
+        ctx.arc(s * 0.62, s * 0.45, 2.2, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
+    ctx.restore();
 
     // --- 无敌环(轻微) ---
     if (this.invincibleTimer > 0) {
@@ -1943,18 +2072,21 @@ export class Player {
   }
 
   /**
-   * 在流派基础属性之上应用角色属性修正。
-   * 角色在流派之前选择,并以乘法方式修正基础属性。
-   * @param {string} characterId - 'vanguard' | 'ironWall' | 'agile'
+   * 在流派基础属性之上应用战机/角色属性修正。
+   * 修复（v3.2）：GAME_CONFIG.CHARACTERS 使用 baseStats 而非 statModifiers，
+   * 此前 `if (!char.statModifiers) return` 导致所有战机选择从未生效。
    */
   applyCharacter(characterId: any) {
-    var char = (__deps().config).CHARACTERS[characterId];
-    if (!char || !char.statModifiers) return;
+    var char = (__deps().config).CHARACTERS && (__deps().config).CHARACTERS[characterId];
+    var mods = char && (char.statModifiers || char.baseStats);
+    if (!char || !mods) return;
 
     this.characterId = characterId;
-    var mods = char.statModifiers;
+    this.characterColor = char.color || null;
+    this.characterTrailColor = char.trailColor || char.color || null;
+    this.characterTrait = char.passiveTrait || null;
 
-    // 对基础属性应用乘法修正
+    // 对基础属性应用乘法修正（攻/血/速/射速）
     if (mods.attack && mods.attack !== 1.0) {
       this._baseStats.attack = (this._baseStats.attack || 1.0) * mods.attack;
     }
@@ -1964,8 +2096,16 @@ export class Player {
     if (mods.speed && mods.speed !== 1.0) {
       this._baseStats.speed = (this._baseStats.speed || (__deps().config).BALANCE.PLAYER_BASE_SPEED) * mods.speed;
     }
+    if (mods.attackSpeed && mods.attackSpeed !== 1.0) {
+      this._baseStats.attackSpeed = (this._baseStats.attackSpeed || 1.0) * mods.attackSpeed;
+    }
+
+    // 加法类属性（暴击/护甲/闪避/弹道/护盾/吸血/冷却）
     if (mods.critRate) {
       this._baseStats.critRate = (this._baseStats.critRate || 0) + mods.critRate;
+    }
+    if (mods.critMult && mods.critMult > 1.5) {
+      this._baseStats.critMult = (this._baseStats.critMult || 1.5) + (mods.critMult - 1.5);
     }
     if (mods.defense) {
       this._baseStats.defense = (this._baseStats.defense || 0) + mods.defense;
@@ -1973,11 +2113,26 @@ export class Player {
     if (mods.dodgeChance) {
       this._baseStats.dodgeChance = (this._baseStats.dodgeChance || 0) + mods.dodgeChance;
     }
+    if (mods.bulletCount) {
+      this._baseStats.bulletCount = (this._baseStats.bulletCount || 0) + mods.bulletCount;
+    }
+    if (mods.shieldAmount) {
+      this._baseStats.shieldAmount = (this._baseStats.shieldAmount || 0) + mods.shieldAmount;
+    }
+    if (mods.shieldRegen) {
+      this._baseStats.shieldRegen = (this._baseStats.shieldRegen || 0) + mods.shieldRegen;
+    }
+    if (mods.lifesteal) {
+      this._baseStats.lifesteal = (this._baseStats.lifesteal || 0) + mods.lifesteal;
+    }
+    if (mods.cooldownReduction) {
+      this._baseStats.cooldownReduction = (this._baseStats.cooldownReduction || 0) + mods.cooldownReduction;
+    }
 
-    // 设置角色颜色色调
-    this.characterColor = char.color;
-
-    this.requestRecalc();
+    // 立即重算并同步开局满血/满盾，避免帧末前血条滞后
+    this._recalculateStats();
+    this.hp = this.maxHp;
+    if (this.maxShield > 0) this.shield = this.maxShield;
   }
 
   /**
@@ -2284,15 +2439,33 @@ export class Player {
     }
     afterShield = amount;
 
-    // 剩余伤害作用于 HP
+    // 剩余伤害作用于 HP（若致命且过载已满 100%，自动触发过载保命）
     if (amount > 0) {
-      this.hp -= amount;
-      this.invincibleTimer = (__deps().config).BALANCE.PLAYER_INVINCIBLE_MS;
+      var _go = typeof window !== 'undefined' ? (window as any).grazeOverdrive : null;
+      if (this.hp - amount <= 0 && _go && typeof _go.effects === 'function' && _go.effects().ready) {
+        var durMult = (this.characterTrait && this.characterTrait.overdriveDurationMult) || 1;
+        if (_go.tryOverdrive({ durationMult: durMult })) {
+          this.hp = 1;
+          this.invincibleTimer = Math.max(this.invincibleTimer || 0, 1200);
+          (__deps().particles).damageNumber(this.x, this.y - 26, '⚡ 过载保命!', '#ffdd55');
+          (__deps().particles).screenFlash('rgba(255,220,90,0.28)', 220);
+          (__deps().game).addShake(7);
+          if (typeof (window as any).__clearEnemyBulletsNear === 'function') {
+            (window as any).__clearEnemyBulletsNear(this.x, this.y, 260);
+          }
+        } else {
+          this.hp -= amount;
+          this.invincibleTimer = (__deps().config).BALANCE.PLAYER_INVINCIBLE_MS;
+        }
+      } else {
+        this.hp -= amount;
+        this.invincibleTimer = (__deps().config).BALANCE.PLAYER_INVINCIBLE_MS;
 
-      // 伤害反馈效果
-      (__deps().particles).damageNumber(this.x, this.y - 20, Math.round(amount), '#ff4444');
-      (__deps().particles).screenFlash('rgba(255,50,50,0.15)', 120);
-      (__deps().game).addShake(3);
+        // 伤害反馈效果
+        (__deps().particles).damageNumber(this.x, this.y - 20, Math.round(amount), '#ff4444');
+        (__deps().particles).screenFlash('rgba(255,50,50,0.15)', 120);
+        (__deps().game).addShake(3);
+      }
     } else if (rawAmount > 0 && wasShieldActive) {
       // 仅护盾命中仍需短暂无敌帧 — 否则激光 / 反射 / 血
       // 可能逐帧各扣 1 点护盾或 HP,命中之间无可见间隔。
