@@ -13,6 +13,7 @@ import { applyPerfExtension } from './perf-ext';
 import { createBountyController } from '../data/bounty';
 import { computeSynergies, SYNERGY_DEFS } from '../data/synergy';
 import { createCombatRecordTracker, evaluateCombatRank } from '../data/combat-record';
+import { resolveProtocolForWave, TACTICAL_PROTOCOLS } from '../data/anomalies';
 import {
   applyBossHitCap,
   applyDamageSoftCap,
@@ -95,6 +96,7 @@ function installSynergyAndRecords(): void {
     SynergySystem?: Record<string, unknown>;
     CombatRecord?: ReturnType<typeof createCombatRecordTracker>;
     evaluateCombatRank?: typeof evaluateCombatRank;
+    TacticalAnomalies?: Record<string, unknown>;
   };
   if (!w.SynergySystem) {
     w.SynergySystem = { computeSynergies, SYNERGY_DEFS };
@@ -103,6 +105,9 @@ function installSynergyAndRecords(): void {
     w.CombatRecord = createCombatRecordTracker();
   }
   w.evaluateCombatRank = evaluateCombatRank;
+  if (!w.TacticalAnomalies) {
+    w.TacticalAnomalies = { TACTICAL_PROTOCOLS, resolveProtocolForWave };
+  }
 }
 
 function installCombatScaling(): void {

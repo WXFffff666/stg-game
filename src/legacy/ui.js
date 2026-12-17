@@ -2067,25 +2067,79 @@ class UIManager {
     var needEnemyScan = this._hudScanCounter >= 30;
     if (needEnemyScan) this._hudScanCounter = 0;
 
-    var boss = this._hudBossRef || null;
-    // 缓存引用失活/死亡(廉价检查, 不扫描数组) → 立即补扫
-    if (boss && (!boss.active || boss.hp <= 0)) boss = null;
-    if (needEnemyScan || !boss) {
-      boss = null;
+    // v3.6 多 Boss 聚合血条：同屏出现 2~3 只 Boss 时合并血量并显示数量与名称
+    var bossList = this._hudBossList || [];
+    var bossDirty = needEnemyScan;
+    if (!bossDirty) {
+      for (var bi = 0; bi < bossList.length; bi++) {
+        if (!bossList[bi] || !bossList[bi].active || bossList[bi].hp <= 0) { bossDirty = true; break; }
+      }
+    }
+    if (bossDirty || bossList.length === 0) {
+      bossList = [];
       if (game.enemies) {
         for (var i = 0; i < game.enemies.length; i++) {
           if (game.enemies[i].active && (game.enemies[i].isBoss || game.enemies[i].isMidBoss)) {
-            boss = game.enemies[i];
-            break;
+            bossList.push(game.enemies[i]);
           }
         }
       }
-      this._hudBossRef = boss;
+      this._hudBossList = bossList;
+      this._hudBossRef = bossList[0] || null;
     }
-    if (boss) {
-      this.updateBossHP(boss.bossName || '首领', boss.hp, boss.maxHp, true);
+    if (bossList.length === 1) {
+      this.updateBossHP(bossList[0].bossName || '首领', bossList[0].hp, bossList[0].maxHp, true);
+    } else if (bossList.length > 1) {
+      var sumHp = 0, sumMax = 0, names = [];
+      for (var b2 = 0; b2 < bossList.length; b2++) {
+        sumHp += Math.max(0, bossList[b2].hp || 0);
+        sumMax += Math.max(1, bossList[b2].maxHp || 1);
+        names.push(bossList[b2].bossName || '首领');
+      }
+      this.updateBossHP('🔥 多重首领[' + bossList.length + '] ' + names.join(' + '), sumHp, sumMax, true);
     } else {
       this.updateBossHP('', 0, 0, false);
+    }
+
+    // v3.6 实时战术共鸣 / 协议 / 敌机进化 / DPS 轻量遥测条（差量写 DOM，零抖动）
+    if (needEnemyScan) {
+      var strip = document.getElementById('hud-tactical-strip');
+      if (!strip && this.elHud) {
+        strip = document.createElement('div');
+        strip.id = 'hud-tactical-strip';
+        strip.style.cssText = 'position:fixed;left:10px;bottom:48px;z-index:120;pointer-events:none;font:600 11px/1.35 monospace;color:#d8f4ff;background:rgba(8,14,28,0.62);border:1px solid rgba(100,220,255,0.28);border-radius:6px;padding:3px 8px;max-width:70vw;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;';
+        this.elHud.appendChild(strip);
+      }
+      if (strip) {
+        var parts = [];
+        var ws = window.waveSpawner;
+        var wNum = (ws && ws.waveNumber) || 1;
+        if (window.CombatScaling && typeof window.CombatScaling.computeEnemyEvolution === 'function') {
+          var evoInfo = window.CombatScaling.computeEnemyEvolution(wNum);
+          parts.push('敌机' + evoInfo.label);
+        }
+        var proto = window._activeProtocol;
+        if (proto) parts.push(proto.icon + proto.name);
+        var synSnap = window._activeSynergySnapshot;
+        if (synSnap && synSnap.active && synSnap.active.length > 0) {
+          var synTags = [];
+          for (var si = 0; si < synSnap.active.length; si++) {
+            var aSyn = synSnap.active[si];
+            synTags.push(aSyn.icon + aSyn.name.slice(0, 2) + (aSyn.tier === 2 ? 'II' : 'I'));
+          }
+          parts.push('共鸣:' + synTags.join(' '));
+        }
+        if (window.CombatRecord && typeof window.CombatRecord.getSummary === 'function') {
+          var cSum = window.CombatRecord.getSummary();
+          if (cSum && cSum.avgDps > 0) parts.push('DPS:' + cSum.avgDps);
+        }
+        var stripTxt = parts.join(' | ');
+        if (this._tacticalStripCache !== stripTxt) {
+          this._tacticalStripCache = stripTxt;
+          strip.textContent = stripTxt;
+          strip.style.display = stripTxt ? 'block' : 'none';
+        }
+      }
     }
 
     // 波次公告 — 从业已挂载的全局生成器读取。

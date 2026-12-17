@@ -2847,11 +2847,12 @@ class SkillManager {
       window.CombatRecord.recordSkillCast();
     }
 
-    // v3.5 重构：主动技能冷却接入玩家冷却缩减与共鸣倍率（保底 0.45x 防无限刷屏）
+    // v3.5/v3.6 重构：主动技能冷却接入玩家冷却缩减、共鸣倍率与战术协议倍率（保底 0.45x）
     if (skill.cooldown) {
       var cdr = (player && player.stats && player.stats.skillCooldownReduction) || 0;
       var synMult = (window._activeSynergyBonuses && window._activeSynergyBonuses.skillCooldownMult) || 1;
-      var finalMult = Math.max(0.45, (1 - Math.min(0.45, cdr)) * synMult);
+      var protoMult = (window._activeProtocol && window._activeProtocol.skillCooldownMult) || 1;
+      var finalMult = Math.max(0.45, (1 - Math.min(0.45, cdr)) * synMult * protoMult);
       this.activeCooldowns.set(skillId, Math.round(skill.cooldown * finalMult));
     }
   }
@@ -2893,17 +2894,21 @@ class SkillManager {
     var baseAtk = (player.stats && player.stats.attack) || 24;
     var dmg = Math.round(baseAtk * (fx.damageMult || 1.5) * (1 + (stacks - 1) * 0.25));
     var spread = Math.PI * 0.52;
-    for (var i = 0; i < count; i++) {
-      var t = count > 1 ? (i / (count - 1) - 0.5) : 0;
-      var ang = -Math.PI / 2 + t * spread;
-      if (typeof window.createPlayerBullet === 'function') {
-        var b = window.createPlayerBullet({
+    var speed = 520;
+    if (window.Bullet && game.addEntity) {
+      for (var i = 0; i < count; i++) {
+        var t = count > 1 ? (i / (count - 1) - 0.5) : 0;
+        var ang = -Math.PI / 2 + t * spread;
+        var b = new window.Bullet({
           x: player.x, y: player.y - 12,
-          vx: Math.cos(ang) * 520, vy: Math.sin(ang) * 520,
-          damage: dmg, color: '#77eeff', size: 6, pierce: 2,
-          slowChance: 1, freezeChance: 0.45,
+          vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+          damage: dmg, speed: speed, size: 6,
+          color: '#77eeff', trailColor: '#ccf8ff',
+          category: 'playerBullet', lifetime: 2.5, pierceCount: 2,
         });
-        if (b && game.addEntity) game.addEntity(b);
+        b.slowChance = 1;
+        b.freezeChance = 0.45;
+        game.addEntity(b);
       }
     }
     if (window.ParticleSystem) {

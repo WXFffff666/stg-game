@@ -478,6 +478,9 @@ let waveShopLastWave = 0;
     if (window._activeSynergyBonuses && window._activeSynergyBonuses.overdriveChargeMult) {
       m *= window._activeSynergyBonuses.overdriveChargeMult;
     }
+    if (window._activeProtocol && window._activeProtocol.overdriveChargeMult) {
+      m *= window._activeProtocol.overdriveChargeMult;
+    }
     return m;
   }
 
@@ -493,6 +496,9 @@ let waveShopLastWave = 0;
     }
     if (window._activeSynergyBonuses && window._activeSynergyBonuses.dashCooldownMult) {
       cdMult *= window._activeSynergyBonuses.dashCooldownMult;
+    }
+    if (window._activeProtocol && window._activeProtocol.dashCooldownMult) {
+      cdMult *= window._activeProtocol.dashCooldownMult;
     }
     if (!window.grazeOverdrive.tryDash({ cooldownMult: Math.max(0.4, cdMult) })) return false;
 
@@ -528,6 +534,9 @@ let waveShopLastWave = 0;
     var trait = playerEntity.characterTrait;
     var durMult = (trait && trait.overdriveDurationMult) ? trait.overdriveDurationMult : 1;
     if (!window.grazeOverdrive.tryOverdrive({ durationMult: durMult })) return false;
+    if (window.CombatRecord && typeof window.CombatRecord.recordOverdrive === 'function') {
+      window.CombatRecord.recordOverdrive();
+    }
 
     playerEntity.invincibleTimer = Math.max(playerEntity.invincibleTimer || 0, 750);
     _clearEnemyBulletsNear(playerEntity.x, playerEntity.y, window.grazeOverdrive.tuning.overdriveClearRadius);
@@ -3686,6 +3695,9 @@ let waveShopLastWave = 0;
             if (_gd2 >= _minR * _minR && _gd2 <= _gRad * _gRad) {
               _eb._grazed = true;
               var _gr = window.grazeOverdrive.onGraze({ chargeMult: _getOverdriveChargeMult() });
+              if (window.CombatRecord && typeof window.CombatRecord.recordGraze === 'function') {
+                window.CombatRecord.recordGraze();
+              }
               playerEntity._grazeFlashTimer = 0.22;
               game.score = (game.score || 0) + 15;
               if (_pTrait && _pTrait.grazeShieldGain && playerEntity.maxShield > 0) {
@@ -3695,6 +3707,25 @@ let waveShopLastWave = 0;
                 window.ParticleSystem.damageNumber(playerEntity.x, playerEntity.y - 36, '⚡ 过载就绪 [X]', '#66ffee');
               }
             }
+          }
+        }
+        // v3.6 每帧推进实时战绩 DPS 窗口 + 星域战术协议轮换与护盾回复
+        var _curW = (waveSpawner && waveSpawner.waveNumber) || 1;
+        if (window.CombatRecord && typeof window.CombatRecord.updateSnapshot === 'function') {
+          window.CombatRecord.updateSnapshot({ dtSec: dt, wave: _curW, maxCombo: game.maxCombo || 0, score: game.score || 0 });
+        }
+        if (window.TacticalAnomalies && typeof window.TacticalAnomalies.resolveProtocolForWave === 'function') {
+          var _proto = window.TacticalAnomalies.resolveProtocolForWave(_curW);
+          if (_proto && (!window._activeProtocol || window._activeProtocol.id !== _proto.id)) {
+            window._activeProtocol = _proto;
+            if (game.addMessage) {
+              game.addMessage(_proto.icon + ' 星域协议激活：【' + _proto.name + '】' + _proto.bonusText, _proto.color || '#66eeff');
+            }
+          } else if (!_proto) {
+            window._activeProtocol = null;
+          }
+          if (_proto && _proto.shieldRegenBonus > 0 && playerEntity.maxShield > 0 && playerEntity.shield < playerEntity.maxShield) {
+            playerEntity.shield = Math.min(playerEntity.maxShield, playerEntity.shield + _proto.shieldRegenBonus * dt);
           }
         }
         // v3.3 战术悬赏目标推进
@@ -4391,20 +4422,22 @@ let waveShopLastWave = 0;
       _refreshActiveSynergies();
     }
     var _synB = window._activeSynergyBonuses;
+    var _protoB = window._activeProtocol;
     if (enemy.shieldHp > 0 && playerEntity.stats && playerEntity.stats.shieldDamageBonus) {
       damage = Math.round(damage * (1 + playerEntity.stats.shieldDamageBonus));
     }
-    if (_synB && _synB.shatterBonus > 0 && (enemy.frozenTimer > 0 || enemy.slowTimer > 0)) {
-      damage = Math.round(damage * (1 + _synB.shatterBonus));
+    var _totalShatter = ((_synB && _synB.shatterBonus) || 0) + ((_protoB && _protoB.shatterBonus) || 0);
+    if (_totalShatter > 0 && (enemy.frozenTimer > 0 || enemy.slowTimer > 0)) {
+      damage = Math.round(damage * (1 + _totalShatter));
     }
 
-    // v3.4/v3.5 伤害阶梯软上限 + 波次护甲 + 共鸣破甲/猎王加成 + 数值稳定性守卫
+    // v3.4/v3.5/v3.6 伤害阶梯软上限 + 波次护甲 + 共鸣/协议破甲与猎王加成 + 数值稳定性守卫
     if (window.CombatScaling && typeof window.CombatScaling.applyDamageSoftCap === 'function') {
       var _curWave = (waveSpawner && waveSpawner.waveNumber) ? waveSpawner.waveNumber : 1;
       var _waveArmor = window.CombatScaling.computeEnemyWaveArmor(_curWave);
-      var _armorPen = ((playerEntity.stats && playerEntity.stats.armorPen) || 0) + ((_synB && _synB.armorPen) || 0);
+      var _armorPen = ((playerEntity.stats && playerEntity.stats.armorPen) || 0) + ((_synB && _synB.armorPen) || 0) + ((_protoB && _protoB.armorPenBonus) || 0);
       var _bossBonus = (enemy.isBoss || enemy.isElite || enemy.isMidBoss)
-        ? (1 + ((playerEntity.stats && playerEntity.stats.bossDamageBonus) || 0) + ((_synB && _synB.bossDamageBonus) || 0))
+        ? (1 + ((playerEntity.stats && playerEntity.stats.bossDamageBonus) || 0) + ((_synB && _synB.bossDamageBonus) || 0) + ((_protoB && _protoB.bossDamageBonus) || 0))
         : 1;
       damage = window.CombatScaling.applyDamageSoftCap(damage, {
         isCrit: isCrit,
