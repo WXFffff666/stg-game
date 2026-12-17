@@ -2873,7 +2873,13 @@ class SkillManager {
         if (!e || !e.active) continue;
         var dx = e.x - player.x, dy = e.y - player.y;
         if (dx * dx + dy * dy <= r2) {
-          e._shockTimer = Math.max(e._shockTimer || 0, 2200);
+          if (window.StatusEngine) {
+            window.StatusEngine.applyShock(e, 2200, { damage: Math.max(8, Math.round(dmg * 0.2)), chainRange: 140, chainCount: 2 });
+            window.StatusEngine.applyArmorShred(e, 0.18, 4500);
+          } else {
+            e._shockTimer = Math.max(e._shockTimer || 0, 2200);
+            e._shockedTimer = Math.max(e._shockedTimer || 0, 2200);
+          }
           var alive = e.takeDamage(dmg);
           if (alive === false && typeof window.handleEnemyKilled === 'function') {
             window.handleEnemyKilled(e, false, dmg);
@@ -4350,7 +4356,8 @@ class SkillManager {
       var e = enemies[i];
       if (!e.active) continue;
       if (Math.random() < chance) {
-        e.frozenTimer = Math.max(e.frozenTimer || 0, duration);
+        if (window.StatusEngine) window.StatusEngine.applyFreeze(e, duration);
+        else e.frozenTimer = Math.max(e.frozenTimer || 0, duration);
       }
     }
   }
@@ -4952,7 +4959,8 @@ class SkillManager {
           if (dx * dx + dy * dy < this.radius * this.radius) {
             this._hitEnemies[e._id] = true;
             e.takeDamage(this.damage);
-            e.frozenTimer = Math.max(e.frozenTimer || 0, this.freezeDuration);
+            if (window.StatusEngine) window.StatusEngine.applyFreeze(e, this.freezeDuration);
+            else e.frozenTimer = Math.max(e.frozenTimer || 0, this.freezeDuration);
           }
         }
       },
@@ -6724,9 +6732,10 @@ class SkillManager {
       window.ParticleSystem.screenFlash('#88ddff', 200);
     }
     game.addShake(6);
-    // 主目标伤害 + 冰冻
+    // 主目标伤害 + 冰冻（统一走 StatusEngine 含 Boss 韧性与冰晶特效）
     target.takeDamage(damage);
-    target.frozenTimer = Math.max(target.frozenTimer || 0, freezeDuration);
+    if (window.StatusEngine) window.StatusEngine.applyFreeze(target, freezeDuration);
+    else target.frozenTimer = Math.max(target.frozenTimer || 0, freezeDuration);
     // 溅射伤害
     if (impactDamage > 0) {
       for (var i = 0; i < enemies.length; i++) {
@@ -6735,7 +6744,8 @@ class SkillManager {
         var dx = e.x - target.x, dy = e.y - target.y;
         if (Math.sqrt(dx * dx + dy * dy) < (splashRadius + radius)) {
           e.takeDamage(impactDamage);
-          e.frozenTimer = Math.max(e.frozenTimer || 0, freezeDuration * 0.5);
+          if (window.StatusEngine) window.StatusEngine.applyFreeze(e, freezeDuration * 0.5);
+          else e.frozenTimer = Math.max(e.frozenTimer || 0, freezeDuration * 0.5);
         }
       }
     }
@@ -7752,7 +7762,8 @@ class SkillManager {
       if (!e.active) continue;
       var dx = e.x - player.x, dy = e.y - player.y;
       if (Math.sqrt(dx * dx + dy * dy) < radius) {
-        e.frozenTimer = Math.max(e.frozenTimer || 0, duration);
+        if (window.StatusEngine) window.StatusEngine.applyFreeze(e, duration);
+        else e.frozenTimer = Math.max(e.frozenTimer || 0, duration);
       }
     }
     // 短暂全局时间减速用于电影感。

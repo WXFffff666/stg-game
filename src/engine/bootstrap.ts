@@ -14,6 +14,7 @@ import { createBountyController } from '../data/bounty';
 import { computeSynergies, previewItemSynergies, SYNERGY_DEFS } from '../data/synergy';
 import { createCombatRecordTracker, evaluateCombatRank } from '../data/combat-record';
 import { resolveProtocolForWave, TACTICAL_PROTOCOLS } from '../data/anomalies';
+import { applyFreeze, applyShock, applyBlind, applyArmorShred, computeEffectiveDamageWithStatus } from '../data/status-engine';
 import {
   applyBossHitCap,
   applyDamageSoftCap,
@@ -97,6 +98,7 @@ function installSynergyAndRecords(): void {
     CombatRecord?: ReturnType<typeof createCombatRecordTracker>;
     evaluateCombatRank?: typeof evaluateCombatRank;
     TacticalAnomalies?: Record<string, unknown>;
+    StatusEngine?: Record<string, unknown>;
   };
   if (!w.SynergySystem) {
     w.SynergySystem = { computeSynergies, previewItemSynergies, SYNERGY_DEFS };
@@ -107,6 +109,9 @@ function installSynergyAndRecords(): void {
   w.evaluateCombatRank = evaluateCombatRank;
   if (!w.TacticalAnomalies) {
     w.TacticalAnomalies = { TACTICAL_PROTOCOLS, resolveProtocolForWave };
+  }
+  if (!w.StatusEngine) {
+    w.StatusEngine = { applyFreeze, applyShock, applyBlind, applyArmorShred, computeEffectiveDamageWithStatus };
   }
 }
 

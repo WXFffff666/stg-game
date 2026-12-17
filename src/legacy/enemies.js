@@ -801,6 +801,14 @@ class Enemy {
         this._shockTimer = 0;
       }
     }
+    // v4.0 同步衰减 _shockedTimer 与 _armorShredTimer（消除旧版双计时器残留）
+    if (this._shockedTimer > 0) {
+      this._shockedTimer = Math.max(0, this._shockedTimer - dt * 1000);
+    }
+    if (this._armorShredTimer > 0) {
+      this._armorShredTimer = Math.max(0, this._armorShredTimer - dt * 1000);
+      if (this._armorShredTimer <= 0) this._armorShredAmount = 0;
+    }
 
     // --- 元素反应计时器 ---
     if (window.ElementalReactionSystem) {
@@ -3576,6 +3584,10 @@ class Enemy {
   // ---------------------------------------------------------------------------
   takeDamage(amount) {
     if (!this.active) return;
+    // v4.0 破甲易伤状态增益
+    if (this._armorShredTimer > 0 && this._armorShredAmount > 0 && amount > 0) {
+      amount = Math.round(amount * (1 + Math.min(0.35, this._armorShredAmount)));
+    }
 
     // 护盾者: damage goes to shield first
     if (this.shieldMaxHp > 0 && this.shieldHp > 0 && !this.shieldDepleted) {
@@ -4299,6 +4311,20 @@ class Enemy {
         ctx.lineTo(Math.cos(_pa + 0.3) * _fxR * 1.18, Math.sin(_pa + 0.3) * _fxR * 1.18);
         ctx.stroke();
       }
+    }
+    // v4.0 破甲状态：上方裂盾警示标识
+    if (this._armorShredTimer > 0 && this._armorShredAmount > 0) { 
+      ctx.save();
+      ctx.strokeStyle = 'rgba(255, 136, 68, 0.9)';
+      ctx.lineWidth = 1.6;
+      var _asR = _fxR * 1.12;
+      ctx.beginPath();
+      ctx.arc(0, 0, _asR, -Math.PI * 0.85, -Math.PI * 0.15);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, 0, _asR, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+      ctx.restore();
     }
     // v3.3 战术悬赏目标：脉冲金色准星
     if (this._isBountyTarget) {

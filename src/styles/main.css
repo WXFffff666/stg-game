@@ -3018,6 +3018,74 @@ canvas {
   font-weight: 700;
 }
 
+/* ============ v4.0 星域指挥中心统一视觉设计体系 ============ */
+:root {
+  --bg-panel: rgba(8, 13, 28, 0.9);
+  --bg-elevated: rgba(12, 19, 38, 0.94);
+  --surface: rgba(18, 28, 54, 0.62);
+  --border: rgba(110, 210, 255, 0.22);
+}
+
+/* 统一全站标题与副标题层次 */
+.menu-screen h1 {
+  letter-spacing: 3px;
+  text-shadow: 0 0 22px rgba(68, 221, 255, 0.35), 0 2px 8px rgba(0, 0, 0, 0.75);
+}
+.menu-screen .subtitle {
+  letter-spacing: 4px;
+  color: rgba(160, 220, 255, 0.78);
+}
+
+/* 统一玻璃拟态卡片语言（升级卡 / 天赋节点 / 商店 / 角色 / 图鉴） */
+.skill-card,
+.talent-node,
+.shop-item,
+.character-card,
+.meta-shop-card {
+  background: linear-gradient(165deg, rgba(16, 26, 52, 0.86), rgba(8, 13, 28, 0.92));
+  border-color: rgba(110, 210, 255, 0.24);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+  transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.2s ease;
+}
+.skill-card:hover,
+.talent-node.can-select:hover,
+.shop-item:hover,
+.character-card:hover,
+.meta-shop-card:hover {
+  border-color: rgba(255, 221, 85, 0.75);
+  box-shadow: 0 10px 26px rgba(0, 0, 0, 0.52), 0 0 16px rgba(68, 221, 255, 0.22);
+}
+
+/* 天赋树分支标签已加点微光 */
+.talent-branch-tab.has-spent {
+  border-color: var(--branch-color, var(--gold));
+  box-shadow: 0 0 10px rgba(68, 221, 255, 0.18);
+}
+
+/* 统一 HUD 面板精致描边与高可读背景 */
+.hud-top-left,
+.hud-top-right,
+.hud-hp-container,
+.game-timer-hud,
+.hud-boss-bar {
+  background: rgba(7, 12, 26, 0.68);
+  border: 1px solid rgba(110, 210, 255, 0.2);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+}
+
+/* 统一全站按钮质感 */
+.menu-btn,
+.pause-btn {
+  background: linear-gradient(180deg, rgba(22, 34, 66, 0.78), rgba(10, 16, 34, 0.88));
+  border-color: rgba(110, 210, 255, 0.28);
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+}
+.menu-btn:hover,
+.pause-btn:hover {
+  border-color: var(--gold);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45), 0 0 14px rgba(255, 221, 0, 0.24);
+}
+
 /* ============ Responsive Adaptation — 三端适配 ============ */
 
 /* ---- 战前武器配置 (loadout) — T2 引用类契约 ---- */

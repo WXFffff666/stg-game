@@ -881,10 +881,21 @@ class UIManager {
     if (btnReset) {
       btnReset.onclick = function() {
         self._talentMgr.reset();
+        self._renderTalentBranches();
         self._renderTalentTree();
         self._updateTalentPointsDisplay();
       };
     }
+  }
+
+  _getBranchSpentPoints(branchId) {
+    var tm = this._talentMgr;
+    var cfg = GAME_CONFIG.TALENTS;
+    var branchCfg = cfg && cfg[branchId];
+    if (!tm || !branchCfg || !branchCfg.layers) return 0;
+    var sum = 0;
+    for (var l = 0; l < branchCfg.layers.length; l++) { sum += tm.getLayerTotalPoints(branchId, l) || 0; }
+    return sum;
   }
 
   _renderTalentBranches() {
@@ -900,10 +911,11 @@ class UIManager {
       var branchCfg = cfg[branchId];
       if (!branchCfg) continue;
 
+      var spent = this._getBranchSpentPoints(branchId);
       var tab = document.createElement('div');
-      tab.className = 'talent-branch-tab' + (branchId === this._activeBranch ? ' active' : '');
+      tab.className = 'talent-branch-tab' + (branchId === this._activeBranch ? ' active' : '') + (spent > 0 ? ' has-spent' : '');
       tab.style.setProperty('--branch-color', branchCfg.color || '#ffdd00');
-      tab.textContent = (branchCfg.icon || '') + ' ' + (branchCfg.name || branchId);
+      tab.textContent = (branchCfg.icon || '') + ' ' + (branchCfg.name || branchId) + (spent > 0 ? ' (' + spent + ')' : '');
       tab.dataset.branchId = branchId;
 
       (function(bid) {
@@ -1021,10 +1033,10 @@ class UIManager {
         name.textContent = talent.name;
         node.appendChild(name);
 
-        // 描述(悬停提示)
+        // 描述（v4.0 数值荧光高亮，一眼扫清增益）
         var desc = document.createElement('div');
         desc.className = 'talent-node-desc';
-        desc.textContent = talent.description;
+        desc.innerHTML = this._formatRichDesc(talent.description);
         node.appendChild(desc);
 
         // 堆叠计数徽章(获得堆叠前保持隐藏)
@@ -1046,6 +1058,7 @@ class UIManager {
         (function(bid, lIdx, tId) {
           node.addEventListener('click', function() {
             if (self._talentMgr.select(bid, lIdx, tId)) {
+              self._renderTalentBranches();
               self._updateTalentTreeStates();
               self._updateTalentPointsDisplay();
             }
