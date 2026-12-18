@@ -451,6 +451,25 @@ export class AudioManager {
     this._playTone('sine', 600, 600, 0.02, 0.06);
   }
 
+  // v4.1 街机触感音效层次：擦弹 / 冰冻 / 碎冰 / Boss二阶段转场
+  playGraze() {
+    this._playTone('triangle', 1480, 2150, 0.025, 0.055, 'graze');
+  }
+
+  playFreeze() {
+    this._playTone('sine', 1180, 1760, 0.08, 0.075, 'freeze');
+  }
+
+  playShatter() {
+    this._playNoise(0.065, 0.085, 4200, 'shatter');
+    this._playTone('triangle', 1620, 640, 0.07, 0.065, 'shatterTone');
+  }
+
+  playPhaseShift() {
+    this._playTone('sawtooth', 310, 72, 0.36, 0.11, 'phaseShift');
+    this._playTone('triangle', 880, 440, 0.22, 0.07, 'phaseShiftHi');
+  }
+
   playDamage() {
     this._playNoise(0.1, 0.1, 3000, 'damage');
   }

@@ -8530,7 +8530,8 @@ class SkillManager {
       if (!e.active) continue;
       var dx = e.x - x, dy = e.y - y;
       if (Math.sqrt(dx * dx + dy * dy) < radius) {
-        e.frozenTimer = Math.max(e.frozenTimer || 0, duration);
+        if (window.StatusEngine) window.StatusEngine.applyFreeze(e, duration);
+        else e.frozenTimer = Math.max(e.frozenTimer || 0, duration);
         e.slowTimer = Math.max(e.slowTimer || 0, duration);
         e.slowAmount = Math.max(e.slowAmount || 0, slowAmount);
       }
@@ -8569,7 +8570,8 @@ class SkillManager {
             var dx = e.x - this.x, dy = e.y - this.y;
             if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
               e.takeDamage(damagePerSec * tickInterval / 1000);
-              e.frozenTimer = Math.max(e.frozenTimer || 0, tickInterval + 50);
+              if (window.StatusEngine) window.StatusEngine.applyFreeze(e, tickInterval + 50);
+              else e.frozenTimer = Math.max(e.frozenTimer || 0, tickInterval + 50);
               e.slowTimer = Math.max(e.slowTimer || 0, tickInterval + 50);
               e.slowAmount = Math.max(e.slowAmount || 0, slowAmount);
             }
@@ -8717,13 +8719,14 @@ class SkillManager {
     var player = this.player;
     var nearest = this._findNearestEnemy(player.x, player.y);
     if (!nearest) return;
-    nearest.frozenTimer = Math.max(nearest.frozenTimer || 0, freezeDuration);
+    if (window.StatusEngine) window.StatusEngine.applyFreeze(nearest, freezeDuration);
+    else nearest.frozenTimer = Math.max(nearest.frozenTimer || 0, freezeDuration);
     nearest.takeDamage(frostDamage);
     if (window.ParticleSystem) window.ParticleSystem.nova(nearest.x, nearest.y, '#88ddff');
   }
 
   /**
-   * 冰川碎裂: 冰冻敌人的冰 nova。
+   * 冰川碎裂: 冰冻并破甲敌人的冰新星。
    */
   _doGlacierBreak(x, y, damage, radius, freezeDuration) {
     damage = damage || 80;
@@ -8738,6 +8741,7 @@ class SkillManager {
       if (Math.sqrt(dx * dx + dy * dy) < radius) {
         e._vulnerableTimer = Math.max(e._vulnerableTimer || 0, 1500);
         e._vulnerableMult = Math.max(e._vulnerableMult || 0, 1.5);
+        if (window.StatusEngine) window.StatusEngine.applyArmorShred(e, 0.22, 4000);
       }
     }
   }

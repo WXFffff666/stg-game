@@ -2430,8 +2430,11 @@ class UIManager {
     var wm = (typeof weaponManager !== 'undefined') ? weaponManager : null;
     var cfg = GAME_CONFIG;
 
+    // v4.1 战中星域战术总览块（协议 / 敌机进化 / 激活共鸣 / 实时遥测）
+    var tacticalHtml = this._buildTacticalOverviewHtml();
+
     if (!wm || !wm._dpsData || Object.keys(wm._dpsData).length === 0) {
-      container.innerHTML = '<div class="pause-sub-empty">暂无伤害数据（继续游戏以收集）</div>';
+      container.innerHTML = tacticalHtml + '<div class="pause-sub-empty">暂无武器伤害数据（继续游戏以收集）</div>';
       return;
     }
 
@@ -2487,7 +2490,41 @@ class UIManager {
                      Math.floor(totalDmg).toString();
     html += '<div class="dps-total">总伤害输出: <span>' + totalLabel + '</span></div>';
 
-    container.innerHTML = html;
+    container.innerHTML = tacticalHtml + html;
+  }
+
+  _buildTacticalOverviewHtml() {
+    var rows = [];
+    var ws = window.waveSpawner;
+    var wNum = (ws && ws.waveNumber) || 1;
+    if (window.CombatScaling && typeof window.CombatScaling.computeEnemyEvolution === 'function') {
+      var evo = window.CombatScaling.computeEnemyEvolution(wNum);
+      var armor = typeof window.CombatScaling.computeEnemyWaveArmor === 'function'
+        ? Math.round(window.CombatScaling.computeEnemyWaveArmor(wNum) * 100)
+        : 0;
+      rows.push('<div class="tac-row"><span>敌机进化</span><strong style="color:' + (evo.badgeColor || '#ffdd55') + '">第' + evo.rank + '阶 · 减伤 ' + armor + '%</strong></div>');
+    }
+    var proto = window._activeProtocol;
+    if (proto) {
+      rows.push('<div class="tac-row"><span>星域协议</span><strong style="color:#66eeff">' + proto.icon + ' ' + proto.name + '</strong></div>');
+    }
+    var synSnap = window._activeSynergySnapshot;
+    if (synSnap && synSnap.active && synSnap.active.length > 0) {
+      var synHtml = [];
+      for (var i = 0; i < synSnap.active.length; i++) {
+        var s = synSnap.active[i];
+        synHtml.push(s.icon + s.name + (s.tier === 2 ? '二阶' : '一阶'));
+      }
+      rows.push('<div class="tac-row"><span>激活共鸣</span><strong style="color:#ffdd66">' + synHtml.join(' · ') + '</strong></div>');
+    }
+    if (window.CombatRecord && typeof window.CombatRecord.getSummary === 'function') {
+      var rec = window.CombatRecord.getSummary();
+      if (rec) {
+        rows.push('<div class="tac-row"><span>战局遥测</span><strong style="color:#88ffbb">均伤 ' + (rec.avgDps || 0) + '/秒 · 峰值 ' + (rec.peakDps || 0) + ' · 擦弹 ' + (rec.grazes || 0) + '</strong></div>');
+      }
+    }
+    if (rows.length === 0) return '';
+    return '<div class="tactical-overview-card" style="margin-bottom:10px;padding:8px 10px;border-radius:8px;background:rgba(10,18,36,0.78);border:1px solid rgba(100,220,255,0.25);font-size:12px;line-height:1.65;">' + rows.join('') + '</div>';
   }
 
   // ====================================================================

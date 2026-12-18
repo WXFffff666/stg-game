@@ -84,6 +84,10 @@ export function applyFreeze(enemy: any, durationMs: number, opts: FreezeOptions 
     if (!wasFrozen && typeof ps.damageNumber === 'function') {
       ps.damageNumber(enemy.x, enemy.y - (enemy.size || 16) - 8, '❄️ 冻结', '#88eeff');
     }
+    const aud = typeof window !== 'undefined' ? (window as any).audio : null;
+    if (!wasFrozen && aud && typeof aud.playFreeze === 'function') {
+      aud.playFreeze();
+    }
   }
 
   return { applied: true, effectiveDurationMs: effDur };

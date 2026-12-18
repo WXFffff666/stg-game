@@ -3017,6 +3017,7 @@ class Enemy {
       }
       if (game && typeof game.triggerHitstop === 'function') game.triggerHitstop(65, 0.14);
       if (game && typeof game.addShake === 'function') game.addShake(10, 260);
+      if (window.audio && typeof window.audio.playPhaseShift === 'function') window.audio.playPhaseShift();
       if (window.ParticleSystem) {
         window.ParticleSystem.spawn(this.x, this.y, { count: 24, speed: 170, life: 520, colors: ['#ff3366', '#ffdd55', '#ffffff'], size: 4 });
       }

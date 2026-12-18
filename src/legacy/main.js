@@ -3713,6 +3713,9 @@ let waveShopLastWave = 0;
               if (window.CombatRecord && typeof window.CombatRecord.recordGraze === 'function') {
                 window.CombatRecord.recordGraze();
               }
+              if (window.audio && typeof window.audio.playGraze === 'function') {
+                window.audio.playGraze();
+              }
               playerEntity._grazeFlashTimer = 0.22;
               game.score = (game.score || 0) + 15;
               if (_pTrait && _pTrait.grazeShieldGain && playerEntity.maxShield > 0) {
