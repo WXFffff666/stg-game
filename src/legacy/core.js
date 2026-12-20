@@ -1973,6 +1973,21 @@ class Game {
       ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
       ctx.restore();
     }
+
+    // v4.2 低血量危急边缘脉动红框（余光预警，不遮挡中心弹幕视野）
+    if (this.player && this.player.active && this.player.maxHp > 0 &&
+        this.scene === GAME_CONFIG.SCENES.GAMEPLAY && !this.isPaused) {
+      const hpRatio = this.player.hp / this.player.maxHp;
+      if (hpRatio > 0 && hpRatio <= 0.25) {
+        const pulse = 0.14 + 0.12 * Math.sin((performance.now ? performance.now() : Date.now()) * 0.008);
+        ctx.save();
+        ctx.setTransform(1, 0, 0, 1, 0, 0);
+        ctx.strokeStyle = 'rgba(255, 36, 72, ' + pulse.toFixed(3) + ')';
+        ctx.lineWidth = Math.max(8, Math.round(Math.min(this.canvas.width, this.canvas.height) * 0.02));
+        ctx.strokeRect(0, 0, this.canvas.width, this.canvas.height);
+        ctx.restore();
+      }
+    }
   }
 
   // ===== 事件处理器 =====

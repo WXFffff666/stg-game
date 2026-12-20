@@ -3727,8 +3727,17 @@ let waveShopLastWave = 0;
             }
           }
         }
-        // v3.6 每帧推进实时战绩 DPS 窗口 + 星域战术协议轮换与护盾回复
+        // v3.6/v4.2 每帧推进实时战绩 DPS 窗口 + 波次晋级全屏磁力吸附 + 星域战术协议轮换
         var _curW = (waveSpawner && waveSpawner.waveNumber) || 1;
+        if (window._lastWaveForMagnet && _curW > window._lastWaveForMagnet) {
+          if (playerEntity.buffManager && typeof playerEntity.buffManager.applyBuff === 'function') {
+            playerEntity.buffManager.applyBuff('magnet', { range: 1400, duration: 1600 });
+          }
+          if (window.ParticleSystem) {
+            window.ParticleSystem.spawn(playerEntity.x, playerEntity.y, { count: 8, speed: 120, life: 320, colors: ['#66eeff', '#ffdd55', '#ffffff'], size: 2.5 });
+          }
+        }
+        window._lastWaveForMagnet = _curW;
         if (window.CombatRecord && typeof window.CombatRecord.updateSnapshot === 'function') {
           window.CombatRecord.updateSnapshot({ dtSec: dt, wave: _curW, maxCombo: game.maxCombo || 0, score: game.score || 0 });
         }
@@ -4305,7 +4314,8 @@ let waveShopLastWave = 0;
         enemy.slowAmount = Math.max(enemy.slowAmount || 0, 0.35);
         enemy.slowTimer = Math.max(enemy.slowTimer || 0, 2200);
         if (Math.random() < 0.35) {
-          enemy.frozenTimer = Math.max(enemy.frozenTimer || 0, 1200);
+          if (window.StatusEngine) window.StatusEngine.applyFreeze(enemy, 1200);
+          else enemy.frozenTimer = Math.max(enemy.frozenTimer || 0, 1200);
         }
       }
       // C2: 暴击打磨 - 微震动、星形粒子、暴击音效、敌人闪烁
@@ -4344,17 +4354,22 @@ let waveShopLastWave = 0;
       _appliedElements.push('fire');
     }
     if (playerEntity.stats.freezeChance && Math.random() < playerEntity.stats.freezeChance) {
-      enemy.frozenTimer = 1500;
+      if (window.StatusEngine) window.StatusEngine.applyFreeze(enemy, 1500);
+      else enemy.frozenTimer = Math.max(enemy.frozenTimer || 0, 1500);
       _appliedElements.push('ice');
     }
-    // 雷电: 命中连锁闪电 + 电击状态 (C3)
+    // 雷电: 命中连锁闪电 + 统一电击状态 (C3/v4.2)
     if (playerEntity.stats.chainLightningChance && Math.random() < playerEntity.stats.chainLightningChance) {
-      enemy._shockedTimer = 1500;
-      // C3: 应用电击持续伤害状态
-      enemy._shockTimer = 2000;
-      enemy._shockDamage = playerEntity.stats.chainDamage ? Math.floor(damage * playerEntity.stats.chainDamage) : 5;
-      enemy._shockChainRange = 120;
-      enemy._shockChainCount = 3;
+      var _shockDmg = playerEntity.stats.chainDamage ? Math.floor(damage * playerEntity.stats.chainDamage) : 5;
+      if (window.StatusEngine) {
+        window.StatusEngine.applyShock(enemy, 2000, { damage: _shockDmg, chainRange: 120, chainCount: 3 });
+      } else {
+        enemy._shockedTimer = 1500;
+        enemy._shockTimer = 2000;
+        enemy._shockDamage = _shockDmg;
+        enemy._shockChainRange = 120;
+        enemy._shockChainCount = 3;
+      }
       enemy._shockTickInterval = 0.5;
       _appliedElements.push('lightning');
       chainDamage(enemy, damage * (playerEntity.stats.chainDamage || 0.5), 0);
@@ -4507,8 +4522,15 @@ let waveShopLastWave = 0;
     }
 
     if (!alive) {
-      if (wasFrozen && skillManager && typeof skillManager.onKillFrozen === 'function') {
-        skillManager.onKillFrozen(enemy.x, enemy.y);
+      if (wasFrozen) {
+        if (window.audio && typeof window.audio.playShatter === 'function') window.audio.playShatter();
+        if (window.ParticleSystem) {
+          if (typeof window.ParticleSystem.shatterEffect === 'function') window.ParticleSystem.shatterEffect(enemy.x, enemy.y);
+          window.ParticleSystem.damageNumber(enemy.x, enemy.y - (enemy.size || 16) - 6, '💥 碎冰!', '#88eeff', true);
+        }
+        if (skillManager && typeof skillManager.onKillFrozen === 'function') {
+          skillManager.onKillFrozen(enemy.x, enemy.y);
+        }
       }
       handleEnemyKilled(enemy, isCrit, damage, preDamageHp, bullet);
     }
