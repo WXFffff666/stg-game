@@ -4702,10 +4702,11 @@ let waveShopLastWave = 0;
       if (window.audio) window.audio.playExplosion();
     }
 
-    // 分数(含连击乘数,上限 3 倍)
+    // 分数(含连击乘数,上限 3 倍)与高波次星域异变词缀得分倍率
     const comboMult = Math.min(3, 1 + game.combo * cfg.BALANCE.COMBO_MULTIPLIER);
     const scoreMult = playerEntity.stats.scoreMultiplier || 1;
-    let scoreGain = Math.floor(enemy.score * comboMult * scoreMult);
+    const mutScoreMult = (window._activeMutator && window._activeMutator.scoreMult) || 1;
+    let scoreGain = Math.floor(enemy.score * comboMult * scoreMult * mutScoreMult);
 
     // 检查分数加成增益
     if (buffManager && buffManager.getModifier('scoreBoost') > 1) {

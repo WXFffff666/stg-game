@@ -2847,12 +2847,13 @@ class SkillManager {
       window.CombatRecord.recordSkillCast();
     }
 
-    // v3.5/v3.6 重构：主动技能冷却接入玩家冷却缩减、共鸣倍率与战术协议倍率（保底 0.45x）
+    // v3.5/v3.6/v4.4 重构：主动技能冷却接入玩家冷却缩减、共鸣倍率、战术协议与星域异变倍率（保底 0.45x）
     if (skill.cooldown) {
       var cdr = (player && player.stats && player.stats.skillCooldownReduction) || 0;
       var synMult = (window._activeSynergyBonuses && window._activeSynergyBonuses.skillCooldownMult) || 1;
       var protoMult = (window._activeProtocol && window._activeProtocol.skillCooldownMult) || 1;
-      var finalMult = Math.max(0.45, (1 - Math.min(0.45, cdr)) * synMult * protoMult);
+      var mutMult = (window._activeMutator && window._activeMutator.skillCooldownMult) || 1;
+      var finalMult = Math.max(0.45, (1 - Math.min(0.45, cdr)) * synMult * protoMult * mutMult);
       this.activeCooldowns.set(skillId, Math.round(skill.cooldown * finalMult));
     }
   }
@@ -6908,8 +6909,8 @@ class SkillManager {
       if (!e.active) continue;
       var dx = e.x - x, dy = e.y - y;
       if (Math.sqrt(dx * dx + dy * dy) < radius) {
-        e._blindTimer = Math.max(e._blindTimer || 0, 1200);
-        e._blindAmount = Math.max(e._blindAmount || 0, 0.5);
+        if (window.StatusEngine) window.StatusEngine.applyBlind(e, 1200, 0.5);
+        else { e._blindTimer = Math.max(e._blindTimer || 0, 1200); e._blindAmount = Math.max(e._blindAmount || 0, 0.5); }
       }
     }
   }
@@ -7317,8 +7318,8 @@ class SkillManager {
       if (Math.sqrt(dx * dx + dy * dy) < 200) {
         e.takeDamage(damage);
         if (Math.random() < fearChance) {
-          e._blindTimer = Math.max(e._blindTimer || 0, confuseDuration);
-          e._blindAmount = Math.max(e._blindAmount || 0, 0.6);
+          if (window.StatusEngine) window.StatusEngine.applyBlind(e, confuseDuration, 0.6);
+          else { e._blindTimer = Math.max(e._blindTimer || 0, confuseDuration); e._blindAmount = Math.max(e._blindAmount || 0, 0.6); }
         }
       }
     }
@@ -7351,8 +7352,8 @@ class SkillManager {
             var dx = e.x - this.x, dy = e.y - this.y;
             if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
               e.takeDamage(damage);
-              e._blindTimer = Math.max(e._blindTimer || 0, fearDuration);
-              e._blindAmount = Math.max(e._blindAmount || 0, 0.4);
+              if (window.StatusEngine) window.StatusEngine.applyBlind(e, fearDuration, 0.4);
+              else { e._blindTimer = Math.max(e._blindTimer || 0, fearDuration); e._blindAmount = Math.max(e._blindAmount || 0, 0.4); }
             }
           }
         }
@@ -7402,8 +7403,8 @@ class SkillManager {
             if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
               e.takeDamage(damage);
               if (Math.random() < fearChance) {
-                e._blindTimer = Math.max(e._blindTimer || 0, 1000);
-                e._blindAmount = Math.max(e._blindAmount || 0, 0.4);
+                if (window.StatusEngine) window.StatusEngine.applyBlind(e, 1000, 0.4);
+                else { e._blindTimer = Math.max(e._blindTimer || 0, 1000); e._blindAmount = Math.max(e._blindAmount || 0, 0.4); }
               }
             }
           }
@@ -8221,8 +8222,8 @@ class SkillManager {
             if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
               e.takeDamage(damage);
               if (Math.random() < blindChance) {
-                e._blindTimer = Math.max(e._blindTimer || 0, 1500);
-                e._blindAmount = Math.max(e._blindAmount || 0, 0.5);
+                if (window.StatusEngine) window.StatusEngine.applyBlind(e, 1500, 0.5);
+                else { e._blindTimer = Math.max(e._blindTimer || 0, 1500); e._blindAmount = Math.max(e._blindAmount || 0, 0.5); }
               }
             }
           }
@@ -8659,7 +8660,8 @@ class SkillManager {
     var player = this.player;
     var nearest = this._findNearestEnemy(player.x, player.y);
     if (!nearest) return;
-    nearest.frozenTimer = Math.max(nearest.frozenTimer || 0, duration);
+    if (window.StatusEngine) window.StatusEngine.applyFreeze(nearest, duration);
+    else nearest.frozenTimer = Math.max(nearest.frozenTimer || 0, duration);
     nearest.slowTimer = Math.max(nearest.slowTimer || 0, duration);
     nearest.slowAmount = Math.max(nearest.slowAmount || 0, slowAmount);
     if (window.ParticleSystem) {
@@ -8992,8 +8994,8 @@ class SkillManager {
       if (!e.active) continue;
       var dx = e.x - x, dy = e.y - y;
       if (Math.sqrt(dx * dx + dy * dy) < radius) {
-        e._blindTimer = Math.max(e._blindTimer || 0, blindDuration);
-        e._blindAmount = Math.max(e._blindAmount || 0, 0.5);
+        if (window.StatusEngine) window.StatusEngine.applyBlind(e, blindDuration, 0.5);
+        else { e._blindTimer = Math.max(e._blindTimer || 0, blindDuration); e._blindAmount = Math.max(e._blindAmount || 0, 0.5); }
       }
     }
     if (window.ParticleSystem) window.ParticleSystem.screenFlash('#ffffff', 200);
@@ -9806,8 +9808,8 @@ class SkillManager {
         if (!e.active) continue;
         var dx = e.x - player.x, dy = e.y - player.y;
         if (Math.sqrt(dx * dx + dy * dy) < radius) {
-          e._blindTimer = Math.max(e._blindTimer || 0, duration);
-          e._blindAmount = Math.max(e._blindAmount || 0, 0.5);
+          if (window.StatusEngine) window.StatusEngine.applyBlind(e, duration, 0.5);
+          else { e._blindTimer = Math.max(e._blindTimer || 0, duration); e._blindAmount = Math.max(e._blindAmount || 0, 0.5); }
         }
       }
     }
@@ -9879,7 +9881,8 @@ class SkillManager {
     if (!nearest) return;
     nearest.slowTimer = Math.max(nearest.slowTimer || 0, duration);
     nearest.slowAmount = Math.max(nearest.slowAmount || 0, slowAmount);
-    nearest.frozenTimer = Math.max(nearest.frozenTimer || 0, duration * 0.5);
+    if (window.StatusEngine) window.StatusEngine.applyFreeze(nearest, duration * 0.5);
+    else nearest.frozenTimer = Math.max(nearest.frozenTimer || 0, duration * 0.5);
     if (window.ParticleSystem) {
       window.ParticleSystem.spawn(nearest.x, nearest.y, {
         count: 8, speed: 90, life: 400,
@@ -10020,7 +10023,8 @@ class SkillManager {
       var edx = e.x - this.player.x, edy = e.y - this.player.y;
       if (Math.sqrt(edx * edx + edy * edy) < radius) {
         e.takeDamage(damage);
-        e._shockedTimer = Math.max(e._shockedTimer || 0, 2000);
+        if (window.StatusEngine) window.StatusEngine.applyShock(e, 2000, { damage: Math.max(6, Math.round(damage * 0.2)), chainRange: 130, chainCount: 2 });
+        else e._shockedTimer = Math.max(e._shockedTimer || 0, 2000);
         e._paralyzeTimer = Math.max(e._paralyzeTimer || 0, 800);
       }
     }
@@ -10572,16 +10576,18 @@ class SkillManager {
         e.poisonTimer = Math.max(e.poisonTimer || 0, 2500);
         e.poisonDamage = Math.max(e.poisonDamage || 0, Math.floor(10 * chaosMultiplierBoost));
       } else if (s === 'freeze') {
-        e.frozenTimer = Math.max(e.frozenTimer || 0, 1200);
+        if (window.StatusEngine) window.StatusEngine.applyFreeze(e, 1200);
+        else e.frozenTimer = Math.max(e.frozenTimer || 0, 1200);
       } else if (s === 'slow') {
         e.slowTimer = Math.max(e.slowTimer || 0, 2000);
         e.slowAmount = Math.max(e.slowAmount || 0, 0.4);
       } else if (s === 'shock') {
-        e._shockedTimer = Math.max(e._shockedTimer || 0, 1500);
+        if (window.StatusEngine) window.StatusEngine.applyShock(e, 1500, { damage: Math.max(6, Math.round(damage * 0.18)), chainRange: 120, chainCount: 2 });
+        else e._shockedTimer = Math.max(e._shockedTimer || 0, 1500);
         e._paralyzeTimer = Math.max(e._paralyzeTimer || 0, 800);
       } else {
-        e._blindTimer = Math.max(e._blindTimer || 0, 1500);
-        e._blindAmount = Math.max(e._blindAmount || 0, 0.5);
+        if (window.StatusEngine) window.StatusEngine.applyBlind(e, 1500, 0.5);
+        else { e._blindTimer = Math.max(e._blindTimer || 0, 1500); e._blindAmount = Math.max(e._blindAmount || 0, 0.5); }
       }
     }
     if (window.ParticleSystem) {
@@ -10633,9 +10639,14 @@ class SkillManager {
     if (!nearest) return;
     nearest.takeDamage(damage);
     if (confuseEnemy) {
-      nearest._blindTimer = Math.max(nearest._blindTimer || 0, duration);
-      nearest._blindAmount = Math.max(nearest._blindAmount || 0, 0.5);
-      nearest.frozenTimer = Math.max(nearest.frozenTimer || 0, duration * 0.5);
+      if (window.StatusEngine) {
+        window.StatusEngine.applyBlind(nearest, duration, 0.5);
+        window.StatusEngine.applyFreeze(nearest, duration * 0.5);
+      } else {
+        nearest._blindTimer = Math.max(nearest._blindTimer || 0, duration);
+        nearest._blindAmount = Math.max(nearest._blindAmount || 0, 0.5);
+        nearest.frozenTimer = Math.max(nearest.frozenTimer || 0, duration * 0.5);
+      }
     }
     if (window.ParticleSystem) {
       window.ParticleSystem.spawn(nearest.x, nearest.y, {

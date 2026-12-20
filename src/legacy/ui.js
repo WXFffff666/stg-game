@@ -3173,10 +3173,31 @@ class UIManager {
           rVal.className = 'stat-value';
           rVal.style.color = sum.rankColor;
           rVal.style.fontWeight = 'bold';
-          rVal.textContent = sum.rank + '  (总伤害 ' + Math.round(sum.telemetry.totalDamageDealt) + ' · 峰值DPS ' + sum.telemetry.peakDps + ')';
+          rVal.textContent = sum.rank + '  (总伤害 ' + Math.round(sum.telemetry.totalDamageDealt) + ' · 均伤 ' + (sum.avgDps || 0) + '/秒 · 峰值 ' + sum.telemetry.peakDps + ')';
           banner.appendChild(rLabel);
           banner.appendChild(rVal);
           container.appendChild(banner);
+
+          // v4.4 局末战术复盘明细（擦弹/技能/承伤减免/协议与异变）
+          var recapRow = document.createElement('div');
+          recapRow.className = 'stat-row combat-tactical-recap';
+          var tLabel = document.createElement('span');
+          tLabel.className = 'stat-label';
+          tLabel.textContent = '📊 战术复盘';
+          var tParts = [
+            '擦弹 ' + (sum.telemetry.grazeCount || 0),
+            '技能 ' + (sum.telemetry.skillsCast || 0),
+            '减免 ' + Math.round(sum.telemetry.damageMitigated || 0)
+          ];
+          if (window._activeProtocol) tParts.push(window._activeProtocol.icon + window._activeProtocol.name);
+          if (window._activeMutator) tParts.push(window._activeMutator.icon + window._activeMutator.name);
+          var tVal = document.createElement('span');
+          tVal.className = 'stat-value';
+          tVal.style.color = '#99e6ff';
+          tVal.textContent = tParts.join(' · ');
+          recapRow.appendChild(tLabel);
+          recapRow.appendChild(tVal);
+          container.appendChild(recapRow);
 
           if (sum.medals && sum.medals.length > 0) {
             var medalRow = document.createElement('div');
