@@ -4327,6 +4327,19 @@ class Enemy {
       ctx.stroke();
       ctx.restore();
     }
+    // v4.5 首领冰冻免疫窗口：淡冰蓝虚线抗性护盾环（2.6秒免控可读性）
+    if (this.isBoss && this._freezeImmuneUntil && !(this.frozenTimer > 0) && Date.now() < this._freezeImmuneUntil) {
+      ctx.save();
+      ctx.strokeStyle = 'rgba(130, 225, 255, 0.65)';
+      ctx.lineWidth = 2;
+      ctx.setLineDash([7, 5]);
+      ctx.rotate(-_fxT * 1.1);
+      ctx.beginPath();
+      ctx.arc(0, 0, _fxR * 1.24, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.setLineDash([]);
+      ctx.restore();
+    }
     // v3.3 战术悬赏目标：脉冲金色准星
     if (this._isBountyTarget) {
       var _bR = _fxR * (1.38 + 0.1 * Math.sin(_fxT * 7));

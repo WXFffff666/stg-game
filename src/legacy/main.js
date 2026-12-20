@@ -3037,6 +3037,8 @@ let waveShopLastWave = 0;
     window._isWaveShopOpen = false;
     window._activeSynergySnapshot = null;
     window._activeSynergyBonuses = null;
+    window._activeProtocol = null;
+    window._activeMutator = null;
     if (window.CombatRecord && typeof window.CombatRecord.reset === 'function') window.CombatRecord.reset();
     if (window.bountyController && typeof window.bountyController.reset === 'function') window.bountyController.reset();
     if (window._shopState) {
@@ -4162,12 +4164,22 @@ let waveShopLastWave = 0;
     if (pauseShow !== _pauseOverlayShown) {
       _pauseOverlayShown = pauseShow;
       if (_pauseOverlayEl) _pauseOverlayEl.style.display = pauseShow ? 'flex' : 'none';
-    }
-    if (pauseShow) {
-      // G3: 在暂停菜单中显示种子
-      if (!_pauseSeedEl) _pauseSeedEl = document.getElementById('pause-seed-display');
-      if (_pauseSeedEl && game._seed !== undefined) {
-        _pauseSeedEl.textContent = '🌱 种子: ' + game._seed + (game.__endlessMode ? ' | 🔁 无尽' : '') + (selectedChallenge ? ' | ⚡ ' + selectedChallenge.name : '');
+      if (pauseShow) {
+        // G3 + v4.5: 暂停切换瞬间单次写入种子与局内战术快照（零每帧 DOM 抖动）
+        if (!_pauseSeedEl) _pauseSeedEl = document.getElementById('pause-seed-display');
+        if (_pauseSeedEl && game._seed !== undefined) {
+          var _pParts = ['🌱 种子: ' + game._seed];
+          if (waveSpawner && waveSpawner.waveNumber) _pParts.push('🌊 第' + waveSpawner.waveNumber + '波');
+          if (game.__endlessMode) _pParts.push('🔁 无尽');
+          if (selectedChallenge) _pParts.push('⚡ ' + selectedChallenge.name);
+          if (window._activeProtocol) _pParts.push(window._activeProtocol.icon + window._activeProtocol.name);
+          if (window._activeMutator) _pParts.push(window._activeMutator.icon + window._activeMutator.name);
+          if (window.CombatRecord && typeof window.CombatRecord.getSummary === 'function') {
+            var _pRec = window.CombatRecord.getSummary();
+            if (_pRec && _pRec.avgDps > 0) _pParts.push('⚔️ 均伤 ' + _pRec.avgDps + '/秒');
+          }
+          _pauseSeedEl.textContent = _pParts.join(' · ');
+        }
       }
     }
   };

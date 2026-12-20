@@ -3315,15 +3315,30 @@ class UIManager {
    * 将结果分享到剪贴板。
    */
   _shareResults(stats) {
-    var text = '🎮 星域战机 战绩 🎮\n' +
-      '得分: ' + (stats.score || 0) + '\n' +
-      '击杀: ' + (stats.kills || 0) + '\n' +
-      '等级: ' + (stats.level || 1) + '\n' +
-      '生存: ' + this._formatTime(stats.time || 0) + '\n' +
-      '首领: ' + (stats.bossKills || 0) + '\n' +
-      '连击: ' + (stats.maxCombo || 0) + '\n' +
-      '波次: ' + (stats.wave || 0) + '\n' +
-      '流派: ' + (stats.faction || '--');
+    var lines = [
+      '🎮 星域战机 战绩 🎮',
+      '得分: ' + (stats.score || 0),
+      '击杀: ' + (stats.kills || 0) + ' | 首领: ' + (stats.bossKills || 0),
+      '波次: 第' + (stats.wave || 0) + '波 | 等级: ' + (stats.level || 1),
+      '生存: ' + this._formatTime(stats.time || 0) + ' | 最高连击: ' + (stats.maxCombo || 0),
+      '流派: ' + (stats.faction || '--')
+    ];
+    if (window.CombatRecord && typeof window.CombatRecord.getSummary === 'function') {
+      try {
+        var s = window.CombatRecord.getSummary();
+        if (s && s.telemetry) {
+          lines.push('评级: ' + s.rank + ' (总伤害 ' + Math.round(s.telemetry.totalDamageDealt || 0) + ' · 均伤 ' + (s.avgDps || 0) + '/秒 · 擦弹 ' + (s.telemetry.grazeCount || 0) + ')');
+          if (s.medals && s.medals.length > 0) {
+            lines.push('勋章: ' + s.medals.map(function (m) { return m.icon + m.title; }).join(' '));
+          }
+        }
+      } catch (e) {}
+    }
+    var tacTags = [];
+    if (window._activeProtocol) tacTags.push(window._activeProtocol.icon + window._activeProtocol.name);
+    if (window._activeMutator) tacTags.push(window._activeMutator.icon + window._activeMutator.name);
+    if (tacTags.length > 0) lines.push('战术词缀: ' + tacTags.join(' · '));
+    var text = lines.join('\n');
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         navigator.clipboard.writeText(text).then(function() {
