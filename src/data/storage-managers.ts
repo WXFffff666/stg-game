@@ -664,9 +664,14 @@ export const AchievementManager: Record<string, any> = {
     var icon = achDef ? (achDef.icon || '') : '';
     var coinReward = (achDef && achDef.reward && achDef.reward.starCoins) ? achDef.reward.starCoins : 10;
 
-    // 显示 toast 通知
+    // 显示 toast 通知 + v5.4 成就解锁专属音效
     if ((__deps().ui)) {
       (__deps().ui).showToast('🏆 成就解锁: ' + icon + ' ' + name + ' (+' + coinReward + '⭐)', 3500, '#ffdd44');
+    }
+    var _achAudio = (window as any).audio;
+    if (_achAudio) {
+      if (typeof _achAudio.playBountyClaim === 'function') _achAudio.playBountyClaim();
+      else if (typeof _achAudio.playLevelUp === 'function') _achAudio.playLevelUp();
     }
 
     // 通过 UpgradeManager 发放星币

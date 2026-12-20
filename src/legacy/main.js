@@ -2056,6 +2056,7 @@ let waveShopLastWave = 0;
       item.locked = true;
       state.lockedIndices.push(itemIndex);
     }
+    if (window.audio && typeof window.audio.playSelect === 'function') window.audio.playSelect();
     _renderShopItems();
   }
 
@@ -2120,6 +2121,8 @@ let waveShopLastWave = 0;
         var boughtLockIdx = state.lockedIndices.indexOf(itemIndex);
         if (boughtLockIdx >= 0) state.lockedIndices.splice(boughtLockIdx, 1);
       }
+      // v5.4 购买后立即刷新羁绊快照，确保新激活羁绊即时生效且货架剩余卡片预览同步更新
+      _refreshActiveSynergies();
       if (window.audio) window.audio.playPickup();
       _renderShopItems();
     }
@@ -2340,8 +2343,14 @@ let waveShopLastWave = 0;
     var refund = Math.floor(basePrice * 0.5 + (slot.level - 1) * 20 * 0.25);
     weaponManager.removeWeaponFromSlot(slotIndex);
     addInRunGold(refund);
+    // v5.4 出售武器后立即同步武器栏脏标记与羁绊快照
+    if (window.ui && typeof window.ui._markWeaponBarDirty === 'function') window.ui._markWeaponBarDirty();
+    _refreshActiveSynergies();
     ui.showToast('出售 ' + (weaponCfg.name || slot.weaponId) + ' +' + refund + '💰', 2000, '#ffaa00');
-    if (window.audio) window.audio.playPickup();
+    if (window.audio) {
+      if (typeof window.audio.playBountyClaim === 'function') window.audio.playBountyClaim();
+      else if (typeof window.audio.playPickup === 'function') window.audio.playPickup();
+    }
   };
 
   // A8: 出售背包物品(库存简化版: 出售任意消耗品)
@@ -2350,6 +2359,10 @@ let waveShopLastWave = 0;
     var refund = 15;
     addInRunGold(refund);
     ui.showToast('出售道具 +' + refund + '💰', 2000, '#ffaa00');
+    if (window.audio) {
+      if (typeof window.audio.playBountyClaim === 'function') window.audio.playBountyClaim();
+      else if (typeof window.audio.playPickup === 'function') window.audio.playPickup();
+    }
   };
 
   // 在 DOM 中渲染商店物品
