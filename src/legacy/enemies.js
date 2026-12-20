@@ -3626,32 +3626,43 @@ class Enemy {
         this._lastReflectAt = nowMs;
         const game = window.game;
         if (game && game.player && game.player.active) {
-          const reflectedDmg = Math.floor(amount * this.reflectDamage);
+          var _mCap = Math.max(8, Math.floor((game.player.maxHp || 100) * 0.12));
+          const reflectedDmg = Math.min(_mCap, Math.floor(amount * this.reflectDamage));
           if (reflectedDmg > 0) {
             if (game.playerTakeDamage) game.playerTakeDamage(reflectedDmg, 'normal');
             else if (game.player.takeDamage) game.player.takeDamage(reflectedDmg);
-            // 反弹特效
+            // 反弹特效 + 浮字提示
             if (window.ParticleSystem) {
               window.ParticleSystem.spawn(this.x, this.y - this.size, {
-                count: 4, speed: 30, life: 300, colors: ['#ffffff', '#eeeeee', '#dddddd'], size: 2, gravity: -20
+                count: 6, speed: 55, life: 300, colors: ['#ffffff', '#cceeff', '#aaccff'], size: 2.2, gravity: -20
               });
+              window.ParticleSystem.damageNumber(this.x, this.y - this.size - 12, '🪞 反伤!', '#cceeff');
             }
+            if (window.audio && typeof window.audio.playGraze === 'function') window.audio.playGraze();
           }
         }
       }
       }
     }
 
-    // 反射词缀: 将部分伤害反射给玩家(带冷却,避免多武器连射瞬间连扣)
+    // 反射词缀: 将部分伤害反射给玩家(带冷却与单次上限，避免后期高伤一帧暴毙)
     if (this._reflectPercent && this._reflectPercent > 0 && amount > 0) {
       var nowMsReflect = (typeof performance !== 'undefined' && performance.now) ? performance.now() : Date.now();
       if (!this._lastReflectAt || nowMsReflect - this._lastReflectAt >= 400) {
         this._lastReflectAt = nowMsReflect;
         const gameR = window.game;
         if (gameR && gameR.player && gameR.player.active) {
-          const reflectedDmg = Math.max(1, Math.floor(amount * this._reflectPercent));
+          var _rCap = Math.max(8, Math.floor((gameR.player.maxHp || 100) * 0.12));
+          const reflectedDmg = Math.min(_rCap, Math.max(1, Math.floor(amount * this._reflectPercent)));
           if (gameR.playerTakeDamage) gameR.playerTakeDamage(reflectedDmg, 'normal');
           else if (gameR.player.takeDamage) gameR.player.takeDamage(reflectedDmg);
+          if (window.ParticleSystem) {
+            window.ParticleSystem.spawn(this.x, this.y - this.size, {
+              count: 6, speed: 55, life: 300, colors: ['#ffffff', '#aaccff', '#88bbff'], size: 2.2, gravity: -20
+            });
+            window.ParticleSystem.damageNumber(this.x, this.y - this.size - 12, '🪞 反伤!', '#aaccff');
+          }
+          if (window.audio && typeof window.audio.playGraze === 'function') window.audio.playGraze();
         }
       }
     }

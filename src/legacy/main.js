@@ -1108,7 +1108,21 @@ let waveShopLastWave = 0;
     document.addEventListener('keydown', (e) => {
       if (game && game.scene === cfg.SCENES.GAMEPLAY) {
         if (window._isLevelingUp) return;
-        if (window._isWaveShopOpen && window._shopState && window._shopState.open) return;
+        // v5.6 商店打开时支持键盘快捷操作：R 刷新货架、Enter/Escape 继续或关闭、B 关闭常驻商店
+        if (window._shopState && window._shopState.open) {
+          if (e.key === 'r' || e.key === 'R') {
+            e.preventDefault();
+            _rerollShop();
+          } else if (e.key === 'Enter' || e.key === 'Escape') {
+            e.preventDefault();
+            if (window._shopState.waveShopMode) _waveShopContinue();
+            else window._closeInRunShop();
+          } else if ((e.key === 'b' || e.key === 'B') && !window._shopState.waveShopMode) {
+            e.preventDefault();
+            window._closeInRunShop();
+          }
+          return;
+        }
         if (window._isWaveShopOpen && !(window._shopState && window._shopState.open)) {
           window._isWaveShopOpen = false;
         }

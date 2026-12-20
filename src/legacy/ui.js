@@ -4525,6 +4525,18 @@ class UIManager {
     this._backpackSelectedWeapon = null;
     this._renderBackpack();
     screen.style.display = 'flex';
+    // v5.6 补全背包 Escape 快捷键关闭监听与打开音效（与 closeBackpack 解绑闭环）
+    if (window.audio && typeof window.audio.playSelect === 'function') window.audio.playSelect();
+    var selfBp = this;
+    if (!this._backpackEscHandler) {
+      this._backpackEscHandler = function(e) {
+        if (e.key === 'Escape') {
+          e.preventDefault();
+          selfBp.closeBackpack();
+        }
+      };
+    }
+    document.addEventListener('keydown', this._backpackEscHandler);
   }
 
   closeBackpack() {
