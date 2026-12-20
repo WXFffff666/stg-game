@@ -4735,6 +4735,21 @@ let waveShopLastWave = 0;
     game.comboTimer = cfg.BALANCE.COMBO_TIMEOUT * (1 + ((playerEntity.stats && playerEntity.stats.comboTimeout) || 0));
     if (game.combo > game.maxCombo) game.maxCombo = game.combo;
 
+    // v4.7 连击里程碑正反馈（25 / 50 / 100 及每 100 连击：飘字 + 过载充能 + 轻脆提示音）
+    if (game.combo === 25 || game.combo === 50 || (game.combo >= 100 && game.combo % 100 === 0)) {
+      if (window.grazeOverdrive && typeof window.grazeOverdrive.addEnergy === 'function') {
+        window.grazeOverdrive.addEnergy(6);
+      }
+      if (window.ParticleSystem && playerEntity) {
+        var _cmIcon = game.combo >= 100 ? '🌟 ' : (game.combo >= 50 ? '⚡ ' : '🔥 ');
+        var _cmCol = game.combo >= 100 ? '#ffdd55' : (game.combo >= 50 ? '#55eeff' : '#ff9944');
+        window.ParticleSystem.damageNumber(playerEntity.x, playerEntity.y - 38, _cmIcon + game.combo + '连击!', _cmCol);
+      }
+      if (window.audio && typeof window.audio.playGraze === 'function') {
+        window.audio.playGraze();
+      }
+    }
+
     // v3.3 战术悬赏结算
     if (window.bountyController) {
       try {

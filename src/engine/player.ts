@@ -2495,11 +2495,20 @@ export class Player {
       var absorbed = Math.min(this.shield, amount);
       this.shield -= absorbed;
       amount -= absorbed;
+      if (absorbed > 0 && typeof window !== 'undefined' && (window as any).CombatRecord && typeof (window as any).CombatRecord.recordMitigated === 'function') {
+        (window as any).CombatRecord.recordMitigated(absorbed);
+      }
 
-      // 护盾破碎效果
+      // v4.7 护盾破碎触感反馈（碎盾音效 + 轻顿帧 + 视觉飘字）
       if (this.shield <= 0 && wasShieldActive) {
-        (__deps().particles).screenFlash('rgba(100,180,255,0.2)', 150);
+        (__deps().particles).screenFlash('rgba(100,180,255,0.22)', 160);
         (__deps().particles).shieldBreak(this.x, this.y, this.factionColor);
+        (__deps().particles).damageNumber(this.x, this.y - 28, '🛡️ 护盾破碎!', '#66ccff');
+        if (typeof window !== 'undefined') {
+          var _w = window as any;
+          if (_w.audio && typeof _w.audio.playShatter === 'function') _w.audio.playShatter();
+          if (_w.game && typeof _w.game.triggerHitstop === 'function') _w.game.triggerHitstop(28, 0.25);
+        }
       }
     }
     afterShield = amount;

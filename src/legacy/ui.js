@@ -4409,7 +4409,7 @@ class UIManager {
           discoveryBadge('weapons', id) +
           `<div class="codex-card-icon">${w.icon || '🔫'}</div>
           <div class="codex-card-name">${w.name || id}</div>
-          <div class="codex-card-desc">${w.description || w.pattern || ''}</div>
+          <div class="codex-card-desc">${this._formatRichDesc(w.description || w.pattern || '')}</div>
           ${fusionWeaponIds[id] ? '<div class="codex-card-fusion">🔮 可融合</div>' : ''}`;
         container.appendChild(card);
       }
@@ -4426,7 +4426,7 @@ class UIManager {
           discoveryBadge('skills', skill.id) +
           `<div class="codex-card-icon">${skill.icon || '✨'}</div>
           <div class="codex-card-name">${skill.name || skill.id}</div>
-          <div class="codex-card-desc">${skill.description || ''}</div>
+          <div class="codex-card-desc">${this._formatRichDesc(skill.description || '')}</div>
           <div class="codex-card-stats">${typeLabel}${factionLabel}</div>`;
         container.appendChild(card);
       }
@@ -4438,7 +4438,7 @@ class UIManager {
           discoveryBadge('factions', id) +
           `<div class="codex-card-icon">${f.icon || '🎯'}</div>
           <div class="codex-card-name" style="color:${f.color}">${f.name || id}</div>
-          <div class="codex-card-desc">${f.description || ''}</div>`;
+          <div class="codex-card-desc">${this._formatRichDesc(f.description || '')}</div>`;
         container.appendChild(card);
       }
     } else if (tab === 'enemies') {
