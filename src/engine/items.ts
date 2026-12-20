@@ -911,6 +911,33 @@ ActiveItemManager.prototype = {
     this.slots[slotIndex] = null; // 一次性:使用后消耗
     this._cooldownUntil[slotIndex] = performance.now() + (cfg.cooldownMs || 20000);
     var w = window as unknown as Record<string, any>;
+    // v5.2 主动道具释放手感反馈：分级音效 + 战机粒子环 + 头顶浮字 + 高威道具短顿帧
+    var isTactical = cfg.effect === 'smartBomb' || cfg.effect === 'timeSlow' || cfg.effect === 'invincible' || cfg.effect === 'revive';
+    if (w.audio) {
+      if (isTactical && typeof w.audio.playPhaseShift === 'function') w.audio.playPhaseShift();
+      else if (typeof w.audio.playPickup === 'function') w.audio.playPickup();
+    }
+    if ((cfg.effect === 'smartBomb' || cfg.effect === 'timeSlow') && game && typeof game.triggerHitstop === 'function') {
+      game.triggerHitstop(36, 0.16);
+    }
+    var fxColor = isTactical ? '#ffdd55' : '#66eeff';
+    if (w.ParticleSystem && typeof w.ParticleSystem.spawn === 'function') {
+      w.ParticleSystem.spawn(player.x, player.y, {
+        count: isTactical ? 16 : 10,
+        speed: isTactical ? 160 : 110,
+        life: 320,
+        colors: [fxColor, '#ffffff'],
+        size: 3.0,
+      });
+    }
+    if (w.FloatingText && typeof w.FloatingText.spawn === 'function') {
+      w.FloatingText.spawn(player.x, player.y - 34, (cfg.icon || '⚡') + ' ' + (cfg.name || '道具激活'), {
+        color: fxColor,
+        fontSize: 15,
+        vy: -55,
+        life: 900,
+      });
+    }
     if (w.ui && typeof w.ui.showToast === 'function') {
       w.ui.showToast((cfg.icon || '⚡') + ' 已使用: ' + (cfg.name || cfg.id), 1600, '#66eeff');
     }

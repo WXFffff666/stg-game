@@ -444,6 +444,38 @@ let waveShopLastWave = 0;
       factionId: (playerEntity && playerEntity.factionId) || selectedFaction || '',
       synergyMasteryStacks: (playerEntity && playerEntity.stats && playerEntity.stats.synergyMastery) || 0,
     });
+    // v5.2 羁绊新激活/进阶实时演出反馈（跳过首帧基线，避免开局误报）
+    var prevTiers = window._prevSynergyTiers;
+    var nextTiers = {};
+    if (snap && Array.isArray(snap.active)) {
+      for (var ai = 0; ai < snap.active.length; ai++) {
+        var syn = snap.active[ai];
+        if (!syn || !syn.id) continue;
+        nextTiers[syn.id] = syn.tier || 0;
+        if (prevTiers && (syn.tier || 0) > (prevTiers[syn.id] || 0)) {
+          var isUpgrade = (prevTiers[syn.id] || 0) >= 1;
+          var tierLabel = syn.tier >= 2 ? '二阶' : '一阶';
+          var synColor = syn.color || '#ffdd55';
+          if (window.ui && typeof window.ui.showToast === 'function') {
+            window.ui.showToast((syn.icon || '✨') + ' 羁绊' + (isUpgrade ? '进阶' : '激活') + '：' + syn.name + '（' + tierLabel + '）· ' + (syn.summary || ''), 2800, synColor);
+          }
+          if (window.audio && typeof window.audio.playBountyClaim === 'function') {
+            window.audio.playBountyClaim();
+          }
+          if (playerEntity && playerEntity.active) {
+            if (window.FloatingText && typeof window.FloatingText.spawn === 'function') {
+              window.FloatingText.spawn(playerEntity.x, playerEntity.y - 46, (syn.icon || '✨') + ' ' + syn.name + '·' + tierLabel, {
+                color: synColor, fontSize: 16, vy: -52, life: 1200,
+              });
+            }
+            if (window.ParticleSystem) {
+              window.ParticleSystem.spawn(playerEntity.x, playerEntity.y, { count: 14, speed: 140, life: 420, colors: [synColor, '#ffffff'], size: 3.2 });
+            }
+          }
+        }
+      }
+    }
+    window._prevSynergyTiers = nextTiers;
     window._activeSynergySnapshot = snap;
     window._activeSynergyBonuses = snap.bonuses;
     if (window.CombatRecord && typeof window.CombatRecord.updateSnapshot === 'function') {
@@ -461,9 +493,21 @@ let waveShopLastWave = 0;
     if (playerEntity._lastAegisCounterAt && now - playerEntity._lastAegisCounterAt < 1500) return;
     playerEntity._lastAegisCounterAt = now;
     var rad = 165 + Math.min(2, (playerEntity.stats && playerEntity.stats.aegisCounter) || 0) * 35;
-    _clearEnemyBulletsNear(playerEntity.x, playerEntity.y, rad);
+    var cleared = _clearEnemyBulletsNear(playerEntity.x, playerEntity.y, rad);
     if (window.ParticleSystem) {
       window.ParticleSystem.spawn(playerEntity.x, playerEntity.y, { count: 12, speed: 170, life: 300, colors: ['#44ccff', '#ffffff'], size: 2.8 });
+    }
+    // v5.2 反制脉冲清弹战果接入战绩减伤统计 + 音效 + 浮字
+    if (cleared > 0) {
+      if (window.CombatRecord && typeof window.CombatRecord.recordMitigated === 'function') {
+        window.CombatRecord.recordMitigated(cleared * 12);
+      }
+      if (window.audio && typeof window.audio.playGraze === 'function') window.audio.playGraze();
+      if (window.FloatingText && typeof window.FloatingText.spawn === 'function') {
+        window.FloatingText.spawn(playerEntity.x, playerEntity.y - 36, '🛡️ 反制脉冲 ×' + cleared, {
+          color: '#66ddff', fontSize: 14, vy: -50, life: 850,
+        });
+      }
     }
   }
 
@@ -3059,6 +3103,7 @@ let waveShopLastWave = 0;
     window._activeProtocol = null;
     window._activeMutator = null;
     window._lastWaveForMagnet = 1;
+    window._prevSynergyTiers = null;
     if (window.CombatRecord && typeof window.CombatRecord.reset === 'function') window.CombatRecord.reset();
     if (window.bountyController && typeof window.bountyController.reset === 'function') window.bountyController.reset();
     if (window._shopState) {

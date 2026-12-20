@@ -3070,7 +3070,8 @@ class Enemy {
     if (skill === 'crossLaser') {
       this._bossLaserTelegraph = 850;
       this._bossLaserAngle = (player && player.active) ? Math.atan2(player.y - this.y, player.x - this.x) : Math.PI * 0.5;
-      if (game.addMessage) game.addMessage('⚡ ' + (this.bossName || 'Boss') + ' 正在蓄力【十字激光网】！', '#ff5588');
+      if (window.audio && typeof window.audio.playTelegraph === 'function') window.audio.playTelegraph();
+      if (game.addMessage) game.addMessage('⚡ ' + (this.bossName || '首领') + ' 正在蓄力【十字激光网】！', '#ff5588');
     } else if (skill === 'novaRing') {
       if (window.BulletPatterns) {
         const count = isPhase2 ? 18 : 14;
@@ -3082,10 +3083,11 @@ class Enemy {
       }
     } else if (skill === 'gravityPull') {
       this._bossGravityTimer = 1650;
+      if (window.audio && typeof window.audio.playTelegraph === 'function') window.audio.playTelegraph();
       if (window.BulletPatterns) {
         window.BulletPatterns.circle(this.x, this.y, isPhase2 ? 14 : 10, 190, dmg, '#bb55ff', { sourceCategory: 'boss' });
       }
-      if (game.addMessage) game.addMessage('🌌 ' + (this.bossName || 'Boss') + ' 展开【虚空奇点牵引】！', '#cc66ff');
+      if (game.addMessage) game.addMessage('🌌 ' + (this.bossName || '首领') + ' 展开【虚空奇点牵引】！', '#cc66ff');
     } else if (skill === 'homingSalvo') {
       if (player && player.active && window.BulletPatterns) {
         window.BulletPatterns.aimed(this.x, this.y + this.size * 0.6, isPhase2 ? 7 : 5, player.x, player.y, 265, dmg, '#ffdd44', 42, { sourceCategory: 'boss' });
@@ -4366,13 +4368,13 @@ class Enemy {
       ctx.arc(0, 0, this.size * 1.2, 0, Math.PI * 2);
       ctx.fill();
     }
-    // 易伤(碎裂): 冰裂纹线
+    // 易伤(碎裂): 冰裂纹线（确定性波形避免逐帧随机抖动）
     if (this._vulnerableTimer > 0) {
-      ctx.strokeStyle = 'rgba(136, 255, 255, 0.7)';
-      ctx.lineWidth = 1;
+      ctx.strokeStyle = 'rgba(136, 255, 255, 0.72)';
+      ctx.lineWidth = 1.1;
       for (var vi = 0; vi < 5; vi++) {
         var va = (vi / 5) * Math.PI * 2 + this.size;
-        var vlen = this.size * (0.5 + Math.random() * 0.5);
+        var vlen = this.size * (0.55 + 0.4 * Math.abs(Math.sin(_fxT * 6 + vi * 1.7)));
         ctx.beginPath();
         ctx.moveTo(0, 0);
         ctx.lineTo(Math.cos(va) * vlen, Math.sin(va) * vlen);

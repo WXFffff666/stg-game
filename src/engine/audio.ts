@@ -476,6 +476,12 @@ export class AudioManager {
     this._playTone('sine', 1318, 1760, 0.12, 0.09, 'bountyHi');
   }
 
+  // v5.2 首领高危技能蓄力预警音效（上扬锁定扫频）
+  playTelegraph() {
+    this._playTone('sawtooth', 420, 960, 0.14, 0.075, 'telegraphLo');
+    this._playTone('triangle', 840, 1480, 0.11, 0.06, 'telegraphHi');
+  }
+
   playDamage() {
     this._playNoise(0.1, 0.1, 3000, 'damage');
   }
