@@ -1987,6 +1987,19 @@ class Game {
         ctx.strokeRect(0, 0, this.canvas.width, this.canvas.height);
         ctx.restore();
       }
+      // v4.6 过载狂暴边缘金脉光框（与低血量预警互补，不遮挡中心视野）
+      if (window.grazeOverdrive && typeof window.grazeOverdrive.effects === 'function') {
+        const odFx = window.grazeOverdrive.effects();
+        if (odFx && odFx.isOverdrive) {
+          const odPulse = 0.2 + 0.12 * Math.sin((performance.now ? performance.now() : Date.now()) * 0.012);
+          ctx.save();
+          ctx.setTransform(1, 0, 0, 1, 0, 0);
+          ctx.strokeStyle = 'rgba(255, 215, 70, ' + odPulse.toFixed(3) + ')';
+          ctx.lineWidth = Math.max(6, Math.round(Math.min(this.canvas.width, this.canvas.height) * 0.014));
+          ctx.strokeRect(3, 3, this.canvas.width - 6, this.canvas.height - 6);
+          ctx.restore();
+        }
+      }
     }
   }
 

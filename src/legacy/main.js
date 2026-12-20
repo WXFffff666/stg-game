@@ -547,7 +547,10 @@ let waveShopLastWave = 0;
     }
     if (typeof game.triggerHitstop === 'function') game.triggerHitstop(45, 0.12);
     if (typeof game.addShake === 'function') game.addShake(6);
-    if (window.audio && typeof window.audio.playLevelUp === 'function') window.audio.playLevelUp();
+    if (window.audio) {
+      if (typeof window.audio.playPhaseShift === 'function') window.audio.playPhaseShift();
+      if (typeof window.audio.playLevelUp === 'function') window.audio.playLevelUp();
+    }
     return true;
   }
   window.__triggerPhaseDash = triggerPhaseDash;

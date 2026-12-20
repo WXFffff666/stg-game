@@ -637,7 +637,7 @@ class UIManager {
 
       var desc = document.createElement('div');
       desc.className = 'fc-desc';
-      desc.textContent = char.description;
+      desc.innerHTML = this._formatRichDesc(char.description);
 
       card.appendChild(icon);
       card.appendChild(name);
@@ -829,7 +829,7 @@ class UIManager {
           }
         }
       }
-      fdesc.textContent = (f.description || '') + sigHint;
+      fdesc.innerHTML = this._formatRichDesc((f.description || '') + sigHint);
 
       fcard.appendChild(ficon);
       fcard.appendChild(fname);
