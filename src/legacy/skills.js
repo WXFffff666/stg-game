@@ -5198,8 +5198,9 @@ class SkillManager {
             var dx = e.x - this.x, dy = e.y - this.y;
             if (Math.sqrt(dx * dx + dy * dy) < this.radius) {
               e.takeDamage(damage);
-              // 应用电击
-              e._shockedTimer = Math.max(e._shockedTimer || 0, 500);
+              // 应用电击（统一走 StatusEngine）
+              if (window.StatusEngine) window.StatusEngine.applyShock(e, 700, { damage: Math.max(6, Math.round(damage * 0.3)) });
+              else e._shockedTimer = Math.max(e._shockedTimer || 0, 500);
             }
           }
           // 视觉火花
@@ -6380,7 +6381,8 @@ class SkillManager {
       if (!e.active) continue;
       var dx = e.x - x, dy = e.y - y;
       if (Math.sqrt(dx * dx + dy * dy) < radius) {
-        e._blindTimer = Math.max(e._blindTimer || 0, blindDuration);
+        if (window.StatusEngine) window.StatusEngine.applyBlind(e, blindDuration);
+        else e._blindTimer = Math.max(e._blindTimer || 0, blindDuration);
         e._blindAmount = 0.5;
       }
     }

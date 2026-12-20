@@ -3755,6 +3755,19 @@ let waveShopLastWave = 0;
             playerEntity.shield = Math.min(playerEntity.maxShield, playerEntity.shield + _proto.shieldRegenBonus * dt);
           }
         }
+        // v4.3 高波次/无尽模式星域异变词缀轮换
+        if (window.TacticalAnomalies && typeof window.TacticalAnomalies.resolveEndlessMutator === 'function') {
+          var _isEndl = !!(window._isEndlessMode || (window.game && window.game.mode === 'endless'));
+          var _mut = window.TacticalAnomalies.resolveEndlessMutator(_curW, _isEndl);
+          if (_mut && (!window._activeMutator || window._activeMutator.id !== _mut.id)) {
+            window._activeMutator = _mut;
+            if (game.addMessage) {
+              game.addMessage(_mut.icon + ' 异变词缀激活：【' + _mut.name + '】' + _mut.effectText, _mut.color || '#ffaa55');
+            }
+          } else if (!_mut) {
+            window._activeMutator = null;
+          }
+        }
         // v3.3 战术悬赏目标推进
         if (window.bountyController) {
           var _newBounty = window.bountyController.tick(dt * 1000, game.enemies);
@@ -4456,21 +4469,22 @@ let waveShopLastWave = 0;
     }
     var _synB = window._activeSynergyBonuses;
     var _protoB = window._activeProtocol;
+    var _mutB = window._activeMutator;
     if (enemy.shieldHp > 0 && playerEntity.stats && playerEntity.stats.shieldDamageBonus) {
       damage = Math.round(damage * (1 + playerEntity.stats.shieldDamageBonus));
     }
-    var _totalShatter = ((_synB && _synB.shatterBonus) || 0) + ((_protoB && _protoB.shatterBonus) || 0);
+    var _totalShatter = ((_synB && _synB.shatterBonus) || 0) + ((_protoB && _protoB.shatterBonus) || 0) + ((_mutB && _mutB.shatterBonus) || 0);
     if (_totalShatter > 0 && (enemy.frozenTimer > 0 || enemy.slowTimer > 0)) {
       damage = Math.round(damage * (1 + _totalShatter));
     }
 
-    // v3.4/v3.5/v3.6 伤害阶梯软上限 + 波次护甲 + 共鸣/协议破甲与猎王加成 + 数值稳定性守卫
+    // v3.4/v3.5/v3.6/v4.3 伤害阶梯软上限 + 波次护甲 + 共鸣/协议/异变破甲与猎王加成
     if (window.CombatScaling && typeof window.CombatScaling.applyDamageSoftCap === 'function') {
       var _curWave = (waveSpawner && waveSpawner.waveNumber) ? waveSpawner.waveNumber : 1;
       var _waveArmor = window.CombatScaling.computeEnemyWaveArmor(_curWave);
-      var _armorPen = ((playerEntity.stats && playerEntity.stats.armorPen) || 0) + ((_synB && _synB.armorPen) || 0) + ((_protoB && _protoB.armorPenBonus) || 0);
+      var _armorPen = ((playerEntity.stats && playerEntity.stats.armorPen) || 0) + ((_synB && _synB.armorPen) || 0) + ((_protoB && _protoB.armorPenBonus) || 0) + ((_mutB && _mutB.armorPenBonus) || 0);
       var _bossBonus = (enemy.isBoss || enemy.isElite || enemy.isMidBoss)
-        ? (1 + ((playerEntity.stats && playerEntity.stats.bossDamageBonus) || 0) + ((_synB && _synB.bossDamageBonus) || 0) + ((_protoB && _protoB.bossDamageBonus) || 0))
+        ? (1 + ((playerEntity.stats && playerEntity.stats.bossDamageBonus) || 0) + ((_synB && _synB.bossDamageBonus) || 0) + ((_protoB && _protoB.bossDamageBonus) || 0) + ((_mutB && _mutB.bossDamageBonus) || 0))
         : 1;
       damage = window.CombatScaling.applyDamageSoftCap(damage, {
         isCrit: isCrit,

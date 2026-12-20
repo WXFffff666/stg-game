@@ -13,7 +13,7 @@ import { applyPerfExtension } from './perf-ext';
 import { createBountyController } from '../data/bounty';
 import { computeSynergies, previewItemSynergies, SYNERGY_DEFS } from '../data/synergy';
 import { createCombatRecordTracker, evaluateCombatRank } from '../data/combat-record';
-import { resolveProtocolForWave, TACTICAL_PROTOCOLS } from '../data/anomalies';
+import { ENDLESS_MUTATORS, resolveEndlessMutator, resolveProtocolForWave, TACTICAL_PROTOCOLS } from '../data/anomalies';
 import { applyFreeze, applyShock, applyBlind, applyArmorShred, computeEffectiveDamageWithStatus } from '../data/status-engine';
 import {
   applyBossHitCap,
@@ -108,7 +108,7 @@ function installSynergyAndRecords(): void {
   }
   w.evaluateCombatRank = evaluateCombatRank;
   if (!w.TacticalAnomalies) {
-    w.TacticalAnomalies = { TACTICAL_PROTOCOLS, resolveProtocolForWave };
+    w.TacticalAnomalies = { TACTICAL_PROTOCOLS, resolveProtocolForWave, ENDLESS_MUTATORS, resolveEndlessMutator };
   }
   if (!w.StatusEngine) {
     w.StatusEngine = { applyFreeze, applyShock, applyBlind, applyArmorShred, computeEffectiveDamageWithStatus };

@@ -126,3 +126,81 @@ export function resolveProtocolForWave(waveNumber: number): TacticalProtocol | n
   const idx = Math.floor((w - 4) / 4) % TACTICAL_PROTOCOLS.length;
   return TACTICAL_PROTOCOLS[idx];
 }
+
+export interface EndlessMutator {
+  id: string;
+  name: string;
+  icon: string;
+  color: string;
+  effectText: string;
+  shatterBonus: number;
+  armorPenBonus: number;
+  bossDamageBonus: number;
+  skillCooldownMult: number;
+  scoreMult: number;
+}
+
+export const ENDLESS_MUTATORS: readonly EndlessMutator[] = Object.freeze([
+  {
+    id: 'supernova_surge',
+    name: '超新星狂潮',
+    icon: '☄️',
+    color: '#ff8844',
+    effectText: '破甲+12% · 得分×1.35',
+    shatterBonus: 0,
+    armorPenBonus: 0.12,
+    bossDamageBonus: 0.1,
+    skillCooldownMult: 1.0,
+    scoreMult: 1.35,
+  },
+  {
+    id: 'cryo_storm',
+    name: '极寒风暴',
+    icon: '🧊',
+    color: '#66f0ff',
+    effectText: '碎冰+25% · 冷却-8%',
+    shatterBonus: 0.25,
+    armorPenBonus: 0,
+    bossDamageBonus: 0.08,
+    skillCooldownMult: 0.92,
+    scoreMult: 1.25,
+  },
+  {
+    id: 'quantum_singularity',
+    name: '量子奇点',
+    icon: '🌀',
+    color: '#cc88ff',
+    effectText: '技能冷却-18% · 对首领+15%',
+    shatterBonus: 0,
+    armorPenBonus: 0.08,
+    bossDamageBonus: 0.15,
+    skillCooldownMult: 0.82,
+    scoreMult: 1.3,
+  },
+  {
+    id: 'bounty_grounds',
+    name: '赏金猎场',
+    icon: '👑',
+    color: '#ffdd55',
+    effectText: '对首领+22% · 得分×1.45',
+    shatterBonus: 0.1,
+    armorPenBonus: 0.1,
+    bossDamageBonus: 0.22,
+    skillCooldownMult: 0.95,
+    scoreMult: 1.45,
+  },
+]);
+
+/**
+ * 无尽模式自第 10 波、标准模式自第 20 波起，每 5 波轮换一条高阶星域异变词缀。
+ */
+export function resolveEndlessMutator(
+  waveNumber: number,
+  isEndless = false,
+): EndlessMutator | null {
+  const w = Math.floor(Number.isFinite(waveNumber) ? waveNumber : 1);
+  const startWave = isEndless ? 10 : 20;
+  if (w < startWave) return null;
+  const idx = Math.floor((w - startWave) / 5) % ENDLESS_MUTATORS.length;
+  return ENDLESS_MUTATORS[idx];
+}

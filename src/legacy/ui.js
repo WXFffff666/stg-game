@@ -509,7 +509,7 @@ class UIManager {
 
       const desc = document.createElement('div');
       desc.className = 'char-desc';
-      desc.textContent = char.description;
+      desc.innerHTML = this._formatRichDesc(char.description);
 
       card.appendChild(icon);
       card.appendChild(name);
@@ -2133,6 +2133,8 @@ class UIManager {
         }
         var proto = window._activeProtocol;
         if (proto) parts.push(proto.icon + proto.name);
+        var mut = window._activeMutator;
+        if (mut) parts.push(mut.icon + mut.name);
         var synSnap = window._activeSynergySnapshot;
         if (synSnap && synSnap.active && synSnap.active.length > 0) {
           var synTags = [];
@@ -2507,6 +2509,10 @@ class UIManager {
     var proto = window._activeProtocol;
     if (proto) {
       rows.push('<div class="tac-row"><span>星域协议</span><strong style="color:#66eeff">' + proto.icon + ' ' + proto.name + '</strong></div>');
+    }
+    var mut = window._activeMutator;
+    if (mut) {
+      rows.push('<div class="tac-row"><span>星域异变</span><strong style="color:#ff99dd">' + mut.icon + ' ' + mut.name + '</strong></div>');
     }
     var synSnap = window._activeSynergySnapshot;
     if (synSnap && synSnap.active && synSnap.active.length > 0) {
