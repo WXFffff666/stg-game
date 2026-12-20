@@ -2520,14 +2520,25 @@ export class Player {
         this.invincibleTimer = Math.max(this.invincibleTimer || 0, 1000);
         (__deps().particles).damageNumber(this.x, this.y - 26, '💎 金刚免死!', '#88ffff');
         (__deps().particles).screenFlash('rgba(130,255,255,0.22)', 180);
+        if (typeof window !== 'undefined') {
+          var _w1 = window as any;
+          if (typeof _w1.__clearEnemyBulletsNear === 'function') _w1.__clearEnemyBulletsNear(this.x, this.y, 180);
+          if (_w1.game && typeof _w1.game.triggerHitstop === 'function') _w1.game.triggerHitstop(40, 0.16);
+          if (_w1.audio && typeof _w1.audio.playPhaseShift === 'function') _w1.audio.playPhaseShift();
+          if (_w1.CombatRecord && typeof _w1.CombatRecord.recordMitigated === 'function') _w1.CombatRecord.recordMitigated(amount);
+        }
       } else if (this.hp - amount <= 0 && this.stats.lethalBlock && (!this._lethalBlockCd || this._lethalBlockCd <= 0)) {
         this._lethalBlockCd = 60000;
         this.hp = Math.max(1, Math.floor(this.maxHp * 0.15));
         this.invincibleTimer = Math.max(this.invincibleTimer || 0, 1500);
         (__deps().particles).damageNumber(this.x, this.y - 28, '✨ 圣盾护体!', '#ffee66');
         (__deps().particles).screenFlash('rgba(255,235,120,0.28)', 220);
-        if (typeof (window as any).__clearEnemyBulletsNear === 'function') {
-          (window as any).__clearEnemyBulletsNear(this.x, this.y, 220);
+        if (typeof window !== 'undefined') {
+          var _w2 = window as any;
+          if (typeof _w2.__clearEnemyBulletsNear === 'function') _w2.__clearEnemyBulletsNear(this.x, this.y, 220);
+          if (_w2.game && typeof _w2.game.triggerHitstop === 'function') _w2.game.triggerHitstop(48, 0.14);
+          if (_w2.audio && typeof _w2.audio.playPhaseShift === 'function') _w2.audio.playPhaseShift();
+          if (_w2.CombatRecord && typeof _w2.CombatRecord.recordMitigated === 'function') _w2.CombatRecord.recordMitigated(amount);
         }
       } else if (this.hp - amount <= 0 && _go && typeof _go.effects === 'function' && _go.effects().ready) {
         var durMult = (this.characterTrait && this.characterTrait.overdriveDurationMult) || 1;
@@ -2537,8 +2548,12 @@ export class Player {
           (__deps().particles).damageNumber(this.x, this.y - 26, '⚡ 过载保命!', '#ffdd55');
           (__deps().particles).screenFlash('rgba(255,220,90,0.28)', 220);
           (__deps().game).addShake(7);
-          if (typeof (window as any).__clearEnemyBulletsNear === 'function') {
-            (window as any).__clearEnemyBulletsNear(this.x, this.y, 260);
+          if (typeof window !== 'undefined') {
+            var _w3 = window as any;
+            if (typeof _w3.__clearEnemyBulletsNear === 'function') _w3.__clearEnemyBulletsNear(this.x, this.y, 260);
+            if (_w3.game && typeof _w3.game.triggerHitstop === 'function') _w3.game.triggerHitstop(52, 0.12);
+            if (_w3.audio && typeof _w3.audio.playPhaseShift === 'function') _w3.audio.playPhaseShift();
+            if (_w3.CombatRecord && typeof _w3.CombatRecord.recordMitigated === 'function') _w3.CombatRecord.recordMitigated(amount);
           }
         } else {
           this.hp -= amount;

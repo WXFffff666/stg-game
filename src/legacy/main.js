@@ -4694,7 +4694,16 @@ let waveShopLastWave = 0;
     if (enemy.isBoss) {
       window.ParticleSystem.bossExplosion(enemy.x, enemy.y);
       game.addShake(15);
-      if (window.audio) window.audio.playBigExplosion();
+      // v4.8 首领击杀终极演出：清屏残弹防死后偷袭 + 70ms慢放顿帧 + 全屏磁吸战利品 + 复合音效
+      _clearEnemyBulletsNear(enemy.x, enemy.y, 1600);
+      if (typeof game.triggerHitstop === 'function') game.triggerHitstop(70, 0.08);
+      if (buffManager && typeof buffManager.applyBuff === 'function') {
+        buffManager.applyBuff('magnet', { range: 1600, duration: 2200 });
+      }
+      if (window.audio) {
+        if (typeof window.audio.playBigExplosion === 'function') window.audio.playBigExplosion();
+        if (typeof window.audio.playPhaseShift === 'function') window.audio.playPhaseShift();
+      }
       bossDefeatedThisRun = true;
       bossKillsThisRun++;
       // T36: 通知多流派系统 Boss 击杀(守卫防未定义崩溃)

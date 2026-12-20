@@ -4470,7 +4470,7 @@ class UIManager {
             discoveryBadge('bosses', key) +
             '<div class="codex-card-icon" style="font-size:32px">' + (b.icon || '💀') + '</div>' +
             '<div class="codex-card-name" style="color:' + (b.color || '#ff4444') + ';font-size:14px">' + (b.name || key) + '</div>' +
-            '<div class="codex-card-desc">' + (b.description || '') + '</div>' +
+            '<div class="codex-card-desc">' + this._formatRichDesc(b.description || '') + '</div>' +
             '<div class="codex-card-stats">生命:' + b.baseHp + ' 伤害:' + b.baseDamage + '</div>';
           container.appendChild(card);
         }
