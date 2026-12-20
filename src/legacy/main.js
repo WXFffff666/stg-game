@@ -4790,8 +4790,10 @@ let waveShopLastWave = 0;
           }
           if (window.ParticleSystem) {
             window.ParticleSystem.screenFlash('rgba(255,220,80,0.22)', 220);
-            window.ParticleSystem.damageNumber(enemy.x, enemy.y - enemy.size - 18, '🎯 悬赏 +' + _bGold + 'G!', '#ffdd44');
+            window.ParticleSystem.damageNumber(enemy.x, enemy.y - enemy.size - 18, '🎯 悬赏 +' + _bGold + '金币!', '#ffdd44');
           }
+          if (typeof game.triggerHitstop === 'function') game.triggerHitstop(32, 0.22);
+          if (window.audio && typeof window.audio.playBountyClaim === 'function') window.audio.playBountyClaim();
         }
       } catch (e) { /* ignore */ }
     }

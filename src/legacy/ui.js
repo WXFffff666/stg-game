@@ -3785,7 +3785,7 @@ class UIManager {
 
       var descEl = document.createElement('div');
       descEl.className = 'meta-shop-desc';
-      descEl.textContent = item.description;
+      descEl.innerHTML = this._formatRichDesc(item.description);
       infoEl.appendChild(descEl);
 
       var catEl = document.createElement('div');
@@ -3929,7 +3929,7 @@ class UIManager {
 
       var descEl = document.createElement('div');
       descEl.className = 'meta-shop-desc';
-      descEl.textContent = item.description;
+      descEl.innerHTML = this._formatRichDesc(item.description);
       infoEl.appendChild(descEl);
 
       var catEl = document.createElement('div');
@@ -4001,7 +4001,7 @@ class UIManager {
 
       var descEl = document.createElement('div');
       descEl.className = 'meta-shop-desc';
-      descEl.textContent = item.description;
+      descEl.innerHTML = this._formatRichDesc(item.description);
       infoEl.appendChild(descEl);
 
       var catEl = document.createElement('div');
@@ -4128,7 +4128,7 @@ class UIManager {
 
       var descEl = document.createElement('div');
       descEl.className = 'meta-shop-desc';
-      descEl.textContent = item.description;
+      descEl.innerHTML = this._formatRichDesc(item.description);
       infoEl.appendChild(descEl);
 
       var catEl = document.createElement('div');

@@ -470,6 +470,12 @@ export class AudioManager {
     this._playTone('triangle', 880, 440, 0.22, 0.07, 'phaseShiftHi');
   }
 
+  // v5.0 战术悬赏击杀专属升调金币落袋音效
+  playBountyClaim() {
+    this._playTone('triangle', 880, 1175, 0.08, 0.085, 'bountyLo');
+    this._playTone('sine', 1318, 1760, 0.12, 0.09, 'bountyHi');
+  }
+
   playDamage() {
     this._playNoise(0.1, 0.1, 3000, 'damage');
   }
