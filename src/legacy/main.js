@@ -509,6 +509,7 @@ let waveShopLastWave = 0;
     var dashDist = hasDashTalent ? 130 : 92;
     var ux = dist > 6 ? dx / dist : 0;
     var uy = dist > 6 ? dy / dist : -1;
+    var startX = playerEntity.x, startY = playerEntity.y;
     var r = playerEntity.hitboxRadius || 8;
     playerEntity.x = Math.max(r, Math.min(game.width - r, playerEntity.x + ux * dashDist));
     playerEntity.y = Math.max(r, Math.min(game.height - r, playerEntity.y + uy * dashDist));
@@ -517,14 +518,26 @@ let waveShopLastWave = 0;
     var cleared = _clearEnemyBulletsNear(playerEntity.x, playerEntity.y, window.grazeOverdrive.tuning.dashClearRadius);
     if (cleared > 0) {
       window.grazeOverdrive.onDashClear(cleared, { chargeMult: _getOverdriveChargeMult() });
+      if (window.CombatRecord && typeof window.CombatRecord.recordMitigated === 'function') {
+        window.CombatRecord.recordMitigated(cleared * 12);
+      }
+      if (window.ParticleSystem) {
+        window.ParticleSystem.damageNumber(playerEntity.x, playerEntity.y - 30, '⚡ 破弹 ×' + cleared, '#66f0ff');
+      }
+      if (window.audio && typeof window.audio.playGraze === 'function') window.audio.playGraze();
+    } else if (window.audio && typeof window.audio.playPickup === 'function') {
+      window.audio.playPickup();
     }
     if (window.ParticleSystem) {
+      window.ParticleSystem.spawn(startX, startY, {
+        count: 6, speed: 90, life: 180,
+        colors: [playerEntity.characterColor || '#44ddff', '#88eeff'], size: 2.2,
+      });
       window.ParticleSystem.spawn(playerEntity.x, playerEntity.y, {
         count: 10, speed: 180, life: 240,
         colors: [playerEntity.characterColor || '#44ddff', '#ffffff'], size: 2.5,
       });
     }
-    if (window.audio && typeof window.audio.playPickup === 'function') window.audio.playPickup();
     return true;
   }
 

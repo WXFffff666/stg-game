@@ -3385,6 +3385,23 @@ class UIManager {
     // 构建条目
     list.innerHTML = '';
 
+    // v4.9 指挥官生涯档案总览卡（展示持久化战绩汇总）
+    if (window.CombatRecord && typeof window.CombatRecord.getCareer === 'function') {
+      try {
+        var career = window.CombatRecord.getCareer();
+        if (career && career.totalRuns > 0) {
+          var cBox = document.createElement('div');
+          cBox.className = 'lb-career-summary';
+          cBox.style.cssText = 'margin-bottom:10px;padding:10px 12px;border-radius:10px;background:linear-gradient(135deg,rgba(14,28,54,0.88),rgba(20,16,44,0.84));border:1px solid rgba(100,220,255,0.32);font-size:12px;line-height:1.7;color:#d8f4ff;';
+          cBox.innerHTML =
+            '<div style="font-weight:700;color:#66eeff;margin-bottom:4px;">🏆 指挥官生涯档案</div>' +
+            '<div>出击 <b style="color:#ffdd66">' + career.totalRuns + '</b> 次 · 最高评级 <b style="color:#ff66dd">' + (career.bestRank || 'C') + '</b> · 最高波次 <b style="color:#88ffbb">第' + (career.bestWave || 1) + '波</b></div>' +
+            '<div>峰值输出 <b style="color:#ffaa44">' + (career.highestPeakDps || 0) + '/秒</b> · 累计首领 <b style="color:#ff6688">' + (career.totalBossesKilled || 0) + '</b> · 悬赏 <b style="color:#ffdd66">' + (career.totalBountiesClaimed || 0) + '</b></div>';
+          list.appendChild(cBox);
+        }
+      } catch (e) {}
+    }
+
     if (entries.length === 0) {
       const empty = document.createElement('div');
       empty.className = 'lb-entry';
@@ -4745,7 +4762,7 @@ class UIManager {
         if (recipe.description) {
           var descEl = document.createElement('div');
           descEl.className = 'fs-card-desc';
-          descEl.textContent = recipe.description;
+          descEl.innerHTML = self._formatRichDesc(recipe.description);
           card.appendChild(descEl);
         }
 
