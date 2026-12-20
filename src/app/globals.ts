@@ -133,6 +133,15 @@ w.__weaponLoadout = {
 // ====================================================================
 w.ParticleSystem = ParticleSystem;
 w.Particle = Particle;
+// v5.5 统一飘字桥接：将 FloatingText.spawn 直接委托至对象池化的 ParticleSystem.damageNumber
+w.FloatingText = {
+  spawn(x: any, y: any, text: any, opts?: any) {
+    if (!ParticleSystem || typeof ParticleSystem.damageNumber !== 'function') return;
+    const color = (opts && opts.color) ? opts.color : '#ffffff';
+    const isCrit = !!(opts && (opts.isCrit || (typeof opts.fontSize === 'number' && opts.fontSize >= 16)));
+    ParticleSystem.damageNumber(x, y, text, color, isCrit, false);
+  },
+};
 w.AudioManager = AudioManager;
 w.audio = audio;
 w.Bullet = Bullet;

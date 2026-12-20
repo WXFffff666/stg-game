@@ -3332,6 +3332,8 @@ let waveShopLastWave = 0;
         } else {
           skillManager.learnSkill(selectedItem._data.id);
         }
+        // v5.5 升级选卡后立即刷新羁绊，确保新激活/进阶羁绊实时生效并触发演出
+        _refreshActiveSynergies();
         ui.hideLevelUp();
         // 恢复BGM音量
         if (window.audio && window.audio._bgmNodes) {

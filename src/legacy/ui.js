@@ -884,6 +884,8 @@ class UIManager {
         self._renderTalentBranches();
         self._renderTalentTree();
         self._updateTalentPointsDisplay();
+        if (window.audio && typeof window.audio.playSelect === 'function') window.audio.playSelect();
+        self.showToast('🔄 已重置全部天赋点', 1500, '#88ddff');
       };
     }
   }
@@ -1061,6 +1063,7 @@ class UIManager {
               self._renderTalentBranches();
               self._updateTalentTreeStates();
               self._updateTalentPointsDisplay();
+              if (window.audio && typeof window.audio.playPickup === 'function') window.audio.playPickup();
             }
           });
         })(branchId, l, talent.id);
