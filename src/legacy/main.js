@@ -2325,10 +2325,13 @@ let waveShopLastWave = 0;
       rerollBtn.disabled = !canReroll;
     }
 
-    // 为波次商店更新标题
+    // 为波次商店更新标题（含当前激活的星域协议与异变词缀提示，便于针对性构筑）
     var titleEl = container.parentElement.querySelector('.shop-title');
     if (titleEl && state.waveShopMode) {
-      titleEl.textContent = '🛒 波次商店 (波次 ' + (waveSpawner ? waveSpawner.waveNumber : 0) + ')';
+      var _shopTags = ['🛒 波次商店 · 第' + (waveSpawner ? waveSpawner.waveNumber : 0) + '波'];
+      if (window._activeProtocol) _shopTags.push(window._activeProtocol.icon + window._activeProtocol.name);
+      if (window._activeMutator) _shopTags.push(window._activeMutator.icon + window._activeMutator.name);
+      titleEl.textContent = _shopTags.join(' · ');
     }
 
     // 显示/隐藏波次按钮
@@ -3055,6 +3058,7 @@ let waveShopLastWave = 0;
     window._activeSynergyBonuses = null;
     window._activeProtocol = null;
     window._activeMutator = null;
+    window._lastWaveForMagnet = 1;
     if (window.CombatRecord && typeof window.CombatRecord.reset === 'function') window.CombatRecord.reset();
     if (window.bountyController && typeof window.bountyController.reset === 'function') window.bountyController.reset();
     if (window._shopState) {
@@ -3751,9 +3755,15 @@ let waveShopLastWave = 0;
           if (playerEntity.buffManager && typeof playerEntity.buffManager.applyBuff === 'function') {
             playerEntity.buffManager.applyBuff('magnet', { range: 1400, duration: 1600 });
           }
+          // v5.1 波次晋级战术休整：回复 15% 最大护盾并给出清脆提示
+          if (playerEntity.maxShield > 0 && playerEntity.shield < playerEntity.maxShield) {
+            playerEntity.shield = Math.min(playerEntity.maxShield, playerEntity.shield + Math.round(playerEntity.maxShield * 0.15));
+          }
           if (window.ParticleSystem) {
             window.ParticleSystem.spawn(playerEntity.x, playerEntity.y, { count: 8, speed: 120, life: 320, colors: ['#66eeff', '#ffdd55', '#ffffff'], size: 2.5 });
+            window.ParticleSystem.damageNumber(playerEntity.x, playerEntity.y - 42, '🌊 第' + _curW + '波', '#66eeff');
           }
+          if (window.audio && typeof window.audio.playPickup === 'function') window.audio.playPickup();
         }
         window._lastWaveForMagnet = _curW;
         if (window.CombatRecord && typeof window.CombatRecord.updateSnapshot === 'function') {
@@ -3773,9 +3783,9 @@ let waveShopLastWave = 0;
             playerEntity.shield = Math.min(playerEntity.maxShield, playerEntity.shield + _proto.shieldRegenBonus * dt);
           }
         }
-        // v4.3 高波次/无尽模式星域异变词缀轮换
+        // v4.3/v5.1 高波次/无尽模式星域异变词缀轮换（修复无尽模式判定接入 isEndlessMode()）
         if (window.TacticalAnomalies && typeof window.TacticalAnomalies.resolveEndlessMutator === 'function') {
-          var _isEndl = !!(window._isEndlessMode || (window.game && window.game.mode === 'endless'));
+          var _isEndl = !!(isEndlessMode() || window._isEndlessMode || (window.game && window.game.mode === 'endless'));
           var _mut = window.TacticalAnomalies.resolveEndlessMutator(_curW, _isEndl);
           if (_mut && (!window._activeMutator || window._activeMutator.id !== _mut.id)) {
             window._activeMutator = _mut;
