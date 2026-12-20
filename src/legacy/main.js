@@ -483,6 +483,7 @@ let waveShopLastWave = 0;
     }
     return snap;
   }
+  window._refreshActiveSynergies = _refreshActiveSynergies;
 
   function _triggerAegisCounterPulse() {
     if (!playerEntity || !playerEntity.active) return;
@@ -596,7 +597,10 @@ let waveShopLastWave = 0;
     }
 
     playerEntity.invincibleTimer = Math.max(playerEntity.invincibleTimer || 0, 750);
-    _clearEnemyBulletsNear(playerEntity.x, playerEntity.y, window.grazeOverdrive.tuning.overdriveClearRadius);
+    var cleared = _clearEnemyBulletsNear(playerEntity.x, playerEntity.y, window.grazeOverdrive.tuning.overdriveClearRadius);
+    if (cleared > 0 && window.CombatRecord && typeof window.CombatRecord.recordMitigated === 'function') {
+      window.CombatRecord.recordMitigated(cleared * 12);
+    }
     if (window.ParticleSystem) {
       window.ParticleSystem.screenFlash('rgba(255,220,90,0.26)', 260);
       window.ParticleSystem.damageNumber(playerEntity.x, playerEntity.y - 44, '⚡ 过载爆发!', '#ffdd55');
@@ -607,6 +611,9 @@ let waveShopLastWave = 0;
     if (window.audio) {
       if (typeof window.audio.playPhaseShift === 'function') window.audio.playPhaseShift();
       if (typeof window.audio.playLevelUp === 'function') window.audio.playLevelUp();
+      if (typeof window.audio.playFactionUltimate === 'function') {
+        window.audio.playFactionUltimate(playerEntity.factionId || selectedFaction || '');
+      }
     }
     return true;
   }

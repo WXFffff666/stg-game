@@ -8495,15 +8495,15 @@ class WaveSpawner {
       } else {
         var midWaves = GAME_CONFIG.MID_BOSS_WAVES;
         if (midWaves && midWaves.indexOf(this.waveNumber) >= 0 && this.waveNumber % 10 !== 0) {
-          game.addMessage(`💀 中Boss波 ${this.waveNumber} — 强敌来袭！`, '#ff8844');
+          game.addMessage(`💀 中阶首领波 第${this.waveNumber}波 — 强敌来袭！`, '#ff8844');
         } else if (GAME_CONFIG.FINAL_BOSS_WAVES && GAME_CONFIG.FINAL_BOSS_WAVES[this.waveNumber]) {
-          game.addMessage(`☄️ 最终Boss波 ${this.waveNumber} ☄️`, '#ff00ff');
+          game.addMessage(`☄️ 终极首领波 第${this.waveNumber}波 ☄️`, '#ff00ff');
         } else if (this.waveNumber % 10 === 0) {
-          game.addMessage(`⚠️ BOSS WAVE ${this.waveNumber} ⚠`, '#ff4444');
+          game.addMessage(`⚠️ 首领波次 第${this.waveNumber}波 ⚠️`, '#ff4444');
         } else if (this.waveNumber % 5 === 0) {
-          game.addMessage(`⚡ Elite Wave ${this.waveNumber} ⚡`, '#ffaa00');
+          game.addMessage(`⚡ 精英波次 第${this.waveNumber}波 ⚡`, '#ffaa00');
         } else {
-          game.addMessage(`Wave ${this.waveNumber}`, '#ffffff');
+          game.addMessage(`🌊 第${this.waveNumber}波`, '#ffffff');
         }
       }
     }
@@ -8661,12 +8661,12 @@ class WaveSpawner {
         }
       }
       if (game.addMessage) {
-        game.addMessage('🎉 Boss 击败！10秒缓冲期...', '#ffdd00');
+        game.addMessage('🎉 首领击败！10秒整备缓冲...', '#ffdd00');
       }
     } else {
       this.wavePauseDuration = 3000; // Normal 3 second pause
       if (game.addMessage) {
-        game.addMessage(`Wave ${this.waveNumber} cleared!`, '#44ff44');
+        game.addMessage(`✅ 第${this.waveNumber}波 已清空！`, '#44ff44');
       }
     }
   }
@@ -9003,7 +9003,7 @@ class WaveSpawner {
 
       // 显示警告消息
       if (game.addMessage) {
-        game.addMessage('⚠️ BOSS 即将来袭！准备战斗！', '#ff4444');
+        game.addMessage('⚠️ 首领即将来袭！准备迎战！', '#ff4444');
       }
 
       // 屏幕闪光 effect
@@ -9063,7 +9063,7 @@ class WaveSpawner {
 
     if (game.addMessage && spawnedNames.length > 0) {
       if (spawnedNames.length > 1) {
-        game.addMessage(`🔥 多重Boss降临：${spawnedNames.join(' ＋ ')}！`, '#ff33aa');
+        game.addMessage(`🔥 多重首领降临：${spawnedNames.join(' ＋ ')}！`, '#ff33aa');
         if (game.addShake) game.addShake(10);
       } else {
         game.addMessage(`👹 ${spawnedNames[0]} 出现了！`, '#ff4444');
@@ -9100,7 +9100,7 @@ class WaveSpawner {
     game.addEntity(enemy);
 
     if (game.addMessage) {
-      game.addMessage(`💀 中Boss「${template.name}」出现！`, '#ff8844');
+      game.addMessage(`💀 中阶首领「${template.name}」出现！`, '#ff8844');
     }
     if (game.addShake) game.addShake(4);
   }

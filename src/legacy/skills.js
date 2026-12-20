@@ -2338,7 +2338,21 @@ class SkillManager {
       }
     }
 
-    // 显示 toast
+    // v5.3 武器融合成功仪式感演出 + 立即刷新羁绊
+    if (window.audio) {
+      if (typeof window.audio.playLevelUp === 'function') window.audio.playLevelUp();
+      if (typeof window.audio.playBountyClaim === 'function') window.audio.playBountyClaim();
+    }
+    if (this.player && this.player.active) {
+      if (window.ParticleSystem) {
+        window.ParticleSystem.screenFlash('rgba(255,90,255,0.22)', 240);
+        window.ParticleSystem.spawn(this.player.x, this.player.y, { count: 22, speed: 170, life: 480, colors: ['#ff66ff', '#ffdd55', '#ffffff'], size: 3.6 });
+      }
+      if (window.FloatingText && typeof window.FloatingText.spawn === 'function') {
+        window.FloatingText.spawn(this.player.x, this.player.y - 44, '🔮 ' + recipe.name, { color: '#ff88ff', fontSize: 16, vy: -52, life: 1200 });
+      }
+    }
+    if (typeof window._refreshActiveSynergies === 'function') window._refreshActiveSynergies();
     if (window.ui) {
       window.ui.showToast('🔮 融合成功: ' + recipe.name + '!', 3000, '#ff44ff');
     }
@@ -2397,7 +2411,21 @@ class SkillManager {
       this.player._recalculateStats();
     }
 
-    // 显示 toast
+    // v5.3 技能融合成功仪式感演出 + 立即刷新羁绊
+    if (window.audio) {
+      if (typeof window.audio.playLevelUp === 'function') window.audio.playLevelUp();
+      if (typeof window.audio.playBountyClaim === 'function') window.audio.playBountyClaim();
+    }
+    if (this.player && this.player.active) {
+      if (window.ParticleSystem) {
+        window.ParticleSystem.screenFlash('rgba(80,255,255,0.22)', 240);
+        window.ParticleSystem.spawn(this.player.x, this.player.y, { count: 22, speed: 170, life: 480, colors: ['#44ffff', '#ffdd55', '#ffffff'], size: 3.6 });
+      }
+      if (window.FloatingText && typeof window.FloatingText.spawn === 'function') {
+        window.FloatingText.spawn(this.player.x, this.player.y - 44, '✨ ' + recipe.name, { color: '#66ffff', fontSize: 16, vy: -52, life: 1200 });
+      }
+    }
+    if (typeof window._refreshActiveSynergies === 'function') window._refreshActiveSynergies();
     if (window.ui) {
       window.ui.showToast('✨ 融合成功: ' + recipe.name + '!', 3000, '#44ffff');
     }
