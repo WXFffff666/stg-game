@@ -1,4 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
-  <rect width="512" height="512" rx="64" fill="#000"/>
-  <text x="256" y="340" text-anchor="middle" font-size="280" fill="#fff">🚀</text>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Star Domain Vanguard">
+<rect x="1" y="1" width="62" height="62" rx="14" fill="#102437" stroke="#33566a" stroke-width="2"/>
+<circle cx="32" cy="32" r="24" fill="none" stroke="#31576a" stroke-width="1.5"/>
+<polygon fill="#9ce9dc" points="25,44 28,58 31,46 33,46 36,58 39,44"/>
+<polygon fill="#deedea" points="32,8 40,25 40,30 53,40 57,46 43,44 37,39 36,47 28,47 27,39 21,44 7,46 11,40 24,30 24,25"/>
+<polygon fill="#7195a6" points="24,30 11,40 10,44 25,39 28,34"/>
+<polygon fill="#7195a6" points="40,30 53,40 54,44 39,39 36,34"/>
+<polygon fill="#163b50" points="32,15 37,27 32,33 27,27"/>
+<polygon fill="#9ce9dc" points="32,18 34.5,26 32,29 29.5,26"/>
+<polygon fill="#ffe0a0" points="14,41 17,39 20,40 17,43"/>
+<polygon fill="#ffe0a0" points="50,41 47,39 44,40 47,43"/>
 </svg>

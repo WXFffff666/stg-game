@@ -12,7 +12,7 @@ if (window.location.pathname.startsWith('/ulw')) {
 
 // PWA manifest (avoid Vite hashing the link in index.html)
 {
-  const href = './manifest.json';
+  const href = './manifest-v6.0.2.json';
   if (!document.querySelector('link[rel="manifest"]')) {
     const link = document.createElement('link');
     link.rel = 'manifest';

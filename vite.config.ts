@@ -39,7 +39,7 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'manifest.json'],
+      includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'manifest.json', 'favicon.ico', 'stg-mark-v6.0.2*', 'manifest-v6.0.2.json'],
       manifest: false,
       workbox: {
         globPatterns: ['**/*.{js,css,html,ico,svg,png,json}'],
