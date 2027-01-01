@@ -128,9 +128,13 @@ const src = fs.readFileSync(path.join(root, 'src/engine/faction-effects.ts'), 'u
   function makeSandbox() {
     const parts = makeParticles();
     const events = [];
+    // The actual handlers use chance-based branches. Give each isolated test a deterministic RNG.
+    const testMath = Object.create(Math);
+    let seed = 0x53a9f17b;
+    testMath.random = () => { seed ^= seed << 13; seed ^= seed >>> 17; seed ^= seed << 5; return (seed >>> 0) / 4294967296; };
     const sandbox = {
       console: { warn: () => {}, log: () => {}, error: () => {} },
-      Math, Object, Array, JSON, Number, String, Boolean, Date, Set, Map, Error,
+      Math: testMath, Object, Array, JSON, Number, String, Boolean, Date, Set, Map, Error,
       isFinite, isNaN, parseInt, parseFloat, Infinity,
       window: {},
     };
@@ -242,6 +246,9 @@ const src = fs.readFileSync(path.join(root, 'src/engine/faction-effects.ts'), 'u
         isCrit: false,
       };
 
+      const playerKeysBefore = Object.keys(s.game.player).length;
+      const enemyKeysBefore = Object.keys(ctx.enemy).length;
+      const debuffBefore = Object.keys(ctx.enemy._factionDebuff).length;
       const threw = [];
       for (const fid of handlerIds) {
         try { FE.onBulletHit(fid, ctx); } catch (e) { threw.push(`${fid}.onBulletHit: ${e.message}`); }
@@ -255,10 +262,7 @@ const src = fs.readFileSync(path.join(root, 'src/engine/faction-effects.ts'), 'u
        * 反向检查：至少有一部分 handler 真的产生了副作用。
        * 如果全都"不抛错但什么都没做"，说明表是空的 —— 那比抛错更糟。
        */
-      const playerKeysBefore = Object.keys(s.game.player).length;
-      const enemyKeysBefore = Object.keys(ctx.enemy).length;
-      const debuffBefore = Object.keys(ctx.enemy._factionDebuff).length;
-
+      // Compare against the untouched fixture, not a second already-mutated pass.
       for (const fid of handlerIds) {
         FE.onBulletHit(fid, ctx);
         FE.onKill(fid, ctx);
