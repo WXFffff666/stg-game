@@ -17,4 +17,4 @@ npm run preview -- --host 127.0.0.1 --port 4173
 node tools/verify-brand-cdp.mjs http://127.0.0.1:4173/
 ```
 
-测试从 Windows Edge 独立浏览器上下文确认实际标签链接、Apple/PWA manifest、返回内容类型、字节一致、图片解码像素与 maskable 尺寸，并进入真实快速出航。未在物理手机上安装 PWA；既有系统主屏幕快捷方式图标更新时间由系统控制。需要重画资源时使用 `python tools/generate-brand-icons.py`（Pillow），普通构建无需 Python。
+测试从 Windows Edge 独立浏览器上下文确认实际标签链接、Apple/PWA manifest、返回内容类型、光栅/ICO 字节一致（SVG/JSON 文本比较归一 Windows 与 Linux 换行）、图片解码像素与 maskable 尺寸，并进入真实快速出航。未在物理手机上安装 PWA；既有系统主屏幕快捷方式图标更新时间由系统控制。需要重画资源时使用 `python tools/generate-brand-icons.py`（Pillow），普通构建无需 Python。
