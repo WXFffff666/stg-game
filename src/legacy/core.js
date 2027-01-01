@@ -318,6 +318,11 @@ class Game {
   resume() {
     this.isPaused = false;
     this.lastTime = performance.now();
+    // Resume actions also occur through buttons/panels, not just the keyboard request.
+    // Leaving a stale pause scene prevents later level-up/shop transitions.
+    if (window.sceneStack?.active === 'pause') {
+      try { window.sceneStack.back(); } catch {}
+    }
   }
 
   togglePause() {
@@ -373,7 +378,7 @@ class Game {
     if (window.sceneStack) {
       try {
         if (show && window.sceneStack.active === 'gameplay') window.sceneStack.enter('pause');
-        else if (!show && window.sceneStack.active === 'pause') window.sceneStack.back();
+        else if (!this.isPaused && window.sceneStack.active === 'pause') window.sceneStack.back();
       } catch (e) { /* 场景栈异常不得影响暂停本身 */ }
     }
   }

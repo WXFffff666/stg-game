@@ -2817,6 +2817,7 @@ class UIManager {
     // 键盘快捷键选择（1~N，支持 3/4 选卡）和 ESC 阻止
     var maxKey = String(Math.min(9, choices.length));
     var keyHandler = function(e) {
+      if (e.repeat || e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable) return;
       if (e.key >= '1' && e.key <= maxKey) {
         var idx = parseInt(e.key, 10) - 1;
         var cards = container.querySelectorAll('.skill-card');

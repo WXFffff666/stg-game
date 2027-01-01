@@ -5,7 +5,7 @@ const base = process.argv[2] || 'http://127.0.0.1:4173/';
 const version = JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
 const browser = await chromium.launch({ channel: process.env.STG_BROWSER_CHANNEL || 'msedge', headless: true, args:['--mute-audio'] });
 const results=[];
-async function state(p){return p.evaluate(()=>({paused:game.isPaused, shop:!!window._shopState?.open,time:game.gameTime,level:!!window._isLevelingUp, keys:[...game.flightKeys],x:game.player.x,y:game.player.y}));}
+async function state(p){return p.evaluate(()=>({paused:game.isPaused, shop:!!window._shopState?.open,time:game.gameTime,level:!!window._isLevelingUp, sceneStack:window.sceneStack.active, keys:[...game.flightKeys],x:game.player.x,y:game.player.y}));}
 async function pauseInvariant(p){const a=await state(p);await p.waitForTimeout(200);const b=await state(p);assert.equal(b.paused,true);assert.equal(a.time,b.time);}
 try {
  for(const [name,w,h,touch] of [['desktop',1280,900,false],['tablet',820,1180,true],['phone',390,844,true],['landscape',844,390,true]]){
@@ -18,7 +18,7 @@ try {
   await p.keyboard.press('i');await p.locator('#backpack-screen').waitFor();await pauseInvariant(p);await p.keyboard.press('Escape');assert.equal((await state(p)).paused,false,'backpack escape');
   await p.keyboard.press('f');await p.locator('#fusion-screen').waitFor();await pauseInvariant(p);await p.keyboard.press('Escape');assert.equal((await state(p)).paused,false,'fusion escape');
   await p.keyboard.press('c');await p.locator('#status-panel').waitFor();await pauseInvariant(p);await p.keyboard.press('Escape');assert.equal((await state(p)).paused,false,'status escape');
-  await p.keyboard.press('p');await p.locator('#pause-overlay').waitFor();await p.keyboard.press('c');await p.locator('#status-panel').waitFor();await p.keyboard.press('Escape');await pauseInvariant(p);await p.locator('#btn-resume').click();await p.waitForFunction(()=>!game.isPaused);
+  await p.keyboard.press('p');await p.locator('#pause-overlay').waitFor();await p.keyboard.press('c');await p.locator('#status-panel').waitFor();await p.keyboard.press('Escape');await pauseInvariant(p);await p.locator('#btn-resume').click();await p.waitForFunction(()=>!game.isPaused);assert.equal((await state(p)).sceneStack,'gameplay');
   await p.evaluate(()=>skillManager.addXp(skillManager.xpNeeded-skillManager.xp+1));await p.locator('#level-up').waitFor();await p.keyboard.press('p');await p.keyboard.press('b');await p.keyboard.press('Escape');await pauseInvariant(p);assert.equal((await state(p)).level,true);await p.locator('#level-up .skill-card').first().click();await p.waitForFunction(()=>!game.isPaused);
   await p.keyboard.down('p');await p.waitForTimeout(70);await p.keyboard.down('p');await p.keyboard.up('p');await pauseInvariant(p);await p.locator('#btn-resume').click();await p.waitForFunction(()=>!game.isPaused);
   await p.keyboard.down('KeyD');await p.waitForTimeout(100);await p.evaluate(()=>window.dispatchEvent(new Event('resize')));const a=await state(p);await p.waitForTimeout(140);const b=await state(p);assert.ok(b.x>a.x+15,'same geometry resize cannot stop held key');await p.keyboard.up('KeyD');
