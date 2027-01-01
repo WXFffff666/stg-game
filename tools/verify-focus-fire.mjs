@@ -27,9 +27,9 @@ assert.match(html, /1-6[\s\S]{0,80}射速 \+30%[\s\S]{0,80}点击武器槽/,
   'in-game help should document focus controls and bonus');
 assert.match(readme, /聚焦武器[\s\S]{0,100}射速 \+30%/,
   'README controls should document focus fire');
-assert.match(config, /VERSION:\s*'3\.0\.1'/,
+assert.equal(config.match(/VERSION:\s*'([^']+)'/)?.[1], packageJson.version,
   'legacy UI should display the documented current version');
-assert.equal(packageJson.version, '3.0.1', 'package manifest should use the current version');
+assert.match(packageJson.version, /^\d+\.\d+\.\d+$/, 'package manifest uses a valid release version');
 assert.equal(packageLock.version, packageJson.version, 'package lock root should match package manifest');
 assert.equal(packageLock.packages[''].version, packageJson.version, 'locked root package should match package manifest');
 

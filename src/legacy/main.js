@@ -31,6 +31,7 @@ var GAME_CONFIG = (typeof window !== 'undefined' && window.GAME_CONFIG) || {};
   let backgroundStars = [];
   let lastBossScore = 0;
   let gameOverShown = false;
+  let restartQuickFlight = null;
   let bossDefeatedThisRun = false;
   let bossKillsThisRun = 0;
 
@@ -231,6 +232,7 @@ let waveShopLastWave = 0;
   function syncEndlessButtonUI() {
     var btn = document.getElementById('btn-endless');
     if (!btn) return;
+    btn.setAttribute('aria-pressed', String(!!game.__endlessMode));
     if (game.__endlessMode) {
       btn.style.borderColor = '#ff8844';
       btn.style.color = '#ff8844';
@@ -714,9 +716,9 @@ let waveShopLastWave = 0;
     const h = game.height;
     if (_bgGrad && _bgGradH === h) return _bgGrad;
     const grad = ctx.createLinearGradient(0, 0, 0, h);
-    grad.addColorStop(0, '#040516');
-    grad.addColorStop(0.45, '#090c29');
-    grad.addColorStop(1, '#07081a');
+    grad.addColorStop(0, '#101c2d');
+    grad.addColorStop(0.45, '#11263a');
+    grad.addColorStop(1, '#0a111e');
     _bgGrad = grad;
     _bgGradH = h;
     return grad;
@@ -733,9 +735,9 @@ let waveShopLastWave = 0;
     if (octx) {
       // 柔和星云团（离屏一次性预绘，战斗热路径零渐变分配）
       const clouds = [
-        { x: w * 0.22, y: h * 0.26, r: w * 0.42, c0: 'rgba(65, 38, 150, 0.24)', c1: 'rgba(65, 38, 150, 0)' },
-        { x: w * 0.78, y: h * 0.58, r: w * 0.48, c0: 'rgba(22, 110, 175, 0.20)', c1: 'rgba(22, 110, 175, 0)' },
-        { x: w * 0.45, y: h * 0.82, r: w * 0.40, c0: 'rgba(135, 35, 110, 0.16)', c1: 'rgba(135, 35, 110, 0)' },
+        { x: w * 0.22, y: h * 0.26, r: w * 0.42, c0: 'rgba(56, 117, 128, 0.17)', c1: 'rgba(56, 117, 128, 0)' },
+        { x: w * 0.78, y: h * 0.58, r: w * 0.48, c0: 'rgba(31, 96, 113, 0.17)', c1: 'rgba(31, 96, 113, 0)' },
+        { x: w * 0.45, y: h * 0.82, r: w * 0.40, c0: 'rgba(77, 116, 130, 0.12)', c1: 'rgba(77, 116, 130, 0)' },
       ];
       for (let i = 0; i < clouds.length; i++) {
         const c = clouds[i];
@@ -746,6 +748,26 @@ let waveShopLastWave = 0;
         octx.fillRect(0, 0, w, h);
       }
     }
+    octx.strokeStyle = 'rgba(120,180,191,0.16)';
+    octx.lineWidth = 1;
+    octx.strokeRect(12, 12, w - 24, h - 24);
+    octx.save();
+    octx.strokeStyle = 'rgba(135,196,193,0.055)';
+    octx.beginPath();
+    for (let x=60;x<w;x+=60) {octx.moveTo(x,12);octx.lineTo(x,h-12);}
+    for (let y=60;y<h;y+=60) {octx.moveTo(12,y);octx.lineTo(w-12,y);}
+    octx.stroke();
+    octx.strokeStyle = 'rgba(125,177,184,.13)';
+    octx.beginPath();
+    octx.arc(w*.88,h*.10,w*.29,0,Math.PI*2);
+    octx.arc(w*.88,h*.10,w*.36,0,Math.PI*2);
+    octx.stroke();
+    octx.restore();
+    octx.beginPath();
+    octx.moveTo(12,h*.5); octx.lineTo(28,h*.5);
+    octx.moveTo(w-12,h*.5);octx.lineTo(w-28,h*.5);
+    octx.moveTo(w*.5,12);octx.lineTo(w*.5,30);
+    octx.stroke();
     _bgLayerCanvas = off;
     _bgLayerW = w;
     _bgLayerH = h;
@@ -940,6 +962,7 @@ let waveShopLastWave = 0;
 
     // 角色选择: ui 生成卡片,选择时调用此回调
     ui.onStartGame = function(factionId, characterId) {
+      game.quickMission = false;
       selectedFaction = factionId;
       selectedCharacter = characterId || 'vanguard';
       // 开始游戏前显示天赋选择界面
@@ -950,8 +973,7 @@ let waveShopLastWave = 0;
       return window.LeaderboardManager.getLeaderboard();
     };
     // 返回按钮(由 ui.js 处理)
-    document.getElementById('btn-restart').addEventListener('click', showTalentScreen);
-    document.getElementById('btn-menu').addEventListener('click', backToMenu);
+    // Settlement actions are installed once by UI.showGameOver. Avoid duplicate run/menu transitions.
     
     // 排行榜返回
     document.getElementById('btn-back-from-lb').addEventListener('click', () => {
@@ -966,6 +988,24 @@ let waveShopLastWave = 0;
         ui.showScreen('menu-screen');
       });
     }
+
+    // Quick flight starts the same simulation with unlocked default equipment.
+    // No save reset or separate fake engine; all progression systems remain active.
+    function startQuickFlight() {
+      clearChallenge();
+      game.__endlessMode = false;
+      delete game._seed;
+      syncEndlessButtonUI();
+      selectedFaction = 'attackSpeed';
+      selectedCharacter = 'vanguard';
+      talentManager = new window.TalentManager();
+      talentManager.reset();
+      talentManager.setFaction(selectedFaction);
+      game.quickMission = true;
+      _initGameState(['normal']);
+    }
+    restartQuickFlight = startQuickFlight;
+    document.getElementById('btn-quick-flight')?.addEventListener('click', startQuickFlight);
 
     // G2: 每日挑战按钮
     var btnDaily = document.getElementById('btn-daily');
@@ -2982,7 +3022,10 @@ let waveShopLastWave = 0;
   function _getSavedLoadout(characterId) {
     try {
       var raw = localStorage.getItem('stg_loadout_' + characterId);
-      if (raw) return JSON.parse(raw);
+      if (raw) {
+        const saved = JSON.parse(raw);
+        if (Array.isArray(saved)) return [...new Set(saved.filter(id => typeof id === 'string' && _getOwnedWeapons().includes(id)))];
+      }
     } catch (e) {}
     return [];
   }
@@ -3182,11 +3225,15 @@ let waveShopLastWave = 0;
     _hudLastDashState = '';
 
     // 重置本局的击败 Boss 标志
+    game.quickMissionBossLaunched = false;
+    game.quickMissionBossDefeated = false;
     bossDefeatedThisRun = false;
     bossKillsThisRun = 0;
 
     game.addEntity(playerEntity);
     game.player = playerEntity;
+    game._resetFlightInput();
+    game.flightInputMode = "pointer";
     if (playerEntity.hp <= 0 || playerEntity.hp > playerEntity.maxHp) {
       playerEntity.hp = playerEntity.maxHp;
     }
@@ -3470,13 +3517,17 @@ let waveShopLastWave = 0;
     }
 
     // G4: 挂钩 addEntity,在敌人生成时应用无尽模式修正
-    var _origAddEntity = game.addEntity.bind(game);
-    game.addEntity = function(entity) {
-      _origAddEntity(entity);
-      if (entity && entity.category === 'enemy' && entity.active) {
-        _applyEndlessEnemyModifiers(entity);
-      }
-    };
+    // Install exactly once: previous versions wrapped addEntity again on each restart.
+    if (!game._endlessModifierInstalled) {
+      game._endlessModifierInstalled = true;
+      var _origAddEntity = game.addEntity.bind(game);
+      game.addEntity = function(entity) {
+        _origAddEntity(entity);
+        if (entity && entity.category === 'enemy' && entity.active) {
+          _applyEndlessEnemyModifiers(entity);
+        }
+      };
+    }
 
     // 玩法开始前的 3 秒倒计时
     showCountdown(function() {
@@ -3493,17 +3544,20 @@ let waveShopLastWave = 0;
   }
 
   // ============ 游戏结束 ============
-  function endGame() {
+  function endGame(missionWon = false) {
     if (gameOverShown) return;
     gameOverShown = true;
 
     game.setScene(cfg.SCENES.GAME_OVER);
     game.timeScale = 0.3;
+    const wasQuickMission = !!game.quickMission;
+    if (missionWon) game.pause();
 
     // 停止 BGM
     if (window.audio) {
       window.audio.stopBGM();
-      window.audio.playGameOver();
+      if (missionWon) window.audio.playLevelUp();
+      else window.audio.playGameOver();
     }
 
     // 保存到排行榜
@@ -3560,7 +3614,7 @@ let waveShopLastWave = 0;
     if (window.StatsManager) {
       window.StatsManager.recordGame({
         kills: game.kills,
-        deaths: 1,
+        deaths: missionWon ? 0 : 1,
         survivalTime: game.gameTime,
         score: game.score,
         playTime: game.gameTime,
@@ -3601,6 +3655,8 @@ let waveShopLastWave = 0;
         seed: game._seed,
         endlessMode: isEndlessMode(),
         challenge: selectedChallenge,
+        quickMission: wasQuickMission,
+        missionWon: !!missionWon,
       };
 
       // 保存个人最佳纪录
@@ -3609,8 +3665,9 @@ let waveShopLastWave = 0;
       }
 
       ui.showGameOver(stats, function() {
-        // 重新开始: 先显示天赋界面
-        showTalentScreen();
+        // Retry the same finite sortie or return to custom configuration.
+        if (wasQuickMission && restartQuickFlight) restartQuickFlight();
+        else showTalentScreen();
       }, function() {
         // 菜单
         backToMenu();
@@ -3636,6 +3693,8 @@ let waveShopLastWave = 0;
     // 隐藏融合通知
     if (ui) ui.hideFusionNotification();
 
+    game.quickMission = false;
+    clearChallenge();
     // G3: 恢复原始 Math.random 并重置种子供下一局使用
     _restoreRandom();
     delete game._seed;
@@ -3931,6 +3990,13 @@ let waveShopLastWave = 0;
       return;
     }
 
+    if (game.quickMission && game.quickMissionBossDefeated) {
+      bossDefeatedThisRun = true;
+      bossKillsThisRun = Math.max(1, bossKillsThisRun);
+      endGame(true);
+      return;
+    }
+
     // Update difficulty — 单一事实源见 src/data/difficulty.ts。
     // 历史: 这段逻辑曾是 3 段 if/else + 无尽缩放 + Boss 递增散在本函数里，
     // 与 config 的 12 个旋钮相乘，无法回答"第 20 分钟该多难"，也测不出来。
@@ -3994,7 +4060,15 @@ let waveShopLastWave = 0;
     }
 
     // 更新波次生成器
-    if (waveSpawner) waveSpawner.update(dt);
+    if (waveSpawner) {
+      waveSpawner.update(dt);
+      // The finite starter sortie introduces the existing boss by Wave 3.
+      // Earlier score-triggered bosses count too, so never duplicate an active one.
+      if (game.quickMission && !game.quickMissionBossLaunched && waveSpawner.waveNumber >= 3) {
+        if (!game.enemies.some(e => e.active && e.isBoss)) waveSpawner.spawnBoss();
+        game.quickMissionBossLaunched = game.enemies.some(e => e.active && e.isBoss);
+      }
+    }
 
     // G4: 无尽模式 — 处理敌人修正(再生/易爆) (T15: 节流,每 1.0s 扫描一次;regen 本就按 1.0s tick,累积 1.0 保持等效)
     if (isEndlessMode() && waveSpawner && waveSpawner.waveNumber > 30) {

@@ -52,32 +52,43 @@ export const ShipDesigns: Record<string, any> = {
 
   // 1. attackSpeed: 带机翼拖痕的锐利箭形
   attackSpeed: function(ctx: any, s: any, color: any, time: any) {
-    ctx.fillStyle = color;
+    // Vanguard hull from the hangar illustration. Faction color remains an accent;
+    // high-value alloy plates and a cool canopy are readable through bright projectiles.
+    ctx.lineJoin = 'round';
+    ctx.fillStyle = '#b9d5d3';
+    ctx.strokeStyle = '#effff5';
+    ctx.lineWidth = 1.15;
     ctx.beginPath();
-    ctx.moveTo(0, -s * 1.2);
-    ctx.lineTo(-s * 0.4, -s * 0.3);
-    ctx.lineTo(-s * 1.1, s * 0.7);
-    ctx.lineTo(-s * 0.35, s * 0.3);
-    ctx.lineTo(0, s * 0.9);
-    ctx.lineTo(s * 0.35, s * 0.3);
-    ctx.lineTo(s * 1.1, s * 0.7);
-    ctx.lineTo(s * 0.4, -s * 0.3);
+    ctx.moveTo(0, -1.34*s);
+    ctx.lineTo(.25*s,-.60*s);
+    ctx.lineTo(.22*s,-.13*s);
+    ctx.lineTo(.94*s,.43*s);
+    ctx.lineTo(1.17*s,.78*s);
+    ctx.lineTo(.54*s,.64*s);
+    ctx.lineTo(.23*s,.40*s);
+    ctx.lineTo(.15*s,.78*s);
+    ctx.lineTo(-.15*s,.78*s);
+    ctx.lineTo(-.23*s,.40*s);
+    ctx.lineTo(-.54*s,.64*s);
+    ctx.lineTo(-1.17*s,.78*s);
+    ctx.lineTo(-.94*s,.43*s);
+    ctx.lineTo(-.22*s,-.13*s);
+    ctx.lineTo(-.25*s,-.60*s);
     ctx.closePath();
-    ctx.fill();
-    // 机翼拖痕
-    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(-s * 0.35, s * 0.25);
-    ctx.lineTo(-s * 1.1, s * 0.65);
-    ctx.moveTo(s * 0.35, s * 0.25);
-    ctx.lineTo(s * 1.1, s * 0.65);
-    ctx.stroke();
-    // 机头发光
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(0, -s * 0.6, s * 0.18, 0, Math.PI * 2);
-    ctx.fill();
+    ctx.fill();ctx.stroke();
+    for (let side=-1;side<=1;side+=2) {
+      ctx.fillStyle='#4c7086';
+      ctx.beginPath();ctx.moveTo(side*.24*s,-.02*s);
+      ctx.lineTo(side*.95*s,.53*s);ctx.lineTo(side*.48*s,.43*s);
+      ctx.lineTo(side*.18*s,.23*s);ctx.closePath();ctx.fill();
+      ctx.strokeStyle=color;ctx.lineWidth=1.5;
+      ctx.beginPath();ctx.moveTo(side*.72*s,.52*s);ctx.lineTo(side*.54*s,.44*s);ctx.lineTo(side*.46*s,.27*s);ctx.stroke();
+      ctx.fillStyle='#9be8d7';ctx.fillRect(side*.18*s - .07*s,.64*s,.14*s,.28*s);
+    }
+    ctx.fillStyle='#153a4c';ctx.strokeStyle='#8df4de';ctx.lineWidth=1.1;
+    ctx.beginPath();ctx.moveTo(0,-.99*s);ctx.lineTo(.17*s,-.49*s);
+    ctx.lineTo(0,-.24*s);ctx.lineTo(-.17*s,-.49*s);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle='#e9ffeb';ctx.fillRect(-.05*s,-.92*s,.1*s,.22*s);
   },
 
   // 2. counter: 宽阔的盾形船体
@@ -1685,7 +1696,19 @@ export class Player {
     var prevY = this.y;
 
     // --- 按住拖动：飞机跟手；未按住：平滑跟随指针 ---
-    if (this._touchActive && this._touchX !== undefined) {
+    const flightGame = __deps().game;
+    const keys = flightGame?.flightKeys as Set<string> | undefined;
+    if (flightGame?.flightInputMode === 'keyboard' && keys) {
+      const dx = Number(keys.has('ArrowRight') || keys.has('KeyD')) - Number(keys.has('ArrowLeft') || keys.has('KeyA'));
+      const dy = Number(keys.has('ArrowDown') || keys.has('KeyS')) - Number(keys.has('ArrowUp') || keys.has('KeyW'));
+      const speed = this.speed * Math.min(dt, 0.08) / (Math.hypot(dx, dy) || 1);
+      const r = this.hitboxRadius;
+      this.x = Math.max(r, Math.min(flightGame.width - r, this.x + dx * speed));
+      this.y = Math.max(r, Math.min(flightGame.height - r, this.y + dy * speed));
+      // Keep dash direction meaningful during keyboard flight, without auto-follow after key release.
+      flightGame.mouseX = this.x + dx * 40;
+      flightGame.mouseY = this.y + dy * 40;
+    } else if (this._touchActive && this._touchX !== undefined) {
       this.x = this._touchX;
       this.y = this._touchY - this._pointerFollowOffsetY;
       // 边界检查
@@ -2014,7 +2037,25 @@ export class Player {
 
     // --- 绘制飞船设计 ---
     {
-      var s = 13;
+      var s = 19;
+      // Common airframe contour and cockpit tell friendly ships apart from warm enemy silhouettes.
+      // Existing 87 faction designs remain intact; the hitbox indicator below remains unscaled.
+      ctx.fillStyle = '#102a36';
+      ctx.strokeStyle = '#9de4dc';
+      ctx.lineWidth = 0.9;
+      ctx.beginPath();
+      ctx.moveTo(0, -s * 1.12);
+      ctx.lineTo(-s * .25, -s * .45);
+      ctx.lineTo(-s * .95, s * .7);
+      ctx.lineTo(-s * .52, s * .65);
+      ctx.lineTo(-s * .22, s * .4);
+      ctx.lineTo(-s * .13,s * .9);
+      ctx.lineTo(s * .13,s * .9);
+      ctx.lineTo(s * .22,s * .4);
+      ctx.lineTo(s * .52,s * .65);
+      ctx.lineTo(s * .95,s * .7);
+      ctx.lineTo(s * .25,-s * .45);
+      ctx.closePath();ctx.fill();ctx.stroke();
       var design = ShipDesigns[this.factionId];
       if (design) {
         design(ctx, s, this.factionColor, this._visualTime);

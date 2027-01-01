@@ -500,7 +500,7 @@ class UIManager {
 
       const icon = document.createElement('div');
       icon.className = 'char-icon';
-      icon.textContent = char.icon || '?';
+      icon.textContent = char.icon || '◇';
 
       const name = document.createElement('div');
       name.className = 'char-name';
@@ -604,7 +604,7 @@ class UIManager {
 
     var charLabel = document.createElement('div');
     charLabel.className = 'faction-char-label';
-    charLabel.textContent = '选择战机';
+    charLabel.textContent = '01 / 战机 · 左右滑动选择';
     charSection.appendChild(charLabel);
 
     var charRow = document.createElement('div');
@@ -709,6 +709,19 @@ class UIManager {
       })(tabDefs[ti]);
     }
     container.appendChild(tabs);
+    var search = document.createElement('input');
+    search.type = 'search';
+    search.className = 'faction-search';
+    search.placeholder = '输入流派名称、特性或关键词…';
+    search.setAttribute('aria-label','搜索流派');
+    container.appendChild(search);
+    this._factionSearch = search;
+    this._activeFactionGroup = 'all';
+    search.addEventListener('input', () => {
+      const group = this._activeFactionGroup;
+      this._renderFactionGrid(this._factionSectionEl, this._filterFactions(group === 'all' ? allList : groupsMap[group] || []));
+      this._factionScrollEl.scrollTop = 0;
+    });
 
     // === 流派选择区(独立滚动区,角色区与 Tab 固定) ===
     var scroll = document.createElement('div');
@@ -782,8 +795,9 @@ class UIManager {
     for (var i = 0; i < allTabs.length; i++) allTabs[i].classList.remove('active');
     btn.classList.add('active');
 
+    this._activeFactionGroup = key;
     var list = (key === 'all') ? this._factionAllList : (groupsMap[key] || []);
-    if (this._factionSectionEl) this._renderFactionGrid(this._factionSectionEl, list);
+    if (this._factionSectionEl) this._renderFactionGrid(this._factionSectionEl, this._filterFactions(list));
     if (this._factionScrollEl) this._factionScrollEl.scrollTop = 0;
   }
 
@@ -792,6 +806,14 @@ class UIManager {
    * @param {HTMLElement} section
    * @param {Array} list
    */
+  _filterFactions(list) {
+    const terms = (this._factionSearch?.value || '').trim().toLocaleLowerCase().split(/\s+/).filter(Boolean);
+    return terms.length ? list.filter(f => {
+      const haystack = [f.id,f.name,f.description].join(' ').toLocaleLowerCase();
+      return terms.every(t => haystack.includes(t));
+    }) : list;
+  }
+
   _renderFactionGrid(section, list) {
     section.innerHTML = '';
 
@@ -1404,41 +1426,13 @@ class UIManager {
 
     el.classList.add('active');
 
-    // 缩放进入动画: 600ms 内 0.5 → 1.2 → 1.0
-    var self = this;
-    var startTime = performance.now();
-    var duration = 600;
-
-    function animStep(ts) {
-      var elapsed = ts - startTime;
-      var t = Math.min(1, elapsed / duration);
-      // 缓出: 过冲后回落
-      var scale;
-      if (t < 0.6) {
-        // 0 → 0.6: 从 0.5 缩放到 1.2
-        var t1 = t / 0.6;
-        scale = 0.5 + (1.2 - 0.5) * (1 - Math.pow(1 - t1, 3));
-      } else {
-        // 0.6 → 1.0: 从 1.2 缩放到 1.0(回落)
-        var t2 = (t - 0.6) / 0.4;
-        scale = 1.2 - (1.2 - 1.0) * (1 - Math.pow(1 - t2, 2));
-      }
-      el.style.transform = 'scale(' + scale + ')';
-      if (t < 1) {
-        requestAnimationFrame(animStep);
-      }
-    }
-    requestAnimationFrame(animStep);
-
-    // 显示时长后淡出
+    // The wave announcement is a persistent compact HUD cell, not a combat-area popup.
     if (this._waveFadeTimer) clearTimeout(this._waveFadeTimer);
-    this._waveFadeTimer = setTimeout(function () {
-      if (el) {
-        el.style.transition = 'opacity 0.5s';
-        el.style.opacity = '0';
-      }
-      self._waveFadeTimer = null;
-    }, 1800);
+    this._waveFadeTimer = null;
+    el.style.transform = 'none';
+    el.style.opacity = '1';
+    el.style.textShadow = 'none';
+
   }
 
   /**
@@ -2048,6 +2042,15 @@ class UIManager {
    */
   updateHUD() {
     if (!game || !game.player) return;
+    const objective = document.getElementById('mission-objective');
+    if (objective) {
+      const wave = window.waveSpawner?.waveNumber || 1;
+      const boss = this._hudBossRef && this._hudBossRef.active && this._hudBossRef.hp > 0;
+      const text = boss ? (game.quickMission ? '最终目标 · 击破首领即可完成任务' : '首领来袭 · 留意预警区域') :
+        game.quickMission ? ('先锋任务 · 第 ' + Math.min(3, wave) + '/3 波 · 首领即将到达') :
+        ('波次 ' + wave + ' · 收集经验，强化战机');
+      if (this._flightObjective !== text) { this._flightObjective = text; objective.textContent = text; }
+    }
     var p = game.player;
 
     // 带颜色逻辑的 HP
@@ -3070,6 +3073,13 @@ class UIManager {
    * @param {Function} onMenu - 返回菜单的回调
    */
   showGameOver(stats, onRestart, onMenu) {
+    document.getElementById('game-over')?.classList.toggle('mission-won', !!stats.missionWon);
+    const title = document.querySelector('#game-over .settlement-title');
+    const subtitle = document.querySelector('#game-over .settlement-subtitle');
+    if (title) title.textContent = stats.missionWon ? '航行任务完成' : '游戏结束';
+    if (subtitle) subtitle.textContent = stats.quickMission
+      ? (stats.missionWon ? '首领击破 · 返航成功' : '先锋任务未完成 · 再试一次')
+      : '战斗结算';
     // 为分享存储回调
     this._lastStats = stats;
 

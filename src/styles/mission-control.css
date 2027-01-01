@@ -1,0 +1,279 @@
+/* Mission control: responsive shell over the existing simulation and save format. */
+:root {
+  --mission-night:#0a101e; --mission-edge:#304459; --mission-paper:#dcecf2;
+  --mission-cyan:#9ce9dc; --mission-amber:#ffe0a0;
+}
+html,body{margin:0;touch-action:auto}
+#game-container{height:100dvh;width:100%;overscroll-behavior:none;background:#070b15}
+#game-canvas{touch-action:none;cursor:crosshair}
+.menu-screen, #pause-overlay, #in-run-shop, #level-up {touch-action:pan-y;overscroll-behavior:contain}
+.menu-screen {background:radial-gradient(ellipse at 65% 15%,#152b3b 0%,#101a2b 46%,#090f1d 100%); }
+.menu-screen h1,.menu-screen .settlement-title{background:none;-webkit-text-fill-color:initial;color:var(--mission-paper);text-shadow:none;font-weight:750;letter-spacing:1px}
+.menu-screen .subtitle{color:#a5bec9;letter-spacing:1px}
+.menu-screen .menu-btn,.pause-btn{border:1px solid #405c71;background:#16283b;border-radius:9px;letter-spacing:.8px;box-shadow:none;color:#e8f5f7;min-height:44px}
+.menu-screen .menu-btn:hover,.menu-screen .menu-btn:focus-visible,.pause-btn:focus-visible{border-color:var(--mission-cyan);color:#fff;background:#254459;transform:none;outline:none}
+.menu-screen .menu-btn.highlight{background:#a0e4d4;color:#082526;border-color:#a0e4d4;font-weight:750}
+#menu-screen{justify-content:flex-start;align-items:stretch;background:radial-gradient(ellipse at 72% 27%,#142f3f 0%,#0c1727 42%,#090f1c 80%);padding: max(20px,env(safe-area-inset-top)) max(22px,env(safe-area-inset-right)) max(20px,env(safe-area-inset-bottom)) max(22px,env(safe-area-inset-left));gap:0;}
+.mission-shell{width:min(1100px,100%);margin:auto;flex-shrink:0;display:grid;gap:18px;color:var(--mission-paper);text-align:left;}
+.mission-brand{display:flex;justify-content:space-between;align-items:center;padding:0 0 13px;gap:10px;border-bottom:1px solid #344858;}
+.mission-brand b{font:700 12px/1.3 Consolas,monospace;letter-spacing:3px;color:#e9f5f7;}
+.mission-brand span{font:700 10px/1.5 Consolas,monospace;color:#b9dad6;letter-spacing:1px;}
+.mission-brand span::before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#8fdfbb;margin-right:7px;}
+.mission-hero{min-height:294px;padding:clamp(20px,4vw,46px);border:1px solid #365064;border-radius:16px;position:relative;overflow:hidden;isolation:isolate;background:#111f30 url('/hangar.svg') no-repeat right center/auto 100%;display:flex;align-items:center;}
+.mission-hero::before{content:"";position:absolute;inset:0;background:linear-gradient(90deg,#101f30 0%,#101f30ee 28%,#101f3075 52%,#101f3000 80%);z-index:-1;}
+.mission-hero-copy{position:relative;max-width:410px;display:grid;gap:10px;}
+.mission-eyebrow,.mission-label{font:700 11px/1.4 Consolas,monospace;letter-spacing:2px;color:#9be8db;}
+#menu-screen .mission-hero h1{font-size:clamp(36px,5vw,64px);margin:0;line-height:1.05;letter-spacing:1px;color:#f1f7f7;}
+.mission-hero .mission-deck{font-size:15px;letter-spacing:.5px;line-height:1.65;color:#b6cbd1;margin:0 0 3px;max-width:320px}
+.mission-cta{display:grid;grid-template-columns:1fr 1fr;gap:9px;}
+#menu-screen .mission-cta .menu-btn{width:100%;max-width:100%;margin:0;min-height:48px;padding:10px 8px;font-size:14px;white-space:normal;}
+#menu-screen #btn-quick-flight{background:#a1e9db;color:#102b2c;border-color:#a1e9db;font-weight:800;}
+#menu-screen #btn-start{background:#18384c;color:#dff3f5;border:1px solid #527887;animation:none;}
+#menu-screen #btn-start:hover,#menu-screen #btn-quick-flight:hover{filter:brightness(1.12);}
+.mission-grid,.mission-library{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;width:100%;}
+.mission-tile{border:1px solid #314a5c;background:#101d2c;border-radius:11px;display:flex;flex-direction:column;min-width:0;padding:13px;gap:7px;}
+#menu-screen .mission-tile .menu-btn{font-size:14px;width:100%;min-height:42px;margin:0;padding:8px;white-space:normal;text-align:left;background:#1d3547;border-color:#466576;}
+.mission-tile p{font-size:12px;margin:0;color:#a6bdc9;line-height:1.55;}
+#menu-screen .mission-library .menu-btn{min-height:43px;margin:0;padding:9px 8px;font-size:13px;max-width:100%;width:100%;white-space:normal;}
+#menu-screen .mission-footer{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding-top:9px;border-top:1px solid #304859;font:11px/1.55 Consolas,'Microsoft YaHei',monospace;color:#96aeba;}
+#menu-screen .mission-footer #menu-version-info{font-size:11px;color:#9be8db;margin:0;}
+.mission-section-title{display:flex;align-items:center;justify-content:space-between;}
+.mission-section-title h2{font-size:15px;font-weight:700;margin:0;color:#eff6f6;}
+.mission-number{font:11px Consolas,monospace;color:#93d3c7;}
+.mission-start-note{font-size:11px;line-height:1.55;color:#a6bdc9;}
+#character-select-screen .character-card,#char-select-screen .char-card,.skill-card,.shop-item,.talent-node,.loadout-card{border-radius:10px;background:#172b3a;border-color:#3c576b;box-shadow:none;animation:none;}
+#character-select-screen .character-card:not(.locked):hover,#char-select-screen .char-card:hover,.skill-card:hover{transform:none;border-color:#a1e9db;box-shadow:0 0 0 1px #9be8db77;}
+#character-select-screen .character-card .char-desc,#char-select-screen .char-card .desc,.loadout-desc{font-size:12px;color:#bdd0d9;line-height:1.45;}
+#game-over .final-score {font-family:Consolas,monospace;color:var(--mission-cyan);text-shadow:none}
+#game-over .settlement-title{font-size:clamp(28px,5vw,48px)}
+#game-over .settlement-subtitle{color:#abc5cb}
+.hud-top{pointer-events:none!important;}
+#hud .hud-top-left,#hud .hud-top-right,#hud .hud-hp-container,#hud .game-timer-hud,#hud .hud-boss-bar{background:#101c2be8;border:1px solid #3b5365;box-shadow:none;border-radius:7px;}
+#hud .hud-top-left,#hud .hud-top-right,#hud .hud-top-center,#hud .hud-hp-container,#hud .hud-boss-bar{pointer-events:none;}
+#hud .hud-tactical-btn{border-color:#69859a;box-shadow:none;}
+#hud .hud-dash-btn{background:#173d48;}
+#hud .hud-overdrive-btn{background:#52472e;}
+#hud-toolbar .toolbar-btn{border-radius:7px;background:#172c3bdc;border:1px solid #39566a;}
+#mission-objective{position:absolute;top:calc(84px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);max-width:70%;padding:4px 10px;border:1px solid #3e6473;background:#0d202ddd;border-radius:4px;color:#d3eee9;white-space:nowrap;text-overflow:ellipsis;overflow:hidden;font:11px/1.4 Consolas,'Microsoft YaHei',monospace;pointer-events:none!important;}
+@media(min-width:769px){#mission-objective{top:calc(125px + env(safe-area-inset-top,0px));}}
+@media(max-width:768px){
+ #menu-screen{padding: max(15px,env(safe-area-inset-top)) max(15px,env(safe-area-inset-right)) max(16px,env(safe-area-inset-bottom)) max(15px,env(safe-area-inset-left));}
+ .mission-shell{gap:13px;}
+ .mission-hero{min-height:264px;padding:19px;background-size:auto 80%;background-position:right -100px top 0;}
+ .mission-hero::before{background:linear-gradient(90deg,#101f30 0%,#101f30cc 42%,#101f3000 94%),linear-gradient(0deg,#101f30 0%,#101f3000 66%);}
+ .mission-hero-copy{max-width:100%;gap:8px;}
+ .mission-deck{font-size:13px!important;max-width:220px!important;}
+ .mission-start-note{max-width:280px;}
+ .mission-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;}
+ .mission-tile{padding:8px;gap:5px;}
+ .mission-tile p{font-size:10px;line-height:1.45;}
+ #menu-screen .mission-tile .menu-btn{font-size:12px;padding:7px 5px;text-align:center;}
+ .mission-library{gap:7px;}
+ .mission-brand b{letter-spacing:1.4px;}
+ .mission-brand span{font-size:9px;letter-spacing:0;}
+ #mission-objective{top:calc(130px + env(safe-area-inset-top,0px));font-size:10px;}
+}
+@media (max-height:600px) and (min-width:640px){#menu-screen{padding-top:12px;padding-bottom:12px}.mission-shell{gap:10px}.mission-hero{min-height:235px;padding:22px}.mission-hero-copy{gap:6px}.mission-hero h1{font-size:40px!important}.mission-tile{padding:7px}.mission-footer{margin-top:0!important}.mission-library .menu-btn{min-height:40px}#mission-objective{top:calc(76px + env(safe-area-inset-top,0px));}}
+@media(max-width:360px){.mission-grid{grid-template-columns:1fr;}.mission-tile{display:grid;grid-template-columns:1fr 1fr;align-items:center}.mission-library{grid-template-columns:repeat(2,minmax(0,1fr));}}
+@media(prefers-reduced-motion:reduce){.mission-shell *,.menu-btn,.character-card,.char-card,.skill-card{animation:none!important;transition:none!important}}
+
+/* Fleet rail replaces the former full-height grid, keeping the filter and faction list reachable. */
+#char-select-screen {padding: max(12px,env(safe-area-inset-top,0px)) max(10px,env(safe-area-inset-right,0px)) max(12px,env(safe-area-inset-bottom,0px)) max(10px,env(safe-area-inset-left,0px));}
+#char-select-screen h1 {font-size:clamp(22px,3vw,38px);margin:0 0 5px;}
+#char-select-screen .subtitle {margin:0 0 6px;font-size:12px;}
+#char-select {gap:8px;width:min(1100px,100%);max-width:1100px;overflow:hidden;padding:5px 8px;box-sizing:border-box;}
+#char-select .faction-char-section {margin:0;flex:0 0 auto;}
+#char-select .faction-char-label {text-align:left;font:700 11px/1.5 Consolas,'Microsoft YaHei',monospace;color:#a4dfd6;text-shadow:none;margin:0 0 5px;}
+#char-select .faction-char-row {grid-auto-flow:column;grid-template-columns:none;grid-auto-columns:min(200px,42vw);gap:7px;overflow-x:auto;padding:2px 2px 5px;touch-action:pan-x;scroll-snap-type:x proximity;}
+#char-select .faction-char-card {scroll-snap-align:start;background:#142b3c;border:1px solid #3b5969;padding:9px;text-align:left;min-height:96px;display:grid;grid-template-columns:28px minmax(0,1fr);align-items:center;gap:5px;}
+#char-select .faction-char-card.selected {background:#244854;border-color:#a9e8db;box-shadow:none;}
+#char-select .fc-icon {font-size:21px;margin:0;}
+#char-select .fc-name {font-size:13px;}
+#char-select .fc-desc,#char-select .fc-unlock {grid-column:1/-1;font-size:10px;margin:0;line-height:1.4;}
+#char-select .faction-tabs {touch-action:pan-x;min-width:0;}
+#char-select .faction-search {box-sizing:border-box;width:100%;font:14px 'Microsoft YaHei',sans-serif;min-height:41px;flex:0 0 auto;border:1px solid #3b6377;border-radius:7px;background:#101d2d;color:#e7f1f3;padding:9px 12px;outline-offset:2px;user-select:text;touch-action:auto;}
+#char-select .faction-scroll {touch-action:pan-y;}
+#char-select .faction-row {grid-template-columns:repeat(auto-fill,minmax(155px,1fr));gap:8px;}
+#char-select .char-card {min-height:105px;padding:9px;display:flex;flex-direction:column;align-items:center;justify-content:center;}
+#char-select .char-card .desc {font-size:11px;-webkit-line-clamp:3;}
+#char-select-screen #btn-back-menu {flex:0 0 auto;margin-top:4px!important;}
+@media(max-width:480px){#char-select .faction-row{grid-template-columns:repeat(2,minmax(0,1fr));}#char-select .faction-char-card{min-height:88px}#char-select .faction-search{font-size:16px}}
+@media(max-height:500px) and (min-width:640px){#char-select-screen .subtitle{display:none}#char-select .faction-char-card{min-height:47px;display:flex}#char-select .fc-desc,#char-select .fc-unlock{display:none}#char-select .faction-char-label{margin:0}#char-select .faction-search{min-height:32px;padding:4px 9px}#char-select .faction-tab{min-height:30px}#char-select .char-card{min-height:75px}#char-select-screen #btn-back-menu{min-height:38px;padding:8px}}
+
+#hud .hud-boss-bar {
+  left:50%;right:auto;transform:translateX(-50%);top:calc(152px + env(safe-area-inset-top,0px));
+  width:min(450px,78vw);padding:5px 9px;margin:0;box-sizing:border-box;pointer-events:none;
+}
+#hud .hud-boss-hp-bar{height:13px}
+#hud .hud-boss-hp-fill{background:linear-gradient(90deg,#fa876c,#ffd18b);box-shadow:none;}
+#hud .hud-boss-name{font:700 11px/1.4 'Microsoft YaHei',sans-serif;color:#ffcaad}
+#hud .hud-boss-hp-pct{font-size:10px;line-height:12px;}
+#game-container:has(#hud[style*="display: flex"]) #fs-toggle {display:none;}
+#hud .hud-weapon-bar{background:#101c2bd9;border:1px solid #385365;}
+#hud .hud-weapon-bar-label{color:#bfdae1;font-size:10px;letter-spacing:.6px;}
+#hud .hud-skill-bar{background:#101c2bd9;border:1px solid #385365;border-radius:7px;padding:4px 7px;}
+#hud .hud-weapon-grid{grid-auto-columns:minmax(0,1fr)}
+@media(min-width:1024px) and (min-height:600px){
+ #hud .hud-weapon-bar{top:40%;width:min(210px,calc((100vw - 600px)/2 - 28px));min-width:124px;left:16px;padding:9px}
+ #hud .hud-weapon-grid{grid-template-columns:repeat(2, minmax(0,1fr));}
+ #hud .hud-tactical-bar{bottom:calc(86px + env(safe-area-inset-bottom,0px));right:16px}
+ #hud .hud-skill-bar{right:16px;bottom:calc(15px + env(safe-area-inset-bottom,0px));}
+}
+@media(max-width:768px){#hud .hud-boss-bar{top:calc(153px + env(safe-area-inset-top,0px));width:min(290px,70vw);padding:3px 7px}#hud .hud-boss-hp-bar{height:10px}#hud .hud-boss-name{font-size:10px}}
+@media(max-height:600px) and (min-width:640px){#hud .hud-boss-bar{top:calc(100px + env(safe-area-inset-top,0px));width:min(210px,44vw);padding:3px 5px}#hud .hud-boss-name{font-size:9px}#hud .hud-boss-hp-bar{height:9px}#hud .hud-hp-container{width:min(240px,34vw);bottom:calc(8px + env(safe-area-inset-bottom,0px));top:auto}#hud .hud-tactical-bar{right:8px;bottom:12px}}
+
+#game-over {gap:4px;justify-content:safe center;}
+#game-over .settlement-title {color:#ffd3bd;animation:none;text-shadow:none;}
+#game-over.mission-won .settlement-title {color:#9debd8;text-shadow:none;}
+#game-over .settlement-stats {width:min(660px,94vw);display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;margin-bottom:8px;}
+#game-over .stat-row {background:#142939;border:1px solid #385365;border-left:3px solid #5e8d98;padding:8px 10px;opacity:1;transform:none;gap:6px;}
+#game-over .stat-row .stat-label {color:#b7cdd3;font-size:11px;}
+#game-over .stat-row .stat-value {font-size:13px;color:#eff7f5;overflow-wrap:anywhere;text-align:right;}
+#game-over .combat-rank-banner,#game-over .combat-tactical-recap {grid-column:1/-1;}
+#game-over .settlement-buttons {gap:3px;}
+#game-over .settlement-subtitle {margin-bottom:7px;font-size:13px;letter-spacing:1px;}
+#game-over #btn-restart {background:#a2e8d7;color:#102d2c;border-color:#a2e8d7;}
+@media(max-width:480px){#game-over .settlement-stats{width:92vw;gap:5px}#game-over .stat-row{padding:6px 7px}#game-over .stat-row .stat-label{font-size:10px}#game-over .stat-row .stat-value{font-size:12px}}
+
+/* Portrait HUD uses a true one-row top information grid, and a compact bottom controls deck.
+   Empty weapon placeholders are hidden only visually: weapon IDs and click targets remain the same. */
+@media(max-width:768px) and (min-height:500px), (max-width:1024px) and (orientation:portrait) and (pointer:coarse){
+ #hud .hud-top {display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,1fr) minmax(0,1fr);align-items:start;top:calc(42px + env(safe-area-inset-top,0px));left:8px;right:8px;gap:5px;}
+ #hud .hud-top-left,#hud .hud-top-right {min-width:0;flex-direction:column;align-items:stretch;gap:3px;padding:5px 6px;font-size:10px;}
+ #hud .hud-top-left .hud-xp-bar {width:100%;}
+ #hud .hud-top-right {text-align:right;flex-direction:column;}
+ #hud .hud-coins,#hud .hud-kills {font-size:10px;line-height:1.15;}
+ #hud .hud-top-center {position:static;transform:none;display:flex;flex-direction:column;align-items:stretch;gap:3px;min-width:0;}
+ #hud .game-timer-hud,#hud .hud-wave {position:static;transform:none;margin:0;padding:3px 4px;font-size:11px;min-width:0;text-align:center;}
+ #hud .hud-wave-progress {position:static;transform:none;min-width:0;width:100%;height:4px;}
+ #hud .hud-hp-container {top:calc(8px + env(safe-area-inset-top,0px));left:auto;right:8px;transform:none;width:min(57vw,265px);padding:4px 6px}
+ #hud-tactical-strip {top:calc(8px + env(safe-area-inset-top,0px))!important;left:8px!important;max-width:calc(43vw - 28px)!important;box-sizing:border-box;}
+ #mission-objective {top:calc(111px + env(safe-area-inset-top,0px));}
+ #hud .hud-boss-bar {top:calc(135px + env(safe-area-inset-top,0px));width:min(280px,78vw);}
+ #hud .hud-weapon-bar,#hud .hud-skill-bar {top:auto;bottom:calc(var(--hud-toolbar-h,56px) + 62px + env(safe-area-inset-bottom,0px));max-width:calc(48vw - 8px);width:auto;transform:none;padding:3px 5px;z-index:50;}
+ #hud .hud-weapon-bar{left:8px;align-items:flex-start;}
+ #hud .hud-skill-bar{right:8px;align-items:flex-end;}
+ #hud .hud-weapon-grid,#hud .hud-skill-row,#hud .hud-weapon-passive-row{display:flex;flex-wrap:wrap;gap:3px;justify-content:flex-start;align-items:center;max-width:100%;}
+ #hud .hud-skill-row{justify-content:flex-end}
+ #hud .hud-weapon-slot.empty{display:none}
+ #hud .hud-weapon-slot,#hud .hud-skill-slot {width:36px;height:36px;min-width:36px;font-size:16px;border-radius:5px;}
+ #hud .hud-weapon-slot.passive{width:26px;height:26px;min-width:26px;}
+ #hud .hud-skill-label,#hud .hud-weapon-bar-label{font-size:9px;}
+ #hud .hud-tactical-bar {left:auto;right:8px;bottom:calc(var(--hud-toolbar-h,56px) + 8px + env(safe-area-inset-bottom,0px));z-index:120;}
+ #hud .hud-tactical-btn{min-height:44px;padding:7px 12px;font-size:11px;}
+ #hud .hud-buff-bar {top:calc(168px + env(safe-area-inset-top,0px));bottom:auto}
+ #hud .hud-item-bar {top:auto;bottom:calc(var(--hud-toolbar-h,56px) + 8px + env(safe-area-inset-bottom,0px));left:8px;max-width:32vw;gap:2px;flex-wrap:wrap;}
+ #hud .hud-item-slot{width:34px;height:34px;}
+}
+@media(max-height:600px) and (min-width:640px){
+ #hud .hud-top-left{width:min(132px,20vw);padding:4px 6px;}
+ #hud .hud-top-right{right:58px;position:absolute;top:0;padding:4px 6px;}
+ #hud .hud-weapon-bar{width:auto;max-width:calc((100vw - 260px)/2 - 18px);top:40%;left:8px;padding:6px;}
+ #hud .hud-weapon-grid{display:flex;flex-wrap:wrap;gap:4px;max-width:100%;justify-content:flex-start;}
+ #hud .hud-weapon-slot.empty{display:none;}
+ #hud .hud-skill-bar{right:60px;bottom:56px;max-width:calc((100vw - 260px)/2 - 65px);}
+ #hud .hud-skill-row{display:flex;flex-wrap:wrap;justify-content:flex-end;}
+ #hud .hud-weapon-slot,#hud .hud-skill-slot{width:36px;height:36px;}
+ #hud .hud-tactical-bar{right:60px;bottom:7px;z-index:120;}
+ #hud .hud-tactical-btn{min-height:38px;padding:5px 8px;}
+}
+
+/* Flight console: a stable instrument cluster rather than independent animated popups.
+   Atlas colors carry from the hangar into the actual playfield. */
+#hud .hud-top{align-items:start;}
+#hud .hud-top-center{display:grid;grid-template-columns:1fr 1fr;gap:4px;width:min(260px,35vw);box-sizing:border-box;}
+#hud .hud-top-center .game-timer-hud,#hud .hud-top-center .hud-wave {
+ position:static!important;transform:none!important;opacity:1!important;box-sizing:border-box;
+ margin:0;min-width:0;width:100%;font:700 12px/1.4 Consolas,'Microsoft YaHei',monospace;
+ border:1px solid #3a586c;border-radius:5px;padding:4px 6px;background:#13283b;
+ animation:none!important;text-shadow:none!important;
+}
+#hud .hud-top-center .hud-wave-progress{grid-column:1/-1;position:static;transform:none;width:100%;height:5px;box-sizing:border-box;left:auto;top:auto;padding:0;margin:0;}
+#hud .hud-top-left .hud-xp-bar{height:5px;background:#345165;}
+#hud .hud-top-left .hud-xp-fill{background:linear-gradient(90deg,#73c8c9,#a7e8cf);}
+#hud .hud-hp-fill{background:linear-gradient(90deg,#5aa6a9,#b4e3cb);}
+#hud .hud-hp-bar{background:#273d4b}
+#hud .hud-hp-text{color:#dbede6;font-family:Consolas,monospace;}
+#hud .hud-weapon-slot,#hud .hud-skill-slot{background:#122636;border-color:#385a6b;box-shadow:none}
+#hud .hud-weapon-slot.empty{opacity:.45}
+#hud .hud-weapon-slot.focused-weapon{border-color:#a8decf;box-shadow:0 0 0 1px #9ddccc;}
+#hud-toolbar .toolbar-btn{font-size:14px}
+@media (min-width:769px) and (min-height:600px) {
+ #hud .hud-top{top:calc(16px + env(safe-area-inset-top,0px));left:16px;right:16px;}
+ #hud .hud-top-left,#hud .hud-top-right{width:min(185px,21vw);min-height:44px;box-sizing:border-box;padding:8px 10px;}
+ #hud-tactical-strip{top:calc(78px + env(safe-area-inset-top,0px))!important;left:16px!important;max-width:min(185px,21vw)!important;box-sizing:border-box;}
+ #hud .hud-top-right{display:flex;flex-direction:row;align-items:center;justify-content:space-between;gap:5px;width:auto;max-width:min(210px,24vw);}
+ #hud .hud-top-right .hud-coins,#hud .hud-top-right .hud-kills{font-size:11px;}
+ #mission-objective{top:calc(56px + env(safe-area-inset-top,0px));}
+ #hud .hud-boss-bar{top:calc(81px + env(safe-area-inset-top,0px));}
+}
+@media (max-width:768px) and (min-height:500px){
+ #hud .hud-top-center{display:flex;width:auto;flex-direction:column;gap:3px;}
+ #hud .hud-top-center .game-timer-hud,#hud .hud-top-center .hud-wave{font-size:10px;min-height:20px;padding:2px 4px;}
+}
+@media(max-height:600px) and (min-width:640px){
+ #hud .hud-top-center{width:min(210px,28vw);}
+ #mission-objective{top:calc(55px + env(safe-area-inset-top,0px));}
+ #hud .hud-boss-bar{top:calc(80px + env(safe-area-inset-top,0px));}
+ #hud-tactical-strip{top:calc(76px + env(safe-area-inset-top,0px))!important;}
+}
+
+/* Widescreen side instruments keep the entire middle arena (including a top-lane boss) visible. */
+@media(min-width:769px) and (min-aspect-ratio:6/5){
+ #hud .hud-top-center{position:fixed;left:16px;top:calc(108px + env(safe-area-inset-top,0px));transform:none;width:min(250px,calc((100vw - 66.667dvh)/2 - 32px));min-width:126px;}
+ #mission-objective{left:16px;top:calc(150px + env(safe-area-inset-top,0px));transform:none;width:min(250px,calc((100vw - 66.667dvh)/2 - 32px));max-width:none;white-space:normal;font-size:10px;box-sizing:border-box;}
+ #hud .hud-boss-bar{left:16px;top:calc(196px + env(safe-area-inset-top,0px));transform:none;width:min(250px,calc((100vw - 66.667dvh)/2 - 32px));min-width:126px;}
+ #hud .hud-hp-container{left:16px;bottom:calc(14px + env(safe-area-inset-bottom,0px));top:auto;transform:none;width:min(250px,calc((100vw - 66.667dvh)/2 - 32px));max-width:none;box-sizing:border-box;}
+ #hud .hud-item-bar{left:16px;top:auto;bottom:calc(58px + env(safe-area-inset-bottom,0px));}
+}
+@media(max-height:600px) and (min-width:769px) and (min-aspect-ratio:6/5){
+ #hud .hud-top-center{top:78px;}
+ #mission-objective{top:112px;}
+ #hud .hud-boss-bar{top:145px;}
+ #hud .hud-weapon-bar{top:auto;bottom:64px;transform:none;}
+ #hud-tactical-strip{top:52px!important;}
+}
+@media (max-width:1024px) and (orientation:portrait) and (pointer:coarse){
+ #game-container .hud-toolbar{top:auto;left:0;right:0;bottom:0;width:100%;transform:none;
+ flex-direction:row;justify-content:space-around;gap:5px;padding:4px 8px max(4px,env(safe-area-inset-bottom,0px));z-index:130;background:#102333;}
+ #game-container .hud-toolbar .toolbar-btn{flex:1;max-width:112px;min-height:47px;}
+ #hud .hud-weapon-bar,#hud .hud-skill-bar{max-width:calc(48vw - 8px);}
+ #hud .hud-tactical-bar{bottom:calc(64px + env(safe-area-inset-bottom,0px));}
+}
+
+@media (max-width:1024px) and (orientation:portrait) and (pointer:coarse){
+ #hud .hud-hp-container {bottom:auto!important;height:auto!important;min-height:0;}
+}
+#game-container:has(#hud[style*="display: flex"]) #toast {
+ font:700 12px/1.4 Consolas,'Microsoft YaHei',monospace;text-shadow:none;
+ background:#142c3de8;border:1px solid #456674;border-radius:6px;padding:4px 8px;
+ box-sizing:border-box;max-width:70vw;text-align:center;color:#f0e0ab;
+}
+@media (min-width:769px) and (min-aspect-ratio:6/5){
+ #game-container:has(#hud[style*="display: flex"]) #toast {
+  top:244px;left:16px;right:auto;bottom:auto;transform:none;
+  width:min(250px,calc((100vw - 66.667dvh)/2 - 32px));
+ }
+}
+@media (max-height:600px) and (min-width:769px) and (min-aspect-ratio:6/5){
+ #game-container:has(#hud[style*="display: flex"]) #toast{top:182px;}
+}
+@media (max-aspect-ratio:6/5){
+ #game-container:has(#hud[style*="display: flex"]) #toast{
+  top:auto;bottom:calc(126px + env(safe-area-inset-bottom,0px));left:50%;width:min(250px,55vw);transform:translateX(-50%);font-size:10px;
+ }
+}
+#game-container:has(#game-over[style*="display: flex"]) #toast{
+ top:max(7px,env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);font-size:12px;text-shadow:none;
+ background:#172b3c;color:#f4db9a;border:1px solid #47616d;border-radius:7px;padding:5px 10px;
+}
+
+@media (min-width:769px) and (max-width:1024px) and (orientation:portrait) and (pointer:coarse) {
+ #hud .hud-top {top:calc(42px + env(safe-area-inset-top,0px));left:8px;right:8px;display:grid;grid-template-columns:minmax(0,1fr) minmax(80px,1fr) minmax(0,1fr);}
+ #hud .hud-top-left,#hud .hud-top-right {width:auto;max-width:100%;min-height:0;}
+ #hud .hud-top-right {display:flex;flex-direction:row;flex-wrap:wrap;justify-content:flex-end;}
+ #hud .hud-top-center {width:auto;}
+ #hud-tactical-strip {top:calc(8px + env(safe-area-inset-top,0px))!important;left:8px!important;max-width:35vw!important;}
+ #mission-objective {top:calc(105px + env(safe-area-inset-top,0px));}
+ #hud .hud-boss-bar {top:calc(130px + env(safe-area-inset-top,0px));}
+}

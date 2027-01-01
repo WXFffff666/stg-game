@@ -10,7 +10,7 @@
   })();
 </script>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -115,6 +115,7 @@
       </div>
     </div>
 
+    <div id="mission-objective" aria-live="off">任务：击破敌机，收集经验</div>
     <!-- Boss HP Bar -->
     <div class="hud-boss-bar" id="boss-bar">
       <div class="hud-boss-name" id="boss-name">首领</div>
@@ -230,26 +231,37 @@
   <!-- Main Menu -->
   <div class="menu-screen" id="menu-screen">
     <div id="welcome-back-banner" style="display:none"></div>
-    <h1>星域战机</h1>
-    <div class="subtitle">STAR DOMAIN STG</div>
-    <button class="menu-btn highlight menu-hero-btn" id="btn-start">▶ 开始游戏</button>
-    <div class="menu-mode-row">
-      <button class="menu-btn menu-compact-btn" id="btn-daily">📅 每日挑战</button>
-      <button class="menu-btn menu-compact-btn" id="btn-endless">🔁 无尽模式</button>
-      <button class="menu-btn menu-compact-btn" id="btn-challenge">⚡ 挑战模式</button>
-    </div>
-    <div class="menu-util-grid">
-      <button class="menu-btn menu-compact-btn" id="btn-codex">📖 图鉴</button>
-      <button class="menu-btn menu-compact-btn" id="btn-season-pass">🎫 赛季通行证</button>
-      <button class="menu-btn menu-compact-btn" id="btn-meta-shop">🛒 商店</button>
-      <button class="menu-btn menu-compact-btn" id="btn-leaderboard">🏆 排行榜</button>
-      <button class="menu-btn menu-compact-btn" id="btn-settings">⚙️ 设置</button>
-      <button class="menu-btn menu-compact-btn" id="btn-howto">❔ 操作说明</button>
-    </div>
-    <div class="menu-footer">
-      <div id="menu-version-info"></div>
-      <div class="menu-hint">💡 Space 冲刺 · X 过载 · P/ESC 暂停 · F 融合 · 1-6 聚焦武器</div>
-    </div>
+    <main class="mission-shell">
+      <div class="mission-brand"><b>STAR DOMAIN / STG</b><span>舰队任务中心 · 本地运行</span></div>
+      <section class="mission-hero" aria-label="出战入口">
+        <div class="mission-hero-copy">
+          <div class="mission-eyebrow">01 / 航行档案 · ORBITAL HANGAR</div>
+          <h1>星域战机</h1>
+          <p class="mission-deck">穿过星海，在弹幕中成长。击破敌机、获得升级，打造自己的飞行流派。</p>
+          <div class="mission-cta">
+            <button class="menu-btn highlight" id="btn-quick-flight" type="button">↗ 快速出航</button>
+            <button class="menu-btn" id="btn-start">自选出战 →</button>
+          </div>
+          <span class="mission-start-note">快速出航：三波先锋任务，击破首领即返航。自选出战保留完整流派、天赋、武器与无尽模式。</span>
+        </div>
+      </section>
+      <div class="mission-section-title"><h2>出战模式</h2><span class="mission-number">02 / SORTIES</span></div>
+      <div class="mission-grid">
+        <div class="mission-tile"><button class="menu-btn menu-compact-btn" id="btn-daily">每日挑战</button><p>同日固定种子，发现自己的打法。</p></div>
+        <div class="mission-tile"><button class="menu-btn menu-compact-btn" id="btn-endless" aria-pressed="false">无尽开关</button><p>开启后再自选出战，强化上限解除。</p></div>
+        <div class="mission-tile"><button class="menu-btn menu-compact-btn" id="btn-challenge">规则挑战</button><p>切换规则，尝试不同难度和约束。</p></div>
+      </div>
+      <div class="mission-section-title"><h2>我的舰库</h2><span class="mission-number">03 / ARCHIVE</span></div>
+      <div class="mission-library">
+        <button class="menu-btn menu-compact-btn" id="btn-codex">◇ 图鉴</button>
+        <button class="menu-btn menu-compact-btn" id="btn-season-pass">◈ 赛季通行证</button>
+        <button class="menu-btn menu-compact-btn" id="btn-meta-shop">▣ 商店</button>
+        <button class="menu-btn menu-compact-btn" id="btn-leaderboard">◎ 排行榜</button>
+        <button class="menu-btn menu-compact-btn" id="btn-settings">⚙ 设置</button>
+        <button class="menu-btn menu-compact-btn" id="btn-howto">？ 操作指南</button>
+      </div>
+      <footer class="mission-footer"><span id="menu-version-info"></span><span>WASD / 方向键移动 · 鼠标跟随 · 触屏拖动 · Space 冲刺 · X 过载</span></footer>
+    </main>
   </div>
 
   <!-- Challenge Mode Select (G5) -->
@@ -335,7 +347,7 @@
   <div class="menu-screen" id="howto-screen" style="display:none">
     <h1 style="font-size:24px">操作说明</h1>
     <div style="max-width:min(300px,88vw);text-align:left;line-height:2;font-size:14px;margin:20px">
-      🖱️ <b>鼠标/触摸</b>：移动战机<br>
+      🖱️ <b>WASD / 方向键、鼠标、触屏拖动</b>：移动战机<br>
       🔫 自动射击（始终开启）<br>
       ⬆️ 击杀敌人获得经验升级<br>
       🎯 升级时从3个技能中选1个<br>
@@ -457,7 +469,7 @@
         <button class="menu-btn" id="btn-reset-data" style="width:180px;padding:10px 0;font-size:14px;border-color:rgba(255,68,68,0.5);color:#ff6666">🗑️ 重置数据</button>
       </div>
     </div>
-    <div class="version-info" id="version-info">v2.0.0</div>
+    <div class="version-info" id="version-info">v6.0.0</div>
     <button class="menu-btn" id="btn-back-from-settings">返回</button>
   </div>
 

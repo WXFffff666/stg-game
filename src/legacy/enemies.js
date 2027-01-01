@@ -3719,6 +3719,8 @@ class Enemy {
     if (!game) return;
 
     this.active = false;
+    // All damage sources converge here, including damage-over-time and detached allies.
+    if (game.quickMission && this.isBoss) game.quickMissionBossDefeated = true;
 
     // 清理光环使者施加的增益: 避免友军永久携带伤害/射速加成
     if (game.enemies) {
@@ -4128,6 +4130,21 @@ class Enemy {
       case 'ext_nen_healButterfly':   this._drawHealButterflyExt(ctx, color); break;
       case 'ext_nen_auraBearer':      this._drawAuraBearerExt(ctx, color); break;
       default:            this._drawFighter(ctx, color, false); break;
+    }
+
+    // Simple orientation beacons preserve each existing enemy design and read at phone scale.
+    if (this.type !== 'obstacle') {
+      ctx.save();
+      ctx.strokeStyle = flash ? '#fff' : '#ffc4a1';
+      ctx.lineWidth = this.isBoss ? 2 : 1.15;
+      const r = Math.max(5, this.size || 10);
+      ctx.beginPath();
+      ctx.moveTo(-r * .50, -r * .18);
+      ctx.lineTo(-r * .68, -r * .38);
+      ctx.moveTo(r * .50, -r * .18);
+      ctx.lineTo(r * .68, -r * .38);
+      ctx.stroke();
+      ctx.restore();
     }
 
     // --- 状态效果动效覆盖 (v3.3/v3.4 零分配晶体/火焰/进化徽章/Boss技能预警) ---
@@ -4664,145 +4681,43 @@ class Enemy {
 
   // 'small': 微型战斗机 - 三角形机身 + 小型平直翼
   _drawFighter(ctx, color, sweptWings) {
-    const r = this.size;
-    const sweep = sweptWings ? r * 0.6 : 0;
+    this._drawOrbitalRaider(ctx, color, sweptWings ? .85 : 1, 1.0);
+  }
 
-    // 机身
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 1.4);
-    ctx.lineTo(r * 0.35, -r * 0.1);
-    ctx.lineTo(r * 0.2, r * 0.7);
-    ctx.lineTo(-r * 0.2, r * 0.7);
-    ctx.lineTo(-r * 0.35, -r * 0.1);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-    ctx.lineWidth = 0.8;
-    ctx.stroke();
-
-    // 机翼
-    const wingBaseY = r * 0.1 + sweep * 0.3;
-    ctx.beginPath();
-    ctx.moveTo(r * 0.2, wingBaseY);
-    ctx.lineTo(r * 1.0, wingBaseY + sweep);
-    ctx.lineTo(r * 0.6, wingBaseY + r * 0.35);
-    ctx.lineTo(r * 0.15, wingBaseY + r * 0.25);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.2, wingBaseY);
-    ctx.lineTo(-r * 1.0, wingBaseY + sweep);
-    ctx.lineTo(-r * 0.6, wingBaseY + r * 0.35);
-    ctx.lineTo(-r * 0.15, wingBaseY + r * 0.25);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-
-    // 座舱
-    this._drawCockpit(ctx, 0, -r * 0.5, r * 0.22);
+  // Compact alloy hulls point towards the pilot; warm beacons distinguish hostile silhouettes.
+  _drawOrbitalRaider(ctx, color, span, length) {
+    const r=this.size;
+    ctx.save();ctx.scale(span,length);
+    ctx.fillStyle='#643d43';ctx.strokeStyle='#ffb292';ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(0,r*1.35);ctx.lineTo(r*.34,r*.40);
+    ctx.lineTo(r*1.08,-r*.70);ctx.lineTo(r*.42,-r*.48);
+    ctx.lineTo(r*.28,-r*.85);ctx.lineTo(-r*.28,-r*.85);
+    ctx.lineTo(-r*.42,-r*.48);ctx.lineTo(-r*1.08,-r*.70);
+    ctx.lineTo(-r*.34,r*.40);ctx.closePath();ctx.fill();ctx.stroke();
+    for(let side=-1;side<=1;side+=2) {
+      ctx.fillStyle='#a87970';ctx.beginPath();
+      ctx.moveTo(side*r*.84,-r*.59);ctx.lineTo(side*r*.34,r*.24);
+      ctx.lineTo(side*r*.28,-r*.26);ctx.closePath();ctx.fill();
+      ctx.fillStyle=color;ctx.fillRect(side*r*.18-r*.06,-r*.76,r*.12,r*.23);
+    }
+    ctx.fillStyle='#252636';ctx.strokeStyle=color;ctx.lineWidth=1;
+    ctx.beginPath();ctx.moveTo(0,r*.8);ctx.lineTo(r*.18,r*.1);
+    ctx.lineTo(0,-r*.18);ctx.lineTo(-r*.18,r*.1);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.restore();
   }
 
   // 'fastSmall': 后掠翼截击机 - 窄机身 + 后掠翼
   _drawInterceptor(ctx, color) {
-    const r = this.size;
-
-    // 机身 - narrow dart
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 1.6);
-    ctx.lineTo(r * 0.22, -r * 0.2);
-    ctx.lineTo(r * 0.12, r * 0.6);
-    ctx.lineTo(-r * 0.12, r * 0.6);
-    ctx.lineTo(-r * 0.22, -r * 0.2);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-
-    // 后掠翼(三角翼) - 向后掠
-    ctx.beginPath();
-    ctx.moveTo(r * 0.1, -r * 0.1);
-    ctx.lineTo(r * 1.1, r * 0.55);
-    ctx.lineTo(r * 0.5, r * 0.35);
-    ctx.lineTo(r * 0.05, r * 0.15);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.1, -r * 0.1);
-    ctx.lineTo(-r * 1.1, r * 0.55);
-    ctx.lineTo(-r * 0.5, r * 0.35);
-    ctx.lineTo(-r * 0.05, r * 0.15);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-
-    // 锐利座舱
-    this._drawCockpit(ctx, 0, -r * 0.65, r * 0.18);
-
-    // 尾部引擎发光
-    this._drawEngineGlow(ctx, 0, r * 0.55, r * 0.25, '#ff6600');
+    this._drawOrbitalRaider(ctx, color, .78, 1.26);
   }
 
   // 'medium': 标准战斗机 - 三角机头 + 机翼 + 尾翼
   _drawStandardFighter(ctx, color) {
-    const r = this.size;
-
-    // 机身
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 1.3);
-    ctx.lineTo(r * 0.4, -r * 0.15);
-    ctx.lineTo(r * 0.35, r * 0.5);
-    ctx.lineTo(r * 0.2, r * 0.8);
-    ctx.lineTo(-r * 0.2, r * 0.8);
-    ctx.lineTo(-r * 0.35, r * 0.5);
-    ctx.lineTo(-r * 0.4, -r * 0.15);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // 主翼
-    ctx.beginPath();
-    ctx.moveTo(r * 0.25, -r * 0.1);
-    ctx.lineTo(r * 1.15, r * 0.25);
-    ctx.lineTo(r * 0.8, r * 0.5);
-    ctx.lineTo(r * 0.15, r * 0.2);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.25, -r * 0.1);
-    ctx.lineTo(-r * 1.15, r * 0.25);
-    ctx.lineTo(-r * 0.8, r * 0.5);
-    ctx.lineTo(-r * 0.15, r * 0.2);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-
-    // 尾翼
-    ctx.beginPath();
-    ctx.moveTo(r * 0.12, r * 0.65);
-    ctx.lineTo(r * 0.45, r * 0.95);
-    ctx.lineTo(r * 0.08, r * 0.9);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.beginPath();
-    ctx.moveTo(-r * 0.12, r * 0.65);
-    ctx.lineTo(-r * 0.45, r * 0.95);
-    ctx.lineTo(-r * 0.08, r * 0.9);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-
-    // 座舱
-    this._drawCockpit(ctx, 0, -r * 0.5, r * 0.25);
-
-    // 引擎发光
-    this._drawEngineGlow(ctx, 0, r * 0.7, r * 0.2, '#ffaa00');
+    this._drawOrbitalRaider(ctx, color, 1.18, 1.08);
+    const r=this.size;
+    ctx.strokeStyle='#ffcf9e';ctx.lineWidth=1.2;ctx.beginPath();
+    ctx.moveTo(-r*.91,-r*.48);ctx.lineTo(-r*.64,-r*.16);
+    ctx.moveTo(r*.91,-r*.48);ctx.lineTo(r*.64,-r*.16);ctx.stroke();
   }
 
   // 'elite': 重型战斗机 - 更大、双尾翼、引擎发光
@@ -5788,61 +5703,34 @@ class Enemy {
     ctx.fill();
     ctx.restore();
 
-    // 主船体 - 巨大拉长外形
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 1.0);
-    ctx.lineTo(r * 0.7, -r * 0.4);
-    ctx.lineTo(r * 0.9, r * 0.15);
-    ctx.lineTo(r * 0.5, r * 0.55);
-    ctx.lineTo(r * 0.3, r * 0.9);
-    ctx.lineTo(-r * 0.3, r * 0.9);
-    ctx.lineTo(-r * 0.5, r * 0.55);
-    ctx.lineTo(-r * 0.9, r * 0.15);
-    ctx.lineTo(-r * 0.7, -r * 0.4);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-    ctx.lineWidth = 3;
-    ctx.stroke();
-
-    // 舰桥/上层建筑
-    ctx.beginPath();
-    ctx.moveTo(0, -r * 0.35);
-    ctx.lineTo(r * 0.25, r * 0.05);
-    ctx.lineTo(r * 0.15, r * 0.3);
-    ctx.lineTo(-r * 0.15, r * 0.3);
-    ctx.lineTo(-r * 0.25, r * 0.05);
-    ctx.closePath();
-    ctx.fillStyle = 'rgba(255,255,255,0.2)';
-    ctx.fill();
-    ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-    ctx.lineWidth = 1;
-    ctx.stroke();
-
-    // 炮塔(侧舷炮组)
-    for (let side = -1; side <= 1; side += 2) {
-      for (let ty = -0.1; ty <= 0.4; ty += 0.25) {
-        ctx.beginPath();
-        ctx.arc(side * r * 0.55, r * ty, r * 0.1, 0, Math.PI * 2);
-        ctx.fillStyle = 'rgba(255,200,100,0.5)';
-        ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.3)';
-        ctx.lineWidth = 0.8;
-        ctx.stroke();
-        // 炮塔炮管
-        ctx.beginPath();
-        ctx.moveTo(side * r * 0.55, r * ty);
-        ctx.lineTo(side * r * 0.65, r * (ty + 0.06));
-        ctx.lineWidth = 1.5;
-        ctx.stroke();
-      }
+    // Orbital guardian: layered metallic plates and a glowing central core.
+    ctx.strokeStyle='#ffc6aa';ctx.lineWidth=1.7;ctx.fillStyle='#603b48';
+    ctx.beginPath();ctx.moveTo(0,r*1.08);ctx.lineTo(r*.32,r*.77);
+    ctx.lineTo(r*.60,r*.66);ctx.lineTo(r*1.12,r*.02);
+    ctx.lineTo(r*.97,-r*.55);ctx.lineTo(r*.60,-r*.76);
+    ctx.lineTo(r*.30,-r*.48);ctx.lineTo(r*.26,-r*.95);
+    ctx.lineTo(-r*.26,-r*.95);ctx.lineTo(-r*.30,-r*.48);
+    ctx.lineTo(-r*.60,-r*.76);ctx.lineTo(-r*.97,-r*.55);
+    ctx.lineTo(-r*1.12,r*.02);ctx.lineTo(-r*.60,r*.66);
+    ctx.lineTo(-r*.32,r*.77);ctx.closePath();ctx.fill();ctx.stroke();
+    for (let side=-1;side<=1;side+=2) {
+      ctx.fillStyle='#b58a7f';ctx.beginPath();ctx.moveTo(side*r*.97,0);
+      ctx.lineTo(side*r*.72,-r*.55);ctx.lineTo(side*r*.45,-r*.33);
+      ctx.lineTo(side*r*.55,r*.43);ctx.lineTo(side*r*.78,r*.24);
+      ctx.closePath();ctx.fill();
+      ctx.strokeStyle='#402e3f';ctx.lineWidth=2.6;ctx.beginPath();
+      ctx.moveTo(side*r*.62,-r*.20);ctx.lineTo(side*r*.75,r*.05);ctx.stroke();
+      ctx.fillStyle=color;ctx.fillRect(side*r*.62-r*.07,-r*.48,r*.14,r*.20);
+      ctx.fillStyle='#ffd5a2';ctx.fillRect(side*r*.78-r*.07,r*.10,r*.14,r*.17);
     }
-
-    // 引擎发光 (large afterburners)
-    this._drawEngineGlow(ctx, -r * 0.35, r * 0.7, r * 0.22, '#ff3300');
-    this._drawEngineGlow(ctx, 0, r * 0.75, r * 0.25, '#ff4400');
-    this._drawEngineGlow(ctx, r * 0.35, r * 0.7, r * 0.22, '#ff3300');
+    ctx.fillStyle='#263144';ctx.strokeStyle='#ffdebc';ctx.lineWidth=1.8;
+    ctx.beginPath();ctx.moveTo(0,-r*.71);ctx.lineTo(r*.30,-r*.14);
+    ctx.lineTo(r*.19,r*.40);ctx.lineTo(0,r*.72);ctx.lineTo(-r*.19,r*.40);
+    ctx.lineTo(-r*.30,-r*.14);ctx.closePath();ctx.fill();ctx.stroke();
+    ctx.fillStyle=color;ctx.beginPath();ctx.arc(0,-r*.05,r*.16,0,Math.PI*2);ctx.fill();
+    ctx.strokeStyle='#ffddaa';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(0,-r*.05,r*.25,0,Math.PI*2);ctx.stroke();
+    this._drawEngineGlow(ctx,-r*.23,-r*.76,r*.16,'#ff9b6f');
+    this._drawEngineGlow(ctx,r*.23,-r*.76,r*.16,'#ff9b6f');
 
     // 阶段环
     if (this.bossPhase >= 0) {

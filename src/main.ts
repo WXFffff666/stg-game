@@ -1,5 +1,6 @@
 import './styles/main.css';
 import './styles/season-pass.css';
+import './styles/mission-control.css';
 import { startLoadingScreen } from './loading';
 import { deviceProfile } from './core/DeviceProfile';
 import { poolRegistry } from './pools/PoolRegistry';

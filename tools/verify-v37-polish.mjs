@@ -35,7 +35,7 @@ assert.ok(mainSrc.includes('game.triggerHitstop(45, 0.12)'), '过载爆发应触
 const htmlSrc = read('index.html');
 const cssSrc = read('src/styles/main.css');
 const uiSrc = read('src/legacy/ui.js');
-assert.ok(htmlSrc.includes('class="menu-mode-row"') && htmlSrc.includes('class="menu-util-grid"'), 'index.html 主菜单应采用紧凑三层布局');
+assert.ok(htmlSrc.includes('class="mission-hero"') && htmlSrc.includes('class="mission-grid"') && htmlSrc.includes('class="mission-library"') && htmlSrc.includes('id="btn-quick-flight"'), 'index.html 主菜单应采用紧凑三层布局');
 assert.ok(htmlSrc.includes('hud-dup-timer') && cssSrc.includes('.hud-dup-timer { display: none !important; }'), '应隐藏顶部重复计时器同时保留 DOM 兼容');
 assert.ok(uiSrc.includes('top:calc(52px + env(safe-area-inset-top, 0px))'), '战术遥测条应置于左上空闲区避免与底部栏重叠');
 

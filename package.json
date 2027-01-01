@@ -1,6 +1,6 @@
 {
   "name": "stg-game",
-  "version": "3.0.1",
+  "version": "6.0.0",
   "private": true,
   "type": "module",
   "scripts": {
@@ -25,9 +25,11 @@
     "probe:layout": "node tools/probe-layout.mjs",
     "shots": "node tools/shot-screens.mjs",
     "verify:deploy": "node tools/verify-deploy.mjs",
-    "verify:wiring": "node tools/verify-wiring-cdp.mjs"
+    "verify:wiring": "node tools/verify-wiring-cdp.mjs",
+    "verify:mission": "node tools/verify-mission-cdp.mjs"
   },
   "devDependencies": {
+    "playwright-core": "1.66.1",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
     "vite-plugin-pwa": "^0.21.2"

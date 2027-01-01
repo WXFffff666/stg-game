@@ -148,6 +148,10 @@ class Game {
     this.mouseY = this.height / 2;
     this.isPointerDown = false;
     this.pointerActive = false;
+    this.flightKeys = new Set();
+    this.flightPointerId = null;
+    this.flightInputMode = "pointer";
+    this.flightDrag = null;
 
     // 设备检测：宽度<768px判定为手机
     this.isMobile = window.innerWidth < 768;
@@ -264,15 +268,23 @@ class Game {
 
     // 事件监听器
     window.addEventListener('resize', this._onResize);
-    this.canvas.addEventListener('mousemove', this._onPointerMove);
-    this.canvas.addEventListener('mousedown', this._onPointerDown);
-    this.canvas.addEventListener('mouseup', this._onPointerUp);
-    this.canvas.addEventListener('mouseleave', this._onPointerUp);
-    this.canvas.addEventListener('touchmove', this._onPointerMove, { passive: false });
-    this.canvas.addEventListener('touchstart', this._onPointerDown, { passive: false });
-    this.canvas.addEventListener('touchend', this._onPointerUp);
-    this.canvas.addEventListener('touchcancel', this._onPointerUp);
+    this.canvas.addEventListener('pointermove', this._onPointerMove);
+    this.canvas.addEventListener('pointerdown', this._onPointerDown);
+    this.canvas.addEventListener('pointerup', this._onPointerUp);
+    this.canvas.addEventListener('pointercancel', this._onPointerUp);
+    this.canvas.addEventListener('lostpointercapture', this._onPointerUp);
     window.addEventListener('keydown', this._onKeyDown);
+    window.addEventListener('keyup', e => this.flightKeys.delete(e.code));
+    window.addEventListener('blur', () => {
+      this._resetFlightInput();
+      if (this.scene === GAME_CONFIG.SCENES.GAMEPLAY && !this.isPaused) {
+        this.pause();
+        this._syncPauseOverlay();
+      }
+    });
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this._resetFlightInput();
+    });
 
     // 阻止画布上的右键菜单
     this.canvas.addEventListener('contextmenu', e => e.preventDefault());
@@ -298,6 +310,7 @@ class Game {
   }
 
   pause() {
+    this._resetFlightInput();
     this.isPaused = true;
   }
 
@@ -365,6 +378,7 @@ class Game {
   }
 
   setScene(scene) {
+    this._resetFlightInput();
     this.previousScene = this.scene;
     this.scene = scene;
     if (this.onSceneChange) this.onSceneChange(scene, this.previousScene);
@@ -1890,12 +1904,16 @@ class Game {
     // 清空整个画布(重置为仅 DPR 变换,然后恢复)
     ctx.save();
     ctx.setTransform(1, 0, 0, 1, 0, 0);
-    ctx.fillStyle = '#050515';
+    ctx.fillStyle = '#0c1625';
     ctx.fillRect(0, 0, this.canvas.width, this.canvas.height);
     ctx.restore();
 
     // 持久游戏变换现在生效
     ctx.save();
+    // The logical arena is a real viewport: entering enemies/effects cannot draw over reserved HUD strips.
+    if (typeof ctx.rect === 'function' && typeof ctx.clip === 'function') {
+      ctx.beginPath(); ctx.rect(0, 0, this.width, this.height); ctx.clip();
+    }
 
     // 应用屏幕震动(以游戏坐标)
     if (this.shakeIntensity > 0) {
@@ -2006,7 +2024,8 @@ class Game {
   // ===== 事件处理器 =====
   _onResize() {
     // 更新设备检测
-    this.isMobile = window.innerWidth < 768;
+    this._resetFlightInput();
+    this.isMobile = window.innerWidth < 768 || window.matchMedia?.("(pointer: coarse)").matches;
 
     const container = this.canvas.parentElement || document.body;
     const vpW = container.clientWidth || window.innerWidth;
@@ -2020,9 +2039,15 @@ class Game {
     this.scale = 1;
 
     // 游戏到画布的坐标映射: 将游戏区域(600x900)居中于整个视口内
-	    this.gameScale = Math.min(this.canvasW / this.width, this.canvasH / this.height);
+    // Reserve instrument strips on narrow/portrait displays. The logical world is unchanged,
+    // and pointerToGame uses these offsets, so controls never mask the combat playfield.
+    const narrow = vpW / Math.max(vpH,1) < 1.2;
+    const topReserve = narrow ? Math.min(164, Math.round(vpH * .20)) : 0;
+    const bottomReserve = narrow ? Math.min(164, Math.round(vpH * .20)) : 0;
+    const flightHeight = Math.max(1, this.canvasH - topReserve - bottomReserve);
+    this.gameScale = Math.min(this.canvasW / this.width, flightHeight / this.height);
     this.gameOffsetX = (this.canvasW - this.width * this.gameScale) / 2;
-    this.gameOffsetY = (this.canvasH - this.height * this.gameScale) / 2;
+    this.gameOffsetY = topReserve + (flightHeight - this.height * this.gameScale) / 2;
 
     // 无需视口居中偏移(画布填满视口)
     this.offsetX = 0;
@@ -2034,10 +2059,14 @@ class Game {
     const dpr = window.deviceProfile && typeof window.deviceProfile.effectiveDpr === 'function'
       ? window.deviceProfile.effectiveDpr()
       : (window.devicePixelRatio || 1);
+    const pixelWidth = Math.max(1, Math.round(this.canvasW * dpr));
+    const pixelHeight = Math.max(1, Math.round(this.canvasH * dpr));
     this.canvas.style.width = vpW + 'px';
     this.canvas.style.height = vpH + 'px';
-    this.canvas.width = this.canvasW * dpr;
-    this.canvas.height = this.canvasH * dpr;
+    // Do not reset the drawing context if only the resize event repeated.
+    if (this.canvas.width !== pixelWidth) this.canvas.width = pixelWidth;
+    if (this.canvas.height !== pixelHeight) this.canvas.height = pixelHeight;
+    this._lastFlightDpr = dpr;
 
     // 持久变换: 游戏坐标 → 画布设备像素
     // 所有使用游戏坐标 (0,0)-(600,900) 的绘制调用都会正确映射
@@ -2048,47 +2077,88 @@ class Game {
     );
   }
 
-  _onPointerMove(e) {
-    e.preventDefault();
-    this.pointerActive = true;
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    const pos = this.canvasToGame(clientX, clientY);
-    this.mouseX = pos.x;
-    this.mouseY = pos.y;
-    // 按住拖动时更新跟手坐标（触摸 + 鼠标统一）
-    if (this.player && (this.isPointerDown || e.touches)) {
-      this.player._touchX = pos.x;
-      this.player._touchY = pos.y;
+  _resetFlightInput() {
+    this.flightKeys?.clear();
+    this.flightPointerId = null;
+    this.flightDrag = null;
+    this.isPointerDown = false;
+    const player = this.player;
+    if (player) {
+      player._touchActive = false;
+      this.mouseX = player.x;
+      this.mouseY = player.y;
     }
+  }
+
+  _onPointerMove(e) {
+    if (this.scene !== GAME_CONFIG.SCENES.GAMEPLAY || this.isPaused) return;
+    const p = this.player;
+    if (!p) return;
+    if (this.flightPointerId !== null && e.pointerId !== this.flightPointerId) return;
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      const drag = this.flightDrag;
+      if (!drag) return;
+      // Relative drag: touching anywhere does not teleport the ship or hide it under the thumb.
+      const posX = drag.x + (e.clientX - drag.clientX) / this.gameScale;
+      const posY = drag.y + (e.clientY - drag.clientY) / this.gameScale;
+      this.mouseX = Math.max(0, Math.min(this.width, posX));
+      this.mouseY = Math.max(0, Math.min(this.height, posY));
+    } else {
+      const pos = this.canvasToGame(e.clientX, e.clientY);
+      this.mouseX = pos.x;
+      this.mouseY = pos.y;
+    }
+    this.flightInputMode = 'pointer';
+    this.flightKeys.clear();
+    this.pointerActive = true;
+    p._touchActive = false;
   }
 
   _onPointerDown(e) {
+    if (this.scene !== GAME_CONFIG.SCENES.GAMEPLAY || this.isPaused || !this.player ||
+        this.flightPointerId !== null || (e.pointerType === 'mouse' && e.button !== 0)) return;
     e.preventDefault();
+    this.flightPointerId = e.pointerId;
     this.isPointerDown = true;
-    this.pointerActive = true;
-    const clientX = e.touches ? e.touches[0].clientX : e.clientX;
-    const clientY = e.touches ? e.touches[0].clientY : e.clientY;
-    const pos = this.canvasToGame(clientX, clientY);
-    this.mouseX = pos.x;
-    this.mouseY = pos.y;
-    // 触摸/鼠标按下：进入跟手模式
-    if (this.player) {
-      this.player._touchActive = true;
-      this.player._touchX = pos.x;
-      this.player._touchY = pos.y;
+    this.flightInputMode = 'pointer';
+    this.flightKeys.clear();
+    if (e.pointerType === 'touch' || e.pointerType === 'pen') {
+      this.flightDrag = {clientX:e.clientX, clientY:e.clientY, x:this.player.x, y:this.player.y};
+      this.mouseX = this.player.x;
+      this.mouseY = this.player.y;
+    } else {
+      this._onPointerMove(e);
     }
+    try { this.canvas.setPointerCapture(e.pointerId); } catch {}
   }
 
   _onPointerUp(e) {
-    e.preventDefault();
+    if (e.pointerId !== this.flightPointerId) return;
+    try {
+      if (this.canvas.hasPointerCapture(e.pointerId)) this.canvas.releasePointerCapture(e.pointerId);
+    } catch {}
+    const touch = e.pointerType === 'touch' || e.pointerType === 'pen';
+    this.flightPointerId = null;
+    this.flightDrag = null;
     this.isPointerDown = false;
     if (this.player) {
       this.player._touchActive = false;
+      if (touch) {
+        this.mouseX = this.player.x;
+        this.mouseY = this.player.y;
+      }
     }
   }
 
   _onKeyDown(e) {
+    if (/^(Arrow(Left|Right|Up|Down)|Key[WASD])$/.test(e.code) &&
+        this.scene === GAME_CONFIG.SCENES.GAMEPLAY && !this.isPaused &&
+        !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') && !e.target?.isContentEditable) {
+      e.preventDefault();
+      this.flightInputMode = 'keyboard';
+      this.flightKeys.add(e.code);
+      return;
+    }
     switch (e.key) {
       case 'p':
       case 'P':

@@ -167,6 +167,13 @@ function assertSet(missing, extra, label) {
    * 函数**不比较引用**（永远不相等）—— 收集起来交给 C 段做行为比对。
    */
   function diff(a, b, pathStr = '', out = [], fnPairs = []) {
+    // VERSION is release metadata, not simulation data. Require it to match the package manifest.
+    if (pathStr === 'GAME_CONFIG.VERSION') {
+      const current = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
+      if (b !== current || !/^\d+\.\d+\.\d+$/.test(b)) out.push(pathStr + ': release metadata mismatch');
+      return out;
+    }
+
     if (typeof a === 'function' && typeof b === 'function') {
       fnPairs.push({ path: pathStr, legacy: a, modern: b });
       return out;
