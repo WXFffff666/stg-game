@@ -28,7 +28,8 @@ try{
   await page.goto(base,{waitUntil:'domcontentloaded'});
   await page.locator('#loading-screen').waitFor({state:'hidden',timeout:30000});
   await page.locator('#menu-screen').waitFor({state:'visible'});
-  assert.match(await page.locator('#menu-version-info').textContent(),/6\.0\.0/);
+  const version=JSON.parse(fs.readFileSync(new URL('../package.json',import.meta.url),'utf8')).version;
+  assert.ok((await page.locator('#menu-version-info').textContent()).includes(version));
   const layout=await measure(page);assert.ok(layout.horizontalOverflow<=1, 'horizontal flow '+name);
   // On short screens the last button must be reachable by real scrolling, not clipped into a negative scroll origin.
   await page.locator('#btn-howto').scrollIntoViewIfNeeded(); await page.locator('#btn-howto').click();await page.locator('#howto-screen').waitFor();await page.locator('#btn-back-from-howto').click();

@@ -275,15 +275,16 @@ class Game {
     this.canvas.addEventListener('lostpointercapture', this._onPointerUp);
     window.addEventListener('keydown', this._onKeyDown);
     window.addEventListener('keyup', e => this.flightKeys.delete(e.code));
-    window.addEventListener('blur', () => {
+    const suspendFlight = () => {
       this._resetFlightInput();
       if (this.scene === GAME_CONFIG.SCENES.GAMEPLAY && !this.isPaused) {
         this.pause();
         this._syncPauseOverlay();
       }
-    });
+    };
+    window.addEventListener('blur', suspendFlight);
     document.addEventListener('visibilitychange', () => {
-      if (document.hidden) this._resetFlightInput();
+      if (document.hidden) suspendFlight();
     });
 
     // 阻止画布上的右键菜单
@@ -358,7 +359,7 @@ class Game {
     var overlay = document.getElementById('pause-overlay');
     var modalOpen = !!(window._isLevelingUp || window._isWaveShopOpen);
     if (!modalOpen && typeof document !== 'undefined' && document.getElementById) {
-      var modalIds = ['level-up', 'in-run-shop', 'fusion-screen', 'backpack-screen'];
+      var modalIds = ['level-up', 'in-run-shop', 'fusion-screen', 'backpack-screen', 'status-panel'];
       for (var mi = 0; mi < modalIds.length; mi++) {
         var mel = document.getElementById(modalIds[mi]);
         if (mel && mel.style && mel.style.display && mel.style.display !== 'none') {
@@ -2024,7 +2025,6 @@ class Game {
   // ===== 事件处理器 =====
   _onResize() {
     // 更新设备检测
-    this._resetFlightInput();
     this.isMobile = window.innerWidth < 768 || window.matchMedia?.("(pointer: coarse)").matches;
 
     const container = this.canvas.parentElement || document.body;
@@ -2032,8 +2032,18 @@ class Game {
     const vpH = container.clientHeight || window.innerHeight;
 
     // 画布填满整个视口(画布本身无信箱模式)
+    const previousW = this.canvasW;
+    const previousH = this.canvasH;
     this.canvasW = vpW;
     this.canvasH = vpH;
+    // Rebase a live relative drag to the new scale after rotation or browser chrome resize.
+    // An identical resize notification must not stop a held key or finger.
+    if ((previousW !== vpW || previousH !== vpH) && this.flightDrag && this.player) {
+      this.flightDrag = {clientX:this.flightDrag.lastX, clientY:this.flightDrag.lastY,
+        lastX:this.flightDrag.lastX, lastY:this.flightDrag.lastY, x:this.player.x, y:this.player.y};
+      this.mouseX = this.player.x;
+      this.mouseY = this.player.y;
+    }
 
     // CSS 显示缩放(画布与视口一致,因此为 1:1)
     this.scale = 1;
@@ -2079,8 +2089,15 @@ class Game {
 
   _resetFlightInput() {
     this.flightKeys?.clear();
+    const previousPointer = this.flightPointerId;
     this.flightPointerId = null;
     this.flightDrag = null;
+    if (previousPointer !== null && previousPointer !== undefined) {
+      try {
+        if (this.canvas.hasPointerCapture(previousPointer)) this.canvas.releasePointerCapture(previousPointer);
+      } catch {}
+    }
+    this.pointerActive = false;
     this.isPointerDown = false;
     const player = this.player;
     if (player) {
@@ -2098,6 +2115,8 @@ class Game {
     if (e.pointerType === 'touch' || e.pointerType === 'pen') {
       const drag = this.flightDrag;
       if (!drag) return;
+      drag.lastX = e.clientX;
+      drag.lastY = e.clientY;
       // Relative drag: touching anywhere does not teleport the ship or hide it under the thumb.
       const posX = drag.x + (e.clientX - drag.clientX) / this.gameScale;
       const posY = drag.y + (e.clientY - drag.clientY) / this.gameScale;
@@ -2123,7 +2142,7 @@ class Game {
     this.flightInputMode = 'pointer';
     this.flightKeys.clear();
     if (e.pointerType === 'touch' || e.pointerType === 'pen') {
-      this.flightDrag = {clientX:e.clientX, clientY:e.clientY, x:this.player.x, y:this.player.y};
+      this.flightDrag = {clientX:e.clientX, clientY:e.clientY, lastX:e.clientX, lastY:e.clientY, x:this.player.x, y:this.player.y};
       this.mouseX = this.player.x;
       this.mouseY = this.player.y;
     } else {
@@ -2151,6 +2170,7 @@ class Game {
   }
 
   _onKeyDown(e) {
+    if (e.defaultPrevented || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable) return;
     if (/^(Arrow(Left|Right|Up|Down)|Key[WASD])$/.test(e.code) &&
         this.scene === GAME_CONFIG.SCENES.GAMEPLAY && !this.isPaused &&
         !/^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') && !e.target?.isContentEditable) {
@@ -2159,6 +2179,7 @@ class Game {
       this.flightKeys.add(e.code);
       return;
     }
+    if (e.repeat || window.ui?._isModalPauseSuppressed?.()) return;
     switch (e.key) {
       case 'p':
       case 'P':

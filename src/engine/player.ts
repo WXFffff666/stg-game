@@ -1721,7 +1721,8 @@ export class Player {
         ? (b.PLAYER_POINTER_LERP_MOBILE || 0.72)
         : (b.PLAYER_POINTER_LERP || 0.62);
       var speedRatio = this.speed / (__deps().config).BALANCE.PLAYER_BASE_SPEED;
-      var follow = Math.min(1, lerp * speedRatio);
+      // Preserve the 60Hz response at every refresh rate and after a slow frame.
+      var follow = 1 - Math.pow(1 - Math.max(0, Math.min(1, lerp * speedRatio)), Math.max(0, Math.min(dt, 0.08)) * 60);
 
       this.x += ((__deps().game).mouseX - this.x) * follow;
       this.y += ((__deps().game).mouseY - this.y) * follow;

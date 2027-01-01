@@ -1,6 +1,6 @@
 {
   "name": "stg-game",
-  "version": "6.0.0",
+  "version": "6.0.1",
   "private": true,
   "type": "module",
   "scripts": {
@@ -26,7 +26,8 @@
     "shots": "node tools/shot-screens.mjs",
     "verify:deploy": "node tools/verify-deploy.mjs",
     "verify:wiring": "node tools/verify-wiring-cdp.mjs",
-    "verify:mission": "node tools/verify-mission-cdp.mjs"
+    "verify:mission": "node tools/verify-mission-cdp.mjs",
+    "verify:controls": "node tools/verify-flight-controls-cdp.mjs"
   },
   "devDependencies": {
     "playwright-core": "1.66.1",

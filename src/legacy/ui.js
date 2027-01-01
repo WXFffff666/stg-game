@@ -453,10 +453,11 @@ class UIManager {
     // 现在暂停的唯一入口是 game._requestPauseToggle()（内部做同帧去重），
     // 这里只负责"在合适的前提下把请求转过去"，不再重复切换。
     document.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented || e.repeat || this._isModalPauseSuppressed() || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable) return;
       if (e.key === 'p' || e.key === 'P' || e.key === 'Escape') {
         // 仅在对局中切换
         if (game && game.scene === GAME_CONFIG.SCENES.GAMEPLAY) {
-          if (this.onPauseToggle) this.onPauseToggle();
+          if (this.onPauseToggle) { e.preventDefault(); this.onPauseToggle(); }
         }
       }
     });
@@ -2409,13 +2410,14 @@ class UIManager {
       this.closeStatusPanel();
       return;
     }
+    this._statusWasPaused = !!window.game?.isPaused;
     if (window.game) window.game.pause();
     if (this.elStatusContent) this.showDpsStats(this.elStatusContent);
     panel.style.display = 'flex';
     var self = this;
     if (!this._statusEscHandler) {
       this._statusEscHandler = function(e) {
-        if (e.key === 'Escape') self.closeStatusPanel();
+        if (!e.repeat && e.key === 'Escape') { e.preventDefault(); self.closeStatusPanel(); }
       };
     }
     document.addEventListener('keydown', this._statusEscHandler);
@@ -2424,7 +2426,8 @@ class UIManager {
   closeStatusPanel() {
     var panel = this.elStatusPanel;
     if (panel) panel.style.display = 'none';
-    if (window.game && window.game.isPaused) window.game.resume();
+    if (window.game && this._statusWasPaused === false && window.game.isPaused) window.game.resume();
+    this._statusWasPaused = undefined;
     if (this._statusEscHandler) {
       document.removeEventListener('keydown', this._statusEscHandler);
     }
@@ -3558,7 +3561,7 @@ class UIManager {
 
   _isModalPauseSuppressed() {
     if (window._isLevelingUp || window._isWaveShopOpen) return true;
-    var ids = ['level-up', 'in-run-shop', 'fusion-screen', 'backpack-screen'];
+    var ids = ['level-up', 'in-run-shop', 'fusion-screen', 'backpack-screen', 'status-panel'];
     for (var i = 0; i < ids.length; i++) {
       var el = document.getElementById(ids[i]);
       if (el && el.style && el.style.display && el.style.display !== 'none') return true;
@@ -4540,7 +4543,7 @@ class UIManager {
     var selfBp = this;
     if (!this._backpackEscHandler) {
       this._backpackEscHandler = function(e) {
-        if (e.key === 'Escape') {
+        if (!e.repeat && e.key === 'Escape') {
           e.preventDefault();
           selfBp.closeBackpack();
         }
@@ -4580,7 +4583,7 @@ class UIManager {
     var self = this;
     if (!this._fusionEscHandler) {
       this._fusionEscHandler = function(e) {
-        if (e.key === 'Escape' || e.key === 'f' || e.key === 'F') self.closeFusionPanel();
+        if (!e.repeat && (e.key === 'Escape' || e.key === 'f' || e.key === 'F')) { e.preventDefault(); self.closeFusionPanel(); }
       };
     }
     document.addEventListener('keydown', this._fusionEscHandler);
@@ -5383,7 +5386,8 @@ class UIManager {
       document.removeEventListener('keydown', this._backpackEscHandler);
     }
     this._backpackEscHandler = function(e) {
-      if (e.key === 'Escape') {
+      if (!e.repeat && e.key === 'Escape') {
+        e.preventDefault();
         self.closeBackpack();
       }
     };

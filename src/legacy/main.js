@@ -1146,6 +1146,7 @@ let waveShopLastWave = 0;
       try { mgr.use(slotIdx); } catch (err) { /* ignore */ }
     }
     document.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented || e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable) return;
       if (game && game.scene === cfg.SCENES.GAMEPLAY) {
         if (window._isLevelingUp) return;
         // v5.6 商店打开时支持键盘快捷操作：R 刷新货架、Enter/Escape 继续或关闭、B 关闭常驻商店
@@ -1166,6 +1167,7 @@ let waveShopLastWave = 0;
         if (window._isWaveShopOpen && !(window._shopState && window._shopState.open)) {
           window._isWaveShopOpen = false;
         }
+        if (window.ui?._isModalPauseSuppressed?.()) return;
         // 背包 (I)
         if (e.key === 'i' || e.key === 'I') {
           e.preventDefault();
@@ -1218,6 +1220,7 @@ let waveShopLastWave = 0;
 
     // T39: F2 快捷键切换性能面板 + v3.2 Space/Shift 相位冲刺 & X 过载爆发
     document.addEventListener('keydown', (e) => {
+      if (e.defaultPrevented || e.repeat || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target?.tagName || '') || e.target?.isContentEditable) return;
       if (e.key === 'F2') {
         e.preventDefault();
         if (typeof window._setPerfPanelVisible === 'function') {
@@ -4341,7 +4344,7 @@ let waveShopLastWave = 0;
     // 暂停覆盖层(HP/分数/Boss 由核心循环中的 ui.updateHUD 处理)
     // T16: 元素引用缓存一次,仅可见状态切换时写 style.display
     if (!_pauseOverlayEl) _pauseOverlayEl = document.getElementById('pause-overlay');
-    var pauseShow = game.isPaused && game.scene === cfg.SCENES.GAMEPLAY && !window._isLevelingUp && !window._isWaveShopOpen;
+    var pauseShow = game.isPaused && game.scene === cfg.SCENES.GAMEPLAY && !window._isLevelingUp && !window._isWaveShopOpen && !window.ui?._isModalPauseSuppressed?.();
     if (pauseShow !== _pauseOverlayShown) {
       _pauseOverlayShown = pauseShow;
       if (_pauseOverlayEl) _pauseOverlayEl.style.display = pauseShow ? 'flex' : 'none';
