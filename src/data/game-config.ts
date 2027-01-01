@@ -21,7 +21,7 @@
 export const GAME_CONFIG = {
 
   // ============ 元信息 ============
-  VERSION: '6.0.3',
+  VERSION: '6.0.4',
 
   // ============ 平衡 ============
   BALANCE: {
