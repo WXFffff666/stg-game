@@ -110,6 +110,7 @@ loadGameRuntime()
   })
   .catch((err) => {
     console.error('[STG] game runtime load failed:', err);
+    (window as StgWindow & {__stgBootFailure?:()=>void}).__stgBootFailure?.();
     const loading = document.getElementById('loading-screen');
     const errorScreen = document.getElementById('error-screen');
     if (loading) loading.style.display = 'none';

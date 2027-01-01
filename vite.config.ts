@@ -1,5 +1,8 @@
 import { defineConfig } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 
 /**
  * 构建拓扑：按「首帧是否需要」分环，而不是按文件大小随便切。
@@ -39,12 +42,14 @@ export default defineConfig({
   plugins: [
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['icon.svg', 'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'manifest.json', 'favicon.ico', 'stg-mark-v6.0.2*', 'manifest-v6.0.2.json'],
       manifest: false,
-      workbox: {
+      strategies: 'injectManifest',
+      srcDir: 'src',
+      filename: 'sw.js',
+      injectManifest: {
         globPatterns: ['**/*.{js,css,html,ico,svg,png,json}'],
-        navigateFallback: 'index.html',
-        // 仅预缓存同源资源，不拦截第三方脚本（避免 CF Insights / 插件导致 SW 报错）
+        globIgnores: ['**/404.html'],
+        manifestTransforms: [async (manifest) => ({manifest: manifest.map(entry => ({...entry, revision: createHash('sha256').update(readFileSync(resolve('dist',entry.url))).digest('hex')})), warnings: []})],
       },
     }),
   ],

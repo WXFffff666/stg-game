@@ -109,11 +109,11 @@ function assert(cond, m) { cond ? ok(m) : fail(m); }
   const headers = read('dist/_headers');
 
   // 带 hash 的静态资源应长缓存 immutable
-  const assetBlock = headers.match(/\/assets\/\*\.js[\s\S]{0,200}/);
-  assert(!!assetBlock, '_headers 有 /assets/*.js 规则');
+  const assetBlock = headers.match(/\/assets\/\*\.js[^\r\n]*(?:\r?\n[ \t]+[^\r\n]*)*/);
+  assert(!!assetBlock, 'hashed static asset cache policy exists');
   if (assetBlock) {
-    assert(/immutable/.test(assetBlock[0]), '/assets/*.js 使用 immutable 长缓存');
-    assert(/max-age=\d{6,}/.test(assetBlock[0]), '/assets/*.js 缓存时间 ≥ 约 11 天');
+    assert(!/Content-Type:/i.test(assetBlock[0]), 'missing asset cannot receive forged JavaScript MIME');
+    assert(/no-store/.test(assetBlock[0])&&/must-revalidate/.test(assetBlock[0]), 'network assets must not leave sticky error responses; verified local SW cache stays available');
   }
 
   // index.html 必须不缓存，否则发版后用户拿到旧入口（指向已删除的 hash 资源 → 白屏）
@@ -137,13 +137,10 @@ function assert(cond, m) { cond ? ok(m) : fail(m); }
    * 对纯静态单页游戏来说，"任意路径都回到首页"才是正确行为。
    * 判据：存在一条把通配路径指向 / 或 /index.html 的规则。
    */
-  const hasSpaFallback = /^\s*\/\*[\s\S]{0,60}?(?:\/\s|index\.html)/m.test(redirects)
-    || /^\s*\S+\s+\/index\.html/m.test(redirects);
-  assert(hasSpaFallback, '_redirects 含 SPA 回退（任意路径 → 首页/index.html）');
-  if (!hasSpaFallback) {
-    info('当前 _redirects 内容:');
-    for (const line of redirects.split('\n').filter(Boolean)) info('  ' + line);
-  }
+  assert(!/^\s*\/\*\s+\/index\.html\s+200/m.test(redirects), 'no catch-all HTML response for missing scripts');
+  assert(exists('dist/404.html'), 'actual 404 page disables implicit SPA fallback');
+  assert(/^\s*\/ulw(?:\/\*)?\s+\/\s+301/m.test(redirects), 'historical /ulw entry retained');
+  assert(/^\s*\/settings\s+\/\s+302/m.test(redirects), 'known screen alias retained');
 }
 
 // ==================================================================

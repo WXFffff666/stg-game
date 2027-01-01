@@ -31,30 +31,41 @@
 <title>星域战机 - STG</title>
 <script>
 (function () {
-  var entry = document.querySelector('script[type="module"][src*="main.ts"]');
-  if (!entry) return;
-  var src = entry.getAttribute('src');
-  fetch(src, { method: 'HEAD' }).then(function (res) {
-    var ct = (res.headers.get('content-type') || '').toLowerCase();
-    if (!res.ok || (ct.indexOf('javascript') === -1 && ct.indexOf('ecmascript') === -1 && ct.indexOf('wasm') === -1)) {
-      throw new Error('deploy');
-    }
-  }).catch(function () {
-    var loading = document.getElementById('loading-screen');
-    var err = document.getElementById('error-screen');
-    if (loading) loading.style.display = 'none';
-    if (err) {
-      var msg = err.querySelector('.error-msg');
-      if (msg) {
-        msg.innerHTML = '部署配置错误：站点正在加载源码 <code>main.ts</code>，浏览器无法运行。<br><br>'
-          + 'Cloudflare Pages 请设置：<br>'
-          + '· 构建命令：<code>npm ci && npm run build</code><br>'
-          + '· 输出目录：<code>dist</code><br><br>'
-          + '或本地 <code>npm run build</code> 后，仅上传 <code>dist</code> 文件夹内容。';
+  var bootTimer, recovering=false;
+  var key='stg-boot-recovery';
+  function showFailure() {
+    var loading=document.getElementById('loading-screen'), error=document.getElementById('error-screen');
+    if(loading)loading.style.display='none';
+    if(error){error.style.display='flex';var msg=error.querySelector('.error-msg');if(msg)msg.textContent='游戏资源暂时未能加载。点击重新连接即可重试，无需清除浏览器数据。';}
+  }
+  function haveRetried(){try{return sessionStorage.getItem(key)==='1'}catch{return new URL(location.href).searchParams.has('stg-boot-recovery')}}
+  async function recover(force) {
+    if(recovering||window._loadingDone)return;
+    if(!navigator.onLine){showFailure();window.addEventListener('online',function(){recover(false)},{once:true});return;}
+    recovering=true;clearTimeout(bootTimer);
+    if(!force&&haveRetried()){showFailure();recovering=false;return;}
+    try {sessionStorage.setItem(key,'1')}catch{}
+    // Refresh our worker first, preserving every usable offline cache and all saves.
+    // Never unregister working offline access when registration fails.
+    // Connectivity can be unavailable even if navigator.onLine is true.
+    try{
+      var scope=new URL('/',location.origin).href;
+      if('serviceWorker' in navigator){
+        var reg=await navigator.serviceWorker.register('/sw.js?stg-recovery='+Date.now(),{scope:'/'});
+        var next=reg.installing||reg.waiting;
+        if(next&&next.state!=='activated')await Promise.race([new Promise(function(resolve,reject){next.addEventListener('statechange',function(){if(next.state==='activated')resolve();else if(next.state==='redundant')reject(Error('worker update failed'))})}),new Promise(function(_,reject){setTimeout(function(){reject(Error('worker update timeout'))},12000)})]);
       }
-      err.style.display = 'flex';
+    }catch{
+      recovering=false;try{sessionStorage.removeItem(key)}catch{}showFailure();
+      window.addEventListener('online',function(){recover(false)},{once:true});return;
     }
-  });
+    var url=new URL(location.href);url.searchParams.set('stg-boot-recovery',String(Date.now()));location.replace(url.href);
+  }
+  window.__stgBootFailure=function(){recover(false)};
+  window.__stgRetryBoot=function(){if(window._loadingDone)location.reload();else recover(true)};
+  window.addEventListener('error',function(e){var t=e.target;if(!window._loadingDone&&((t&&t.tagName==='SCRIPT'&&t.src&&t.src.indexOf('/assets/')!==-1)||(e.filename&&e.filename.indexOf('/assets/')!==-1)))recover(false)},true);
+  window.addEventListener('vite:preloadError',function(e){if(!window._loadingDone){e.preventDefault();recover(false)}});
+  window.addEventListener('DOMContentLoaded',function(){bootTimer=setTimeout(function(){if(!window._loadingDone){var text=document.querySelector('.loading-subtitle');if(text)text.textContent='资源仍在加载，网络较慢，请稍候。';}},25000);var timer=setInterval(function(){if(!window._loadingDone)return;clearTimeout(bootTimer);clearInterval(timer);try{sessionStorage.removeItem(key)}catch{}var u=new URL(location.href);if(u.searchParams.has('stg-boot-recovery')){u.searchParams.delete('stg-boot-recovery');history.replaceState(null,'',u.href)}},250)});
 })();
 </script>
 </head>
@@ -74,7 +85,7 @@
 <div id="error-screen">
   <div class="error-icon">⚠️</div>
   <div class="error-msg">游戏出了点小问题，请刷新页面重试</div>
-  <button class="error-btn" onclick="location.reload()">刷新页面</button>
+  <button class="error-btn" onclick="window.__stgRetryBoot ? window.__stgRetryBoot() : location.reload()">刷新页面</button>
 </div>
 
 <div id="game-container">
@@ -472,7 +483,7 @@
         <button class="menu-btn" id="btn-reset-data" style="width:180px;padding:10px 0;font-size:14px;border-color:rgba(255,68,68,0.5);color:#ff6666">🗑️ 重置数据</button>
       </div>
     </div>
-    <div class="version-info" id="version-info">v6.0.2</div>
+    <div class="version-info" id="version-info">v6.0.3</div>
     <button class="menu-btn" id="btn-back-from-settings">返回</button>
   </div>
 
